@@ -275,9 +275,8 @@ fn titles(run: &EngineRun<Vec<SearchResult>>) -> Vec<&str> {
     results.iter().map(|result| result.title.as_str()).collect()
 }
 
-async fn closed_port() -> String {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    listener.local_addr().unwrap().to_string()
+fn closed_port() -> String {
+    mydia_core::test_support::refused_addr().to_string()
 }
 
 fn credentials() -> Value {
@@ -579,7 +578,7 @@ async fn failures_name_the_cause() {
     let missing = answers(404, &[]).await;
     let limited = answers(429, &[("retry-after", "120")]).await;
     let forever = answers(429, &[("retry-after", "9223372036854775807")]).await;
-    let closed = format!("http://{}", closed_port().await);
+    let closed = format!("http://{}", closed_port());
     let day = 24 * 3600 * 1000;
     for (base, expected) in [
         (
@@ -618,7 +617,7 @@ async fn failures_name_the_cause() {
     }
 
     // A public address, so the request belongs to the proxy, which is local.
-    let proxy = closed_port().await;
+    let proxy = closed_port();
     let url = format!("http://user:hush@{proxy}");
     let bench = Bench::new(&guest, Backend::Sqlite, &[("MYDIA_PROXY_URL", &url)]).await;
     let yaml = linked(LANTERN, &["http://8.8.8.8:8080"]);
@@ -673,7 +672,7 @@ async fn a_name_that_cannot_be_looked_up_is_named() {
     }
     assert_eq!(count(&proxy), 0);
 
-    let gone = format!("http://{}", closed_port().await);
+    let gone = format!("http://{}", closed_port());
     let bench = Bench::new(&guest, Backend::Sqlite, &[]).await;
     let yaml = linked(LANTERN, &["http://tracker.invalid", &gone]);
     let model = bench.insert(&yaml, json!({})).await;
@@ -1095,7 +1094,7 @@ async fn download_returns_bytes_or_a_magnet() {
     let link = bench.download(&model, &at("magnet")).await.unwrap();
     assert_eq!(link, ResolvedDownload::Magnet(magnet.to_owned()));
 
-    let closed = format!("http://{}/dl/1?passkey=hush", closed_port().await);
+    let closed = format!("http://{}/dl/1?passkey=hush", closed_port());
     for (url, expected) in [
         (
             at("500"),
@@ -1525,8 +1524,8 @@ async fn a_failure_inside_a_download_block_names_the_cause() {
     let block = "download:\n  selectors:\n    - selector: a.torrent\n      attribute: href\n";
     let forbidden = always(403, "no").await;
     let limited = always(429, "no").await;
-    let closed = format!("http://{}", closed_port().await);
-    let proxy = closed_port().await;
+    let closed = format!("http://{}", closed_port());
+    let proxy = closed_port();
     let proxy_url = format!("http://{proxy}");
     let cases = [
         (
@@ -2376,7 +2375,7 @@ async fn a_link_over_plain_http_does_not_hide_an_outage_or_a_better_link() {
     }
 
     // Nobody was there to refuse a login to.
-    let proxy_url = format!("http://{}", closed_port().await);
+    let proxy_url = format!("http://{}", closed_port());
     let vars = [("MYDIA_PROXY_URL", proxy_url.as_str())];
     let bench = Bench::new(&guest, Backend::Sqlite, &vars).await;
     let yaml = linked(QUILL, &["http://8.8.8.8"]);

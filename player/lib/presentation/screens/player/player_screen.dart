@@ -63,6 +63,7 @@ import '../../../core/player/stream_timeline.dart';
 import '../../../core/playback/candidates_from_graphql.dart'
     show kbpsFromBitsPerSecond;
 import '../../../core/playback/adaptation_policy.dart';
+import '../../../core/playback/adaptation_thresholds.dart';
 import '../../../core/playback/frame_stats_sampler.dart';
 import '../../../core/playback/health_sample.dart';
 import '../../../core/playback/playback_monitor.dart';
@@ -214,6 +215,11 @@ class PlayerScreen extends ConsumerStatefulWidget {
   @visibleForTesting
   final VideoOutputPath Function()? outputPath;
 
+  /// When a source counts as failing and is replaced by a transcode. Tests that
+  /// decode real video on a slow machine turn the dropped-frame rule off.
+  @visibleForTesting
+  final AdaptationThresholds adaptationThresholds;
+
   const PlayerScreen({
     super.key,
     required this.mediaId,
@@ -231,6 +237,7 @@ class PlayerScreen extends ConsumerStatefulWidget {
     this.createWindowSizer,
     this.createSurfaceController,
     this.outputPath,
+    this.adaptationThresholds = const AdaptationThresholds(),
   });
 
   @override
@@ -3059,6 +3066,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     );
     final policy = AdaptationPolicy(
       source: kind,
+      thresholds: widget.adaptationThresholds,
       // Original asks for the file's own bytes: a slow link buffers rather
       // than being swapped for a transcode.
       reactsToBandwidth: !_selectedQuality.isOriginal,

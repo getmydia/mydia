@@ -111,7 +111,9 @@ windows="$(git ls-files 'crates/**/src/**.rs' 'crates/**/Cargo.toml' ':!crates/r
 [ -n "$windows" ] || note_failure "the scan for Windows code found no file"
 while IFS= read -r file; do
   printf '%s\n' "$file" > "$tmp/files"
-  scripts/ci-changes.sh files "$tmp/files" | grep -qx 'windows_server=true' ||
+  # Not grep -q: it stops reading at the match, and pipefail then fails the pipe
+  # when the script is still writing.
+  scripts/ci-changes.sh files "$tmp/files" | grep -x 'windows_server=true' >/dev/null ||
     note_failure "$file has code for Windows: add it to windows_server in scripts/ci-changes.sh and to the paths of ci-platforms.yml"
 done <<<"$windows"
 

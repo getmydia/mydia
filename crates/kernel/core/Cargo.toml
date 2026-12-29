@@ -5,6 +5,10 @@ edition.workspace = true
 license.workspace = true
 autotests = false
 
+[features]
+# `test_support`, for tests in this and other crates.
+test-support = ["dep:tokio"]
+
 [dependencies]
 base64.workspace = true
 chrono.workspace = true
@@ -14,9 +18,11 @@ pbkdf2.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 subtle.workspace = true
+tokio = { workspace = true, features = ["net"], optional = true }
 uuid.workspace = true
 
 [dev-dependencies]
+mydia-core = { path = ".", features = ["test-support"] }
 tokio = { workspace = true, features = ["macros", "rt"] }
 
 [lints]

@@ -116,6 +116,29 @@ the Nix checks, `Server`, `Rust / SMB integration` and `Docker`, and then points
   compile time. Each uploads its own JUnit report, and `parity check` reads them
   all.
 
+### Tests never reach a live service
+
+No test may contact the metadata relay, TMDB, an indexer, an update check or any
+other service on the internet. Jobs still download dependencies and publish; what is
+cut off is the code under test.
+
+| Where | What cuts it off |
+|---|---|
+| Rust, web, site, docs, plugin and appcast tests on Linux | `scripts/ci/offline.sh <command>`: the command reaches only this machine, and the step fails, naming the host, when it tried anything else, even if the test itself passed |
+| Nix checks and VM tests | the Nix sandbox, which has no network |
+| `scripts/docker-smoke.sh` and the VPN network test | an internal Docker network, which has no way out |
+| Flatpak and AppImage smoke tests | a network namespace with only loopback |
+| macOS and Windows tests | `scripts/ci/block-live-services.sh`: a hosts file that sends the known services to an address that refuses |
+
+The macOS and Windows block is a list, so it is weaker: it covers only the names in
+the script, and a blocked call does not fail the step by itself. The same tests run
+under `offline.sh` on Linux, which catches a new host.
+
+When a step fails with `the command tried to leave this machine`, point the test at a
+local fake, or at a name under `.test`. Wrap a new test step in `offline.sh`, and
+download what it needs in a step before it. It works locally too:
+`scripts/ci/offline.sh cargo nextest run -p <crate>` (root or `sudo`, and `nft`).
+
 ### The pinned Cardigann engine
 
 `Server / test (n)`, `Server / test-windows-latest` and the `macOS tests` job of

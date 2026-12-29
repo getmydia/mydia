@@ -74,6 +74,11 @@ impl App {
         let env = HashMap::from([
             // No p2p node in tests (Elixir's `start_remote_access: false`).
             ("ENABLE_REMOTE_ACCESS".to_owned(), "false".to_owned()),
+            (
+                "METADATA_RELAY_URL".to_owned(),
+                "http://127.0.0.1:9".to_owned(),
+            ),
+            ("MYDIA_TOOLS_AUTO_PROVISION".to_owned(), "false".to_owned()),
             ("GUARDIAN_SECRET_KEY".to_owned(), SECRET.to_owned()),
             ("SECRET_KEY_BASE".to_owned(), format!("{SECRET}{SECRET}")),
             ("DATABASE_URL".to_owned(), test_db.url().to_owned()),

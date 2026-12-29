@@ -164,9 +164,8 @@ fn gzip(body: &[u8]) -> Vec<u8> {
 }
 
 /// A local address nothing listens on.
-async fn closed_port() -> String {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    listener.local_addr().unwrap().to_string()
+fn closed_port() -> String {
+    mydia_core::test_support::refused_addr().to_string()
 }
 
 async fn proxied_client(env: &[(&str, &str)]) -> Client {
@@ -422,7 +421,7 @@ async fn silent_server() -> (String, Arc<tokio::sync::Notify>) {
 #[tokio::test]
 async fn transport_failures_are_typed() {
     let host = GuestHost::new(options("lantern-transport"));
-    let refused = format!("http://{}/", closed_port().await);
+    let refused = format!("http://{}/", closed_port());
     let result = host.http_request(get(&refused)).await;
     assert!(matches!(result, Err(HttpError::Connect(_))), "{result:?}");
     assert_eq!(host.report().requests, 1);
@@ -486,7 +485,7 @@ async fn a_429_reports_its_retry_after() {
 
 #[tokio::test]
 async fn a_dead_proxy_is_named() {
-    let proxy = closed_port().await;
+    let proxy = closed_port();
     let server = Server::start(|_| respond(200, &[], "ok")).await;
     let host = GuestHost::new(HostOptions {
         net: proxied_client(&[("MYDIA_PROXY_URL", &format!("http://user:hush@{proxy}"))]).await,
@@ -613,7 +612,7 @@ async fn a_request_over_https_clears_what_http_was_not_sent() {
     // Loopback counts as reached safely.
     let safe = Server::start(|_| respond(200, &[], "rows")).await;
     let other = Server::start(|_| respond(200, &[], "ad")).await;
-    let closed = format!("http://{}", closed_port().await);
+    let closed = format!("http://{}", closed_port());
     let site = "http://8.8.8.8:8080";
     let host = GuestHost::new(HostOptions {
         net: proxied_client(&[("MYDIA_PROXY_URL", &proxy.base)]).await,
@@ -798,7 +797,7 @@ async fn a_login_is_followed_through_its_requests() {
         respond(path.parse().unwrap(), &[], "")
     })
     .await;
-    let closed = format!("http://{}/l", closed_port().await);
+    let closed = format!("http://{}/l", closed_port());
     for (requests, expected) in [
         (&["l200"][..], LoginStage::NotReached),
         (&["a200", "l200"], LoginStage::Shown),
@@ -1156,10 +1155,7 @@ async fn a_solve_cut_off_is_counted_once_flaresolverr_has_it() {
     counts.sort_unstable();
     assert_eq!(counts, [1, 2, 2]);
 
-    let gone = host(
-        "lantern-no-solver",
-        &format!("http://{}", closed_port().await),
-    );
+    let gone = host("lantern-no-solver", &format!("http://{}", closed_port()));
     gone.http_request(get(&url)).await.unwrap_err();
     assert_eq!(gone.report().requests, 1);
 }
@@ -1182,7 +1178,7 @@ async fn nothing_secret_is_logged() {
         trusted_origins: trusting(&[&tracker.base, &guarded.base]),
         ..options("lantern-logs")
     });
-    let refused = format!("http://{}/p4sskey", closed_port().await);
+    let refused = format!("http://{}/p4sskey", closed_port());
     let headers = [("Cookie", "session=c00kie")];
     let ((), logs) = capture_logs(async {
         let url = tracker.url("/p4sskey/login?passkey=p4sskey");

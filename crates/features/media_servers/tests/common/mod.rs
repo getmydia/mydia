@@ -232,11 +232,8 @@ pub async fn serve(router: Router) -> String {
 }
 
 /// A base URL nothing listens on.
-pub async fn closed_url() -> String {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let port = listener.local_addr().unwrap().port();
-    drop(listener);
-    format!("http://127.0.0.1:{port}")
+pub fn closed_url() -> String {
+    format!("http://{}", mydia_core::test_support::refused_addr())
 }
 
 /// A job value for calling a worker's `perform` directly.

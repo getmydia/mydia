@@ -8,4 +8,6 @@ pub mod error_report;
 pub mod metrics;
 pub mod paths;
 pub mod plug_crypto;
+#[cfg(feature = "test-support")]
+pub mod test_support;
 pub mod time_zone;

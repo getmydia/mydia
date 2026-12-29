@@ -267,10 +267,9 @@ jobs:
   # The VPN kill switch end to end, on the runner's real kernel and with no
   # VPN account: docker/vpn-netns-e2e.sh brings up the `vpn` namespace, its nft
   # table and pasta through vpn-preflight's own functions and checks that
-  # nothing but root leaves it. Host networking, so the snapshots around the
-  # run prove the container left the runner's routes, rules and nft ruleset as
-  # it found them. Same read-only cache as server-pr: no login, no
-  # push, no secrets.
+  # nothing but root leaves it. docker/vpn-netns-e2e-run.sh also compares the
+  # routes, rules and nft ruleset around it before and after. Same read-only
+  # cache as server-pr: no login, no push, no secrets.
   vpn-netns-e2e:
     name: Docker / VPN netns e2e
     runs-on: ubuntu-latest
@@ -298,58 +297,6 @@ jobs:
           tags: mydia-vpn-test
           cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache-next
 
-      # nft -s leaves out the counters, which move on their own.
-      - name: Snapshot the runner's network state
-        run: |
-          mkdir -p "$RUNNER_TEMP/net-before"
-          cd "$RUNNER_TEMP/net-before"
-          ip route > ip-route.txt
-          ip -6 route > ip6-route.txt
-          ip rule > ip-rule.txt
-          ip -6 rule > ip6-rule.txt
-          ip netns list > netns.txt
-          # shellcheck disable=SC2024 # only nft needs root; the file is ours
-          sudo nft -s list ruleset > nft.txt
-          # A failing command fails the step (bash -e). An empty snapshot
-          # would make the diff pass vacuously, but the netns list and the
-          # route tables are legitimately empty (the runner has no IPv6
-          # route); the rule lists and the ruleset never are.
-          for f in ip-rule.txt ip6-rule.txt nft.txt; do
-            [ -s "$f" ] || { echo "empty snapshot: $f"; exit 1; }
-          done
-
-      # Docker's default seccomp and AppArmor profiles (ubuntu-latest enforces
-      # docker-default), deliberately: the VPN namespace is built without a
-      # single mount and pasta is patched to run under both
-      # (vendor/passt/README.md), and operators run them too. The script
-      # prints the confinement it ran under. NET_BIND_SERVICE, in Docker's
-      # default set, is what gluetun's resolver needs for port 53, and the
-      # DNS checks listen there in its place.
+      # Cut off from the internet, against a stand-in on the runner.
       - name: Run the kill switch checks
-        run: >-
-          docker run --rm --network host
-          --cap-drop ALL --cap-add NET_ADMIN --cap-add SYS_ADMIN
-          --cap-add SETUID --cap-add SETGID --cap-add NET_BIND_SERVICE
-          --device /dev/net/tun
-          mydia-vpn-test /usr/local/bin/vpn-netns-e2e
-
-      - name: Check the runner's network state is unchanged
-        if: always()
-        run: |
-          mkdir -p "$RUNNER_TEMP/net-after"
-          cd "$RUNNER_TEMP/net-after"
-          ip route > ip-route.txt
-          ip -6 route > ip6-route.txt
-          ip rule > ip-rule.txt
-          ip -6 rule > ip6-rule.txt
-          ip netns list > netns.txt
-          # shellcheck disable=SC2024 # only nft needs root; the file is ours
-          sudo nft -s list ruleset > nft.txt
-          # A failing command fails the step (bash -e). An empty snapshot
-          # would make the diff pass vacuously, but the netns list and the
-          # route tables are legitimately empty (the runner has no IPv6
-          # route); the rule lists and the ruleset never are.
-          for f in ip-rule.txt ip6-rule.txt nft.txt; do
-            [ -s "$f" ] || { echo "empty snapshot: $f"; exit 1; }
-          done
-          diff -ru "$RUNNER_TEMP/net-before" "$RUNNER_TEMP/net-after"
+        run: docker/vpn-netns-e2e-run.sh mydia-vpn-test

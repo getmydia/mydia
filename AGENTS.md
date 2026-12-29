@@ -128,6 +128,8 @@ Lint exceptions are `#[expect(<lint>, reason = "...")]`, never `#[allow]` (`clip
 
 Each crate builds its integration tests as one binary, `integration`: `Cargo.toml` sets `autotests = false` and a `[[test]]` with `path = "tests/main.rs"`, and `tests/main.rs` lists every `tests/*.rs` as `#[path = "<file>.rs"] mod <file>;` (so `include_str!` paths stay relative to `tests/`) and declares the shared helpers (`mod common;`, `mod support;`) once, which the files reach as `use crate::common;`. One binary per file linked a full copy of the dependencies per file, hundreds of GB of `target/` over time. A new test file must be added to `tests/main.rs`; `integration_tests_are_one_binary` (mydia-server) fails otherwise. Run one file's tests with `cargo nextest run -p <crate> --test integration <file>::`.
 
+Tests never reach a live service (the metadata relay, TMDB, indexers, update checks): use a local fake, or a name under `.test`. CI runs them through `scripts/ci/offline.sh`, which cuts the network and fails the step when anything tried to leave the machine; wrap a new CI test step in it (`.github/ci.md`, "Tests never reach a live service"). For a port nothing answers on, use `mydia_core::test_support::refused_addr()`, never bind and drop.
+
 Test and run switches for the player (Phase 2):
 
 - `MYDIA_REQUIRE_FFMPEG=1` makes missing ffmpeg a failure instead of a skip (CI and the dev shell set it); run the full suite with it.

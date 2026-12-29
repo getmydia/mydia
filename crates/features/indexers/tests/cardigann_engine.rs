@@ -1203,9 +1203,7 @@ async fn an_upgrade_offline_keeps_the_old_file() {
         ("MYDIA_DATA_DIR", data_dir),
     ];
     let bench = Bench::new(Backend::Sqlite, &vars).await;
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let base = format!("http://{}", listener.local_addr().unwrap());
-    drop(listener);
+    let base = format!("http://{}", mydia_core::test_support::refused_addr());
     let bench = bench.with_artifact(artifact(&base, "0".repeat(64)));
     let engines = &bench.engines;
     engines.start();

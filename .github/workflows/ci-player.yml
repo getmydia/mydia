@@ -80,6 +80,7 @@ jobs:
         run: |
           flutter build macos --debug --config-only
           build_dir="$PWD/build/macos"
+          "$GITHUB_WORKSPACE/scripts/ci/block-live-services.sh"
           xcodebuild test \
             -workspace macos/Runner.xcworkspace \
             -scheme Runner \
@@ -175,6 +176,7 @@ jobs:
             | jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | .value[]
                       | select(.name | startswith("iPhone"))][0].udid')
           test -n "$udid" && test "$udid" != null
+          "$GITHUB_WORKSPACE/scripts/ci/block-live-services.sh"
           xcodebuild test \
             -workspace ios/Runner.xcworkspace \
             -scheme Runner \
@@ -321,6 +323,7 @@ jobs:
             -Dir "$temp/screens" -StopFile "$temp/screen-capture.stop" &
           capture=$!
 
+          "$GITHUB_WORKSPACE/scripts/ci/block-live-services.sh"
           status=0
           flutter test \
             integration_test/windows_libmpv_test.dart \

@@ -55,14 +55,15 @@ fn spawn_event_drain(host: &Host) -> Arc<Mutex<Vec<Event>>> {
     held
 }
 
-/// Bind an OS-assigned UDP port and immediately release it, so the caller gets
-/// a port number very likely free for its own bind.
+/// A free UDP port below the range the system hands out by itself, so no other
+/// socket is given it before the caller binds it, or after the caller lets go.
+/// Starting from the process id keeps tests running at once apart.
 fn free_udp_port() -> u16 {
-    std::net::UdpSocket::bind(("0.0.0.0", 0))
-        .expect("bind ephemeral UDP port")
-        .local_addr()
-        .expect("read local_addr")
-        .port()
+    let start = std::process::id() % 10_000;
+    (0..10_000)
+        .map(|i| 10_000 + ((start + i) % 10_000) as u16)
+        .find(|port| std::net::UdpSocket::bind(("0.0.0.0", *port)).is_ok())
+        .expect("a free UDP port")
 }
 
 async fn wait_until<F, Fut>(mut check: F, timeout: Duration, what: &str)

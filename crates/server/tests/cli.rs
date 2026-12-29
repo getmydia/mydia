@@ -466,6 +466,8 @@ async fn plugin_install_reaches_a_running_server_without_a_restart() {
     let secret_base = "k".repeat(64);
     let env: std::collections::HashMap<String, String> = [
         ("ENABLE_REMOTE_ACCESS", "false"),
+        ("METADATA_RELAY_URL", "http://127.0.0.1:9"),
+        ("MYDIA_TOOLS_AUTO_PROVISION", "false"),
         ("ENABLE_PLAYER", "false"),
         ("DATABASE_URL", url.as_str()),
         ("MYDIA_DATA_DIR", data_root.to_str().unwrap()),
@@ -811,6 +813,8 @@ async fn a_failed_upgrade_exits_with_an_error() {
             .env("DATABASE_URL", db.url())
             .env("PORT", "0")
             .env("ENABLE_REMOTE_ACCESS", "false")
+            .env("METADATA_RELAY_URL", "http://127.0.0.1:9")
+            .env("MYDIA_TOOLS_AUTO_PROVISION", "false")
             .env(
                 "GUARDIAN_SECRET_KEY",
                 "a-secret-key-that-is-at-least-32-chars",
@@ -851,6 +855,8 @@ async fn a_user_added_before_the_first_start_can_sign_in() {
 
     let env = [
         ("ENABLE_REMOTE_ACCESS", "false".to_owned()),
+        ("METADATA_RELAY_URL", "http://127.0.0.1:9".to_owned()),
+        ("MYDIA_TOOLS_AUTO_PROVISION", "false".to_owned()),
         ("ENABLE_PLAYER", "false".to_owned()),
         ("DATABASE_URL", db_url(&dir)),
         ("MYDIA_DATA_DIR", data.display().to_string()),

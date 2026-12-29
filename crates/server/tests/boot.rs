@@ -50,6 +50,11 @@ fn options_with(db: &TestDb, extra: &[(&str, &str)]) -> LoadOptions {
     let mut env = HashMap::from([
         // No p2p node in tests (Elixir's `start_remote_access: false`).
         ("ENABLE_REMOTE_ACCESS".to_owned(), "false".to_owned()),
+        (
+            "METADATA_RELAY_URL".to_owned(),
+            "http://127.0.0.1:9".to_owned(),
+        ),
+        ("MYDIA_TOOLS_AUTO_PROVISION".to_owned(), "false".to_owned()),
         ("DATABASE_URL".to_owned(), db.url().to_owned()),
         ("PORT".to_owned(), "0".to_owned()),
         ("LISTEN_ADDRESS".to_owned(), "127.0.0.1".to_owned()),
@@ -151,6 +156,11 @@ async fn ledger(db: &TestDb) -> Vec<String> {
 fn fresh_install_options(data_root: &Path, database_path: Option<&Path>) -> LoadOptions {
     let mut env = HashMap::from([
         ("ENABLE_REMOTE_ACCESS".to_owned(), "false".to_owned()),
+        (
+            "METADATA_RELAY_URL".to_owned(),
+            "http://127.0.0.1:9".to_owned(),
+        ),
+        ("MYDIA_TOOLS_AUTO_PROVISION".to_owned(), "false".to_owned()),
         ("PORT".to_owned(), "0".to_owned()),
         ("LISTEN_ADDRESS".to_owned(), "127.0.0.1".to_owned()),
         ("HTTPS_PORT".to_owned(), "0".to_owned()),

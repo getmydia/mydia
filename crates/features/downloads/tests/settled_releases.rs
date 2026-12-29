@@ -968,12 +968,7 @@ async fn a_client_that_cannot_be_reached_bans_nothing() {
             )),
             "{backend:?}"
         );
-        // Bound then dropped: nothing listens on this port.
-        let port = std::net::TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port();
+        let port = mydia_core::test_support::refused_addr().port();
         // Managed without its engine: the VPN or the engine is not ready.
         for settings in [Value::Null, json!({"managed": true})] {
             let created = ctx

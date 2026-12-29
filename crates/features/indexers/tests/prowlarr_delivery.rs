@@ -101,9 +101,11 @@ async fn serve_raw(response: Vec<u8>, hold: bool) -> String {
     url
 }
 
-async fn refused_url() -> String {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    format!("http://{}/engine.gz", listener.local_addr().unwrap())
+fn refused_url() -> String {
+    format!(
+        "http://{}/engine.gz",
+        mydia_core::test_support::refused_addr()
+    )
 }
 
 fn delivery(url: &str, sha256: String, dir: &Path) -> Delivery {
@@ -268,7 +270,7 @@ async fn a_404_and_a_refused_connection_are_retried_later() {
     assert!(matches!(error, DeliveryError::Status(404)), "{error:?}");
     assert!(!error.permanent());
 
-    let error = ensure(&delivery(&refused_url().await, sha256(b"x"), &dir))
+    let error = ensure(&delivery(&refused_url(), sha256(b"x"), &dir))
         .await
         .unwrap_err();
     assert!(matches!(error, DeliveryError::Unreachable(_)), "{error:?}");
@@ -287,7 +289,7 @@ async fn a_failure_is_told_in_plain_words() {
     );
     let cut_off = [head.as_bytes(), &packed[..packed.len() / 2]].concat();
     let refusing_proxy = serve_raw(b"HTTP/1.1 403 Forbidden\r\n\r\n".to_vec(), false).await;
-    let missing_proxy = refused_url().await;
+    let missing_proxy = refused_url();
     let proxied = async |proxy: &str| {
         let env = test_env(Backend::Sqlite, &[("MYDIA_PROXY_URL", proxy)], "").await;
         Client::new(&env.config.current())
@@ -304,7 +306,7 @@ async fn a_failure_is_told_in_plain_words() {
         ),
         (
             Client::direct(),
-            refused_url().await,
+            refused_url(),
             "The server that has the Prowlarr-based engine could not be reached.",
         ),
         (
@@ -407,7 +409,7 @@ async fn follows_redirects_without_repeating_their_target() {
     let mut wrong = Vec::new();
     for (target, wanted) in [
         (
-            format!("{}?sig=s3cret", refused_url().await),
+            format!("{}?sig=s3cret", refused_url()),
             "The server that has the Prowlarr-based engine could not be reached.",
         ),
         (

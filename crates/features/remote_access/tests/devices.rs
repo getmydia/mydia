@@ -45,7 +45,7 @@ const NODE_ID: &str = "0123456789abcdef0123456789abcdef0123456789abcdef012345678
 #[tokio::test]
 async fn register_node_requires_device_claim() {
     for backend in backends() {
-        let env = Env::new(backend, &closed_port().await).await;
+        let env = Env::new(backend, &closed_port()).await;
         let (alice, bob) = (env.user().await, env.user().await);
         let device = pair(&env, &alice, "Phone").await.device_id;
 
@@ -103,7 +103,7 @@ async fn register_node_requires_device_claim() {
 #[tokio::test]
 async fn list_revoke_delete_and_clear_inactive() {
     for backend in backends() {
-        let env = Env::new(backend, &closed_port().await).await;
+        let env = Env::new(backend, &closed_port()).await;
         let (alice, bob) = (env.user().await, env.user().await);
         let old = pair(&env, &alice, "Old").await.device_id;
         env.clock.advance(TimeDelta::seconds(1000));
@@ -159,7 +159,7 @@ async fn list_revoke_delete_and_clear_inactive() {
 #[tokio::test]
 async fn revoked_device_tokens_refused() {
     for backend in backends() {
-        let env = Env::new(backend, &closed_port().await).await;
+        let env = Env::new(backend, &closed_port()).await;
         let alice = env.user().await;
         let paired = pair(&env, &alice, "Phone").await;
         let auth: Arc<dyn Authenticator> = env.state.services.get::<dyn Authenticator>().unwrap();

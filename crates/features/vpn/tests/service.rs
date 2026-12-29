@@ -223,9 +223,7 @@ async fn service_status_and_proxy_url_reflect_config_and_gluetun() {
     assert_eq!(status.error, None);
 
     // Unreachable control server reports diagnostic in status().
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let dead_port = listener.local_addr().unwrap().port();
-    drop(listener);
+    let dead_port = mydia_core::test_support::refused_addr().port();
     svc.set_control_url(Some(format!("http://127.0.0.1:{dead_port}")));
     let unreachable = svc.status().await;
     assert!(unreachable.enabled);
