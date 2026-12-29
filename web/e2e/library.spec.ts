@@ -354,3 +354,50 @@ test("home_shows_recently_added", async ({ page }) => {
   await expect(page).toHaveURL(new RegExp(`/media/${SEVERANCE}$`));
   await expect(page.getByRole("heading", { level: 1, name: "Severance" })).toBeVisible();
 });
+
+test("home_sections_reorder_by_dragging_their_handles", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Edit Home" }).click();
+  const rows = page.locator("#edit-home-visible > [data-key]");
+  const order = () =>
+    rows.evaluateAll((els) => els.map((el) => el.getAttribute("data-key") as string));
+  await expect(rows.nth(3)).toBeVisible();
+  const before = await order();
+  const drag = async (from: number, to: number) => {
+    const handle = await rows.nth(from).getByRole("button").boundingBox();
+    const target = await rows.nth(to).getByRole("button").boundingBox();
+    if (!handle || !target) {
+      throw new Error("a handle is not on screen");
+    }
+    const x = handle.x + handle.width / 2;
+    await page.mouse.move(x, handle.y + handle.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x, target.y + target.height / 2, { steps: 8 });
+    const saved = page.waitForResponse(
+      (r) => r.url().endsWith("/accounts/me/preferences") && r.request().method() === "PATCH",
+    );
+    await page.mouse.up();
+    expect((await saved).ok()).toBe(true);
+  };
+
+  await drag(0, 2);
+  const down = [before[1], before[2], before[0], ...before.slice(3)];
+  await expect.poll(order).toEqual(down);
+  await drag(3, 1);
+  const up = [down[0], down[3], down[1], down[2], ...down.slice(4)];
+  await expect.poll(order).toEqual(up);
+
+  // The order is the account's: it survives a reload, on the page as well as in the dialog.
+  await page.reload();
+  const widgets = page.locator("#home-widgets > [id^='home-widget-']");
+  await expect(widgets.first()).toHaveAttribute("id", `home-widget-${up[0]}`);
+  await page.getByRole("button", { name: "Edit Home" }).click();
+  await expect.poll(order).toEqual(up);
+
+  // The admin is shared with the other specs, so put the layout back.
+  const restored = await page.request.patch("/api/v1/accounts/me/preferences", {
+    headers: { "x-mydia-csrf": "1" },
+    data: { home_widgets: before },
+  });
+  expect(restored.ok()).toBe(true);
+});

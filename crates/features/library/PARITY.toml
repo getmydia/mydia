@@ -2876,6 +2876,7 @@ id = "page:/"
 status = "ported"
 evidence = [
     "library.spec.ts::home_shows_recently_added",
+    "library.spec.ts::home_sections_reorder_by_dragging_their_handles",
     "mydia-library::integration::home::home_stats_and_episode_widgets",
     "mydia-library::integration::home::home_recently_added_groups_episodes_by_show",
     "mydia-library::integration::home::restricted_user_home_hides_items",
