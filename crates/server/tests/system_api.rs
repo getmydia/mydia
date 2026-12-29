@@ -426,6 +426,62 @@ async fn invalid_feedback_never_reaches_the_relay() {
 }
 
 #[tokio::test]
+async fn an_unreadable_feedback_request_gets_the_routes_own_error_body() {
+    let relay = feedback_relay(StatusCode::CREATED, None).await;
+    let app = App::with_env(
+        mydia_db::Backend::Sqlite,
+        &[("METADATA_RELAY_URL", &relay.url)],
+    )
+    .await;
+    let user = app.session("user", Role::User).await;
+    let valid = r#"{"type": "bug", "message": "Broken"}"#;
+    for (content_type, csrf, body, expected, error) in [
+        (
+            "application/json",
+            true,
+            "{",
+            StatusCode::BAD_REQUEST,
+            json!("invalid"),
+        ),
+        (
+            "text/plain",
+            true,
+            valid,
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            json!("invalid"),
+        ),
+        // The authentication errors' body, which has no code.
+        (
+            "application/json",
+            false,
+            valid,
+            StatusCode::FORBIDDEN,
+            Value::Null,
+        ),
+    ] {
+        let mut req = Request::post(FEEDBACK)
+            .header(header::COOKIE, &user)
+            .header(header::CONTENT_TYPE, content_type);
+        if csrf {
+            req = req.header("x-mydia-csrf", "1");
+        }
+        let res = app
+            .router
+            .clone()
+            .oneshot(req.body(Body::from(body)).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(res.status(), expected);
+        let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let reply: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(reply["error"]["code"], error, "{reply}");
+    }
+    assert!(relay.hits.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn feedback_reports_why_the_relay_refused() {
     for (status, retry_after, expected, code) in [
         (

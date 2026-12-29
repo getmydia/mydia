@@ -12,7 +12,6 @@
 use axum::extract::State;
 use axum::routing::get;
 use axum::{Json, Router};
-use mydia_config::Config;
 use mydia_events::{Audience, Event};
 use mydia_http::auth::CurrentUser;
 use mydia_http::{AppState, Feature};
@@ -38,24 +37,20 @@ impl Feature for ShellFeature {
         Doc::openapi()
     }
 
-    /// Publishes [`ShellFlagsChanged`] when a config reload changes a switch.
+    /// Publishes [`ShellFlagsChanged`] after every config reload. Comparing the
+    /// switches first could miss two quick changes a client saw only one of.
     fn start(&self, state: &AppState) {
         let mut reloads = state.events.subscribe::<ConfigReloaded>();
-        let (events, config) = (state.events.clone(), state.config.clone());
-        let mut last = ShellFlags::read(&config.current());
+        let events = state.events.clone();
         tokio::spawn(async move {
             while let Ok(_) | Err(RecvError::Lagged(_)) = reloads.recv().await {
-                let flags = ShellFlags::read(&config.current());
-                if flags != last {
-                    last = flags;
-                    events.publish(ShellFlagsChanged);
-                }
+                events.publish(ShellFlagsChanged);
             }
         });
     }
 }
 
-/// A switch in [`ShellFlags`] changed. `settings.config_reloaded` names the
+/// The switches in [`ShellFlags`] may have changed. `settings.config_reloaded` names the
 /// changed key, so only admins get it; this carries nothing, so every signed-in
 /// user may hear it.
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -78,7 +73,7 @@ impl Event for ShellFlagsChanged {
 struct Doc;
 
 /// The process-wide switches the sidebar and account menu depend on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Debug, Serialize, ToSchema)]
 pub struct ShellFlags {
     /// `ENABLE_PLAYER` (`Mydia.Player.enabled?/0`).
     pub player_enabled: bool,
@@ -86,16 +81,6 @@ pub struct ShellFlags {
     pub import_lists_enabled: bool,
     /// `feedback.enabled` (`Mydia.Feedback.enabled?/0`).
     pub feedback_enabled: bool,
-}
-
-impl ShellFlags {
-    fn read(config: &Config) -> Self {
-        Self {
-            player_enabled: mydia_streaming::player_switch::enabled(),
-            import_lists_enabled: mydia_import_lists::settings::import_lists_enabled(config),
-            feedback_enabled: mydia_system::feedback::enabled(config),
-        }
-    }
 }
 
 /// Feature switches for the signed-in user's shell.
@@ -110,5 +95,10 @@ impl ShellFlags {
     )
 )]
 async fn flags(State(state): State<AppState>, _user: CurrentUser) -> Json<ShellFlags> {
-    Json(ShellFlags::read(&state.config.current()))
+    let config = state.config.current();
+    Json(ShellFlags {
+        player_enabled: mydia_streaming::player_switch::enabled(),
+        import_lists_enabled: mydia_import_lists::settings::import_lists_enabled(&config),
+        feedback_enabled: mydia_system::feedback::enabled(&config),
+    })
 }

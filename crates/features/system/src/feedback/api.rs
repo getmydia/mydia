@@ -121,7 +121,7 @@ impl From<FeedbackError> for Refusal {
         (status = 204, description = "Sent"),
         (status = 400, description = "Not JSON", body = FeedbackFailure),
         (status = 401, description = "Not signed in"),
-        (status = 403, description = "Feedback is turned off", body = FeedbackFailure),
+        (status = 403, description = "Feedback is turned off; a missing CSRF header is also a 403, with the authentication errors' body", body = FeedbackFailure),
         (status = 413, description = "Too large a request", body = FeedbackFailure),
         (status = 415, description = "No JSON content type", body = FeedbackFailure),
         (status = 422, description = "A blank or too long message, or an unknown type", body = FeedbackFailure),

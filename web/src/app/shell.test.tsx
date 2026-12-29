@@ -572,4 +572,10 @@ test("feedback_button_follows_the_setting_live", async () => {
   await waitFor(() =>
     expect(screen.queryByRole("button", { name: "Send feedback" })).not.toBeInTheDocument(),
   );
+
+  // A change made while the stream was down is not repeated.
+  on = true;
+  FakeEventSource.last!.emit("error");
+  FakeEventSource.last!.emit("open");
+  expect(await screen.findByRole("button", { name: "Send feedback" })).toBeInTheDocument();
 });

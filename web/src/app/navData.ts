@@ -2,7 +2,7 @@ import { queryOptions, useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
 import type { components } from "../api/schema";
 import { atLeast, canEditMedia, type Role } from "./auth";
-import { registerEventInvalidations } from "./events";
+import { registerEventInvalidations, registerReconnectInvalidations } from "./events";
 
 /**
  * What Elixir's `:load_navigation_data` hook assigns for the layout, read
@@ -35,6 +35,7 @@ const DEFAULT_FLAGS: ShellFlags = {
 
 // "Show Send feedback button" is a setting, and `settings.config_reloaded` reaches admins only.
 registerEventInvalidations("shell.flags_changed", [shellFlagsQuery.queryKey]);
+registerReconnectInvalidations([shellFlagsQuery.queryKey]);
 
 export function useShellFlags(): ShellFlags {
   return useQuery(shellFlagsQuery).data ?? DEFAULT_FLAGS;

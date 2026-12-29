@@ -34127,7 +34127,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Feedback is turned off */
+            /** @description Feedback is turned off; a missing CSRF header is also a 403, with the authentication errors' body */
             403: {
                 headers: {
                     [name: string]: unknown;
