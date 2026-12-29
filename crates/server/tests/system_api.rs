@@ -10,12 +10,13 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::Router;
 use axum::body::Body;
 use axum::http::{HeaderMap, Request, StatusCode, header};
+use axum::response::IntoResponse as _;
 use chrono::{DateTime, Utc};
 use mydia_accounts::{Accounts, NewUser};
 use mydia_config::{ConfigHandle, LoadOptions, load};
@@ -337,5 +338,237 @@ async fn today_uses_the_instance_zone_without_a_preference() {
             assert_eq!(items.len(), expected, "{backend:?} {tz:?}");
             assert_eq!(items[0]["inserted_at"], "2027-01-15T05:00:00Z");
         }
+    }
+}
+
+/// What the stub relay answers, and the payloads it received.
+struct FeedbackRelay {
+    url: String,
+    hits: Arc<Mutex<Vec<Value>>>,
+}
+
+async fn feedback_relay(status: StatusCode, retry_after: Option<&'static str>) -> FeedbackRelay {
+    let hits = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&hits);
+    let router = Router::new().route(
+        "/feedback",
+        axum::routing::post(move |axum::Json(payload): axum::Json<Value>| {
+            seen.lock().unwrap().push(payload);
+            let mut reply = (status, axum::Json(json!({"id": "feedback-1"}))).into_response();
+            if let Some(value) = retry_after {
+                reply
+                    .headers_mut()
+                    .insert(header::RETRY_AFTER, value.parse().unwrap());
+            }
+            std::future::ready(reply)
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    FeedbackRelay { url, hits }
+}
+
+const FEEDBACK: &str = "/api/v1/system/feedback";
+
+#[tokio::test]
+async fn any_signed_in_user_sends_feedback_to_the_relay() {
+    for backend in backends() {
+        let relay = feedback_relay(StatusCode::CREATED, None).await;
+        let app = App::with_env(backend, &[("METADATA_RELAY_URL", &relay.url)]).await;
+        let guest = app.session("guest", Role::Guest).await;
+        let body = json!({"type": "idea", "message": "Dark mode", "contact": "me@example.com"});
+
+        let reply = app.call("POST", FEEDBACK, Some(body.clone()), "").await;
+        assert_eq!(reply.status, StatusCode::UNAUTHORIZED, "{backend:?}");
+        assert!(relay.hits.lock().unwrap().is_empty());
+
+        let reply = app.call("POST", FEEDBACK, Some(body), &guest).await;
+        assert_eq!(reply.status, StatusCode::NO_CONTENT, "{}", reply.body);
+        let hits = relay.hits.lock().unwrap().clone();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0]["type"], "idea");
+        assert_eq!(hits[0]["message"], "Dark mode");
+        assert_eq!(hits[0]["contact"], "me@example.com");
+    }
+}
+
+#[tokio::test]
+async fn invalid_feedback_never_reaches_the_relay() {
+    let relay = feedback_relay(StatusCode::CREATED, None).await;
+    let app = App::with_env(
+        mydia_db::Backend::Sqlite,
+        &[("METADATA_RELAY_URL", &relay.url)],
+    )
+    .await;
+    let user = app.session("user", Role::User).await;
+    // The relay counts bytes, so two-byte letters fill the limit twice as fast.
+    for body in [
+        json!({"type": "praise", "message": "Nice"}),
+        json!({"type": "bug", "message": " \n "}),
+        json!({"type": "bug", "message": "é".repeat(2049)}),
+    ] {
+        let reply = app.call("POST", FEEDBACK, Some(body), &user).await;
+        assert_eq!(
+            reply.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{}",
+            reply.body
+        );
+        assert_eq!(reply.json()["error"]["code"], "invalid", "{}", reply.body);
+        assert!(!reply.body.contains("praise"), "{}", reply.body);
+    }
+    assert!(relay.hits.lock().unwrap().is_empty());
+
+    let body = json!({"type": "bug", "message": "é".repeat(2048)});
+    let reply = app.call("POST", FEEDBACK, Some(body), &user).await;
+    assert_eq!(reply.status, StatusCode::NO_CONTENT, "{}", reply.body);
+}
+
+#[tokio::test]
+async fn an_unreadable_feedback_request_gets_the_routes_own_error_body() {
+    let relay = feedback_relay(StatusCode::CREATED, None).await;
+    let app = App::with_env(
+        mydia_db::Backend::Sqlite,
+        &[("METADATA_RELAY_URL", &relay.url)],
+    )
+    .await;
+    let user = app.session("user", Role::User).await;
+    let valid = r#"{"type": "bug", "message": "Broken"}"#;
+    for (content_type, csrf, body, expected, error) in [
+        (
+            "application/json",
+            true,
+            "{",
+            StatusCode::BAD_REQUEST,
+            json!("invalid"),
+        ),
+        (
+            "text/plain",
+            true,
+            valid,
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            json!("invalid"),
+        ),
+        // The authentication errors' body, which has no code.
+        (
+            "application/json",
+            false,
+            valid,
+            StatusCode::FORBIDDEN,
+            Value::Null,
+        ),
+    ] {
+        let mut req = Request::post(FEEDBACK)
+            .header(header::COOKIE, &user)
+            .header(header::CONTENT_TYPE, content_type);
+        if csrf {
+            req = req.header("x-mydia-csrf", "1");
+        }
+        let res = app
+            .router
+            .clone()
+            .oneshot(req.body(Body::from(body)).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(res.status(), expected);
+        let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let reply: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(reply["error"]["code"], error, "{reply}");
+    }
+    assert!(relay.hits.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn feedback_reports_why_the_relay_refused() {
+    for (status, retry_after, expected, code) in [
+        (
+            StatusCode::TOO_MANY_REQUESTS,
+            Some("90"),
+            StatusCode::TOO_MANY_REQUESTS,
+            "rate_limited",
+        ),
+        (
+            StatusCode::SERVICE_UNAVAILABLE,
+            None,
+            StatusCode::SERVICE_UNAVAILABLE,
+            "unavailable",
+        ),
+        // Not a 500: a relay fault is no crash of this server.
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            None,
+            StatusCode::BAD_GATEWAY,
+            "failed",
+        ),
+    ] {
+        let relay = feedback_relay(status, retry_after).await;
+        let app = App::with_env(
+            mydia_db::Backend::Sqlite,
+            &[("METADATA_RELAY_URL", &relay.url)],
+        )
+        .await;
+        let user = app.session("user", Role::User).await;
+        let body = json!({"type": "bug", "message": "Broken"});
+        let reply = app.call("POST", FEEDBACK, Some(body), &user).await;
+        assert_eq!(reply.status, expected, "{}", reply.body);
+        assert_eq!(reply.json()["error"]["code"], code);
+        assert_eq!(
+            reply.json()["error"]["retry_after"],
+            retry_after.map_or(Value::Null, |_| json!(90))
+        );
+    }
+}
+
+#[tokio::test]
+async fn everyone_hears_that_a_shell_switch_changed_but_not_which_setting() {
+    let app = App::new(mydia_db::Backend::Sqlite).await;
+    let mut events = app.state.events.subscribe_all();
+    mydia_settings::Settings::from_state(&app.state)
+        .upsert("feedback.enabled", "false", None)
+        .await
+        .unwrap();
+    let heard = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let event = events.recv().await.unwrap();
+            if event.topic == "shell.flags_changed" {
+                return event;
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(heard.audience, mydia_events::Audience::Everyone);
+    assert_eq!(heard.payload, Value::Null);
+}
+
+#[tokio::test]
+async fn turning_feedback_off_hides_the_button_and_closes_the_route() {
+    for backend in backends() {
+        let relay = feedback_relay(StatusCode::CREATED, None).await;
+        let app = App::with_env(backend, &[("METADATA_RELAY_URL", &relay.url)]).await;
+        let user = app.session("user", Role::User).await;
+        let flags = app.get("/api/v1/shell/flags", &user).await;
+        assert_eq!(flags.json()["feedback_enabled"], true, "{}", flags.body);
+
+        execute_all(
+            &app.state.db,
+            &[&format!(
+                "INSERT INTO config_settings (id, key, value, category, inserted_at, updated_at) \
+                 VALUES ('{}', 'feedback.enabled', 'false', 'feedback', '{TS}', '{TS}')",
+                Uuid::new_v4()
+            )],
+        )
+        .await;
+        app.state.config.reload(&app.state.db).await.unwrap();
+
+        let flags = app.get("/api/v1/shell/flags", &user).await;
+        assert_eq!(flags.json()["feedback_enabled"], false, "{}", flags.body);
+        let body = json!({"type": "bug", "message": "Broken"});
+        let reply = app.call("POST", FEEDBACK, Some(body), &user).await;
+        assert_eq!(reply.status, StatusCode::FORBIDDEN, "{}", reply.body);
+        assert!(relay.hits.lock().unwrap().is_empty());
     }
 }

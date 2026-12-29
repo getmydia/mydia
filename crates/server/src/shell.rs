@@ -3,16 +3,21 @@
 //! Elixir's layout reads process-wide switches while it renders the sidebar
 //! (`Mydia.Player.enabled?/0` for the Player button, the Devices menu item and
 //! the player-gated admin pages; `Mydia.ImportLists.FeatureFlags.enabled?/0`
-//! for the Import Lists link). The SPA has no server render, so the shell
-//! asks here. It is a binary-level route, not a slice: each switch belongs to
-//! a slice and is only read through that slice's public API.
+//! for the Import Lists link; `Mydia.Feedback.enabled?/0` for "Send
+//! feedback"). The SPA has no server render, so the shell asks here, and asks
+//! again on [`ShellFlagsChanged`]. It is a binary-level route, not a slice:
+//! each switch belongs to a slice and is only read through that slice's public
+//! API.
 
 use axum::extract::State;
 use axum::routing::get;
 use axum::{Json, Router};
+use mydia_events::{Audience, Event};
 use mydia_http::auth::CurrentUser;
 use mydia_http::{AppState, Feature};
+use mydia_settings::ConfigReloaded;
 use serde::Serialize;
+use tokio::sync::broadcast::error::RecvError;
 use utoipa::{OpenApi, ToSchema};
 
 /// The shell's routes, mounted at `/api/v1/shell`.
@@ -31,6 +36,32 @@ impl Feature for ShellFeature {
     fn openapi(&self) -> utoipa::openapi::OpenApi {
         Doc::openapi()
     }
+
+    /// Publishes [`ShellFlagsChanged`] after every config reload. Comparing the
+    /// switches first could miss two quick changes a client saw only one of.
+    fn start(&self, state: &AppState) {
+        let mut reloads = state.events.subscribe::<ConfigReloaded>();
+        let events = state.events.clone();
+        tokio::spawn(async move {
+            while let Ok(_) | Err(RecvError::Lagged(_)) = reloads.recv().await {
+                events.publish(ShellFlagsChanged);
+            }
+        });
+    }
+}
+
+/// The switches in [`ShellFlags`] may have changed. `settings.config_reloaded` names the
+/// changed key, so only admins get it; this carries nothing, so every signed-in
+/// user may hear it.
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct ShellFlagsChanged;
+
+impl Event for ShellFlagsChanged {
+    const TOPIC: &'static str = "shell.flags_changed";
+
+    fn audience(&self) -> Audience {
+        Audience::Everyone
+    }
 }
 
 #[derive(OpenApi)]
@@ -48,6 +79,8 @@ pub struct ShellFlags {
     pub player_enabled: bool,
     /// `ENABLE_IMPORT_LISTS` (`Mydia.ImportLists.FeatureFlags.enabled?/0`).
     pub import_lists_enabled: bool,
+    /// `feedback.enabled` (`Mydia.Feedback.enabled?/0`).
+    pub feedback_enabled: bool,
 }
 
 /// Feature switches for the signed-in user's shell.
@@ -62,10 +95,10 @@ pub struct ShellFlags {
     )
 )]
 async fn flags(State(state): State<AppState>, _user: CurrentUser) -> Json<ShellFlags> {
+    let config = state.config.current();
     Json(ShellFlags {
         player_enabled: mydia_streaming::player_switch::enabled(),
-        import_lists_enabled: mydia_import_lists::settings::import_lists_enabled(
-            &state.config.current(),
-        ),
+        import_lists_enabled: mydia_import_lists::settings::import_lists_enabled(&config),
+        feedback_enabled: mydia_system::feedback::enabled(&config),
     })
 }

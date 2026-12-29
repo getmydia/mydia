@@ -7613,6 +7613,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sends feedback to the Mydia developer, through the metadata relay. */
+        post: operations["system_send_feedback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/health-alerts": {
         parameters: {
             query?: never;
@@ -9492,6 +9509,25 @@ export interface components {
             /** @description The feed URL, shown once. */
             url: string;
         };
+        FeedbackFailure: {
+            error: components["schemas"]["FeedbackFailureDetail"];
+        };
+        /** @enum {string} */
+        FeedbackFailureCode: "disabled" | "invalid" | "rate_limited" | "unavailable" | "failed";
+        FeedbackFailureDetail: {
+            code: components["schemas"]["FeedbackFailureCode"];
+            message: string;
+            /**
+             * Format: int64
+             * @description Seconds to wait, when `rate_limited` and the relay said.
+             */
+            retry_after?: number | null;
+        };
+        /**
+         * @description What a piece of feedback is.
+         * @enum {string}
+         */
+        FeedbackType: "bug" | "idea" | "question";
         /** @description One field of `field_definitions/0`. */
         FieldDef: {
             group: string;
@@ -14249,6 +14285,13 @@ export interface components {
             target_seeding_time?: number | null;
             tracker?: string | null;
         };
+        SendFeedbackRequest: {
+            /** @description How to reach the sender, in any form they like. */
+            contact?: string | null;
+            /** @description Not blank, at most 4096 bytes. */
+            message: string;
+            type: components["schemas"]["FeedbackType"];
+        };
         SendToReviewOutcome: {
             /**
              * @description Ids skipped on re-verification: `would_leave_no_file`,
@@ -14359,6 +14402,8 @@ export interface components {
         };
         /** @description The process-wide switches the sidebar and account menu depend on. */
         ShellFlags: {
+            /** @description `feedback.enabled` (`Mydia.Feedback.enabled?/0`). */
+            feedback_enabled: boolean;
             /** @description `ENABLE_IMPORT_LISTS` (`Mydia.ImportLists.FeatureFlags.enabled?/0`). */
             import_lists_enabled: boolean;
             /** @description `ENABLE_PLAYER` (`Mydia.Player.enabled?/0`). */
@@ -34043,6 +34088,107 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    system_send_feedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendFeedbackRequest"];
+            };
+        };
+        responses: {
+            /** @description Sent */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackFailure"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Feedback is turned off; a missing CSRF header is also a 403, with the authentication errors' body */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackFailure"];
+                };
+            };
+            /** @description Too large a request */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackFailure"];
+                };
+            };
+            /** @description No JSON content type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackFailure"];
+                };
+            };
+            /** @description A blank or too long message, or an unknown type */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackFailure"];
+                };
+            };
+            /** @description Too much feedback sent */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackFailure"];
+                };
+            };
+            /** @description The relay failed or did not answer */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackFailure"];
+                };
+            };
+            /** @description The relay takes no feedback now */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackFailure"];
+                };
             };
         };
     };

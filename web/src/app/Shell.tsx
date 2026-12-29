@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Outlet, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type MouseEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AppLink, cx, navActive } from "../components/AppLink";
 import { FlashGroup, flash } from "../components/Flash";
 import { HeroIcon } from "../components/HeroIcon";
@@ -8,6 +8,7 @@ import { Wordmark } from "../components/Wordmark";
 import { PairingModal } from "../features/remote_access/PairingModal";
 import { PairingContext } from "../features/remote_access/pairing";
 import { useRequestUpdateCount } from "../features/requests/updates";
+import { FeedbackModal } from "../features/system/FeedbackModal";
 import { useT } from "../i18n";
 import { type User, useMe } from "./auth";
 import { ChangelogBanner, useChangelogNotice } from "./changelogNotice";
@@ -192,7 +193,7 @@ export function Shell() {
     [router],
   );
 
-  // The dialog lives here because the drawer and the page can both go away
+  // The dialogs live here because the drawer and the page can both go away
   // under it.
   const [pairing, setPairing] = useState(false);
   const openPairing = useCallback(() => {
@@ -202,6 +203,26 @@ export function Shell() {
     setPairing(true);
   }, []);
   const closePairing = useCallback(() => setPairing(false), []);
+  const [feedback, setFeedback] = useState(false);
+  const refocusMenu = useRef(false);
+  const openFeedback = useCallback((e: MouseEvent) => {
+    if (drawer.current) {
+      drawer.current.checked = false;
+    }
+    // Focus on the account menu opens it, so it returns there only for someone
+    // who opened the dialog with the keyboard (a click without a count).
+    refocusMenu.current = e.detail === 0;
+    setFeedback(true);
+  }, []);
+  const closeFeedback = useCallback(() => setFeedback(false), []);
+  // The page behind the dialog is inert, so this waits until it no longer is.
+  // The menu's own items cannot take the focus while it is closed.
+  useEffect(() => {
+    if (!feedback && refocusMenu.current) {
+      refocusMenu.current = false;
+      document.getElementById("sidebar-user-menu")?.focus();
+    }
+  }, [feedback]);
   const pairingNotice = useCallback((text: string) => flash("info", text), []);
 
   // The session ended mid-use (a 401 invalidated `me`): back to sign-in,
@@ -226,7 +247,7 @@ export function Shell() {
   }
   return (
     <PairingContext value={openPairing}>
-      <div className="drawer lg:drawer-open">
+      <div className="drawer lg:drawer-open" inert={feedback}>
         <input id="main-drawer" ref={drawer} type="checkbox" className="drawer-toggle" />
 
         <div className="drawer-content flex flex-col">
@@ -269,6 +290,7 @@ export function Shell() {
             flags={flags}
             pluginPages={pluginPages}
             unreadNotes={changelogNotice !== null}
+            onFeedback={openFeedback}
           />
         </div>
       </div>
@@ -280,6 +302,7 @@ export function Shell() {
         onClose={closePairing}
         onNotice={pairingNotice}
       />
+      {feedback && <FeedbackModal onClose={closeFeedback} />}
       <FlashGroup />
     </PairingContext>
   );
