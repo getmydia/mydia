@@ -1,9 +1,8 @@
 //! The endpoint's `Plug.Static` (`at: "/"`, `gzip: false`, `only:
 //! ~w(css js assets fonts images favicon.ico robots.txt)`, Plug 1.20.4)
-//! serving the one static file the dashboards use: the Tailwind CSS built
-//! from the pinned commit (`mix assets.deploy`), embedded at
-//! `/assets/css/app.css`. The `LiveView` client (`/assets/js/app.js`) is not
-//! shipped, so its path falls through to the routers like any missing file.
+//! serving the static files the dashboards use, embedded in the binary: the
+//! Tailwind CSS (`/assets/css/app.css`), the fonts and the logo ([`FILES`]).
+//! Any other path falls through to the routers like a missing file.
 //!
 //! It runs first in the endpoint, inside Bandit's compression only: a file
 //! answer has no request id, CORS headers or `private, no-store`, and is
@@ -41,12 +40,52 @@ use super::error_page;
 use crate::ops::compression::SendFile;
 use crate::ops::middleware::prefers_html;
 
-/// The CSS, as `mix assets.deploy` builds it at the pin
-/// (`scripts/relay-css.sh` rebuilds it).
+/// The CSS, as `scripts/relay-css.sh` builds it from the templates.
 pub const APP_CSS: &[u8] = include_bytes!("../../assets/app.css");
 
-/// The path the layout links.
+/// The CSS's path; the layout links [`app_css_href`].
 pub const APP_CSS_PATH: &str = "/assets/css/app.css";
+
+/// The logo, also the favicon: `design/brand/mydia-favicon-small.svg`, copied
+/// because the image's build context leaves `design/` out.
+pub const LOGO_PATH: &str = "/assets/images/logo.svg";
+
+struct File {
+    path: &'static str,
+    content_type: &'static str,
+    bytes: &'static [u8],
+}
+
+/// The fonts are the web app's (OFL, see its folder), their Latin part: other
+/// scripts fall back to the system's font.
+static FILES: [File; 4] = [
+    File {
+        path: APP_CSS_PATH,
+        content_type: "text/css",
+        bytes: APP_CSS,
+    },
+    File {
+        path: LOGO_PATH,
+        content_type: "image/svg+xml",
+        bytes: include_bytes!("../../assets/logo.svg"),
+    },
+    File {
+        path: "/assets/fonts/inter.woff2",
+        content_type: "font/woff2",
+        bytes: include_bytes!("../../../../web/public/fonts/inter-latin-wght-normal.woff2"),
+    },
+    File {
+        path: "/assets/fonts/outfit.woff2",
+        content_type: "font/woff2",
+        bytes: include_bytes!("../../../../web/public/fonts/outfit-latin-wght-normal.woff2"),
+    },
+];
+
+/// The CSS's link: its content's hash in the query, so neither a browser nor
+/// the CDN in front pairs a new page with the last release's CSS.
+pub fn app_css_href() -> String {
+    format!("{APP_CSS_PATH}?vsn={}", ETAGS[0].trim_matches('"'))
+}
 
 /// `:only`.
 const ONLY: [&str; 7] = [
@@ -64,10 +103,12 @@ const VSN_CACHE: &str = "public, max-age=31536000, immutable";
 const ETAG_CACHE: &str = "public";
 
 /// `:erlang.phash2/1`'s range is 2^27.
-static APP_CSS_ETAG: LazyLock<String> = LazyLock::new(|| {
-    let digest = Sha256::digest(APP_CSS);
-    let n = u32::from_be_bytes([digest[0], digest[1], digest[2], digest[3]]) >> 5;
-    format!("\"{n:X}\"")
+static ETAGS: LazyLock<[String; FILES.len()]> = LazyLock::new(|| {
+    std::array::from_fn(|i| {
+        let digest = Sha256::digest(FILES[i].bytes);
+        let n = u32::from_be_bytes([digest[0], digest[1], digest[2], digest[3]]) >> 5;
+        format!("\"{n:X}\"")
+    })
 });
 
 /// The layer.
@@ -91,19 +132,23 @@ pub async fn serve(req: Request, next: Next) -> Response {
     if invalid_path(&decoded) {
         return error_page(StatusCode::BAD_REQUEST, html);
     }
-    if decoded != [&b"assets"[..], b"css", b"app.css"] {
-        return next.run(req).await;
+    let wanted = decoded.join(&b'/');
+    match FILES
+        .iter()
+        .zip(ETAGS.iter())
+        .find(|(file, _)| file.path.as_bytes()[1..] == wanted[..])
+    {
+        Some((file, etag)) => respond(&req, file, etag),
+        None => next.run(req).await,
     }
-    respond(&req)
 }
 
-fn respond(req: &Request) -> Response {
+fn respond(req: &Request, file: &File, etag: &str) -> Response {
     let mut resp = Response::new(Body::empty());
     let headers = resp.headers_mut();
     if req.uri().query().is_some_and(|q| q.starts_with("vsn=")) {
         headers.insert(CACHE_CONTROL, HeaderValue::from_static(VSN_CACHE));
     } else {
-        let etag = APP_CSS_ETAG.as_str();
         headers.insert(CACHE_CONTROL, HeaderValue::from_static(ETAG_CACHE));
         if let Ok(value) = HeaderValue::from_str(etag) {
             headers.insert(ETAG, value);
@@ -118,10 +163,10 @@ fn respond(req: &Request) -> Response {
             return resp;
         }
     }
-    headers.insert(CONTENT_TYPE, HeaderValue::from_static("text/css"));
+    headers.insert(CONTENT_TYPE, HeaderValue::from_static(file.content_type));
     headers.insert(ACCEPT_RANGES, HeaderValue::from_static("bytes"));
 
-    let size = APP_CSS.len();
+    let size = file.bytes.len();
     let mut ranges = req.headers().get_all(RANGE).iter();
     let (status, start, end) = match (ranges.next(), ranges.next()) {
         (Some(range), None) => match byte_range(range.as_bytes(), size) {
@@ -147,7 +192,7 @@ fn respond(req: &Request) -> Response {
     headers.insert(CONTENT_LENGTH, HeaderValue::from(end - start));
     resp.extensions_mut().insert(SendFile);
     if req.method() != Method::HEAD {
-        *resp.body_mut() = Body::from(&APP_CSS[start..end]);
+        *resp.body_mut() = Body::from(&file.bytes[start..end]);
     }
     resp
 }

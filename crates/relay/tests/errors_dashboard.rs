@@ -1,5 +1,5 @@
-//! `/errors`: `ErrorTracker` 0.9.0's dashboard (`Live.Dashboard`, `Live.Show`),
-//! with its `LiveView` events as HTTP (list filters and pages as query
+//! `/errors`: what `ErrorTracker` 0.9.0's dashboard (`Live.Dashboard`,
+//! `Live.Show`) shows and does, in the relay dashboard's layout, with its `LiveView` events as HTTP (list filters and pages as query
 //! parameters, resolve, unresolve, mute and unmute as POSTs answered 303).
 
 #![allow(
@@ -57,7 +57,7 @@ fn has(page: &Html, selector: &str) -> bool {
 
 /// The error ids on a list page, in order.
 fn listed(page: &Html) -> Vec<String> {
-    select(page, "tbody tr[id^='error-']")
+    select(page, "#errors-list li[id^='error-']")
         .iter()
         .map(|e| {
             e.value()
@@ -132,7 +132,7 @@ async fn error_row(relay: &TestRelay, id: i64) -> crashes::Error {
 // ---- the list ----
 
 #[tokio::test]
-async fn the_list_shows_every_error_newest_first_in_error_trackers_own_layout() {
+async fn the_list_shows_every_error_newest_first() {
     let relay = TestRelay::new().await;
     seed(&relay, "RuntimeError", "older", "a/1", 1, at(0)).await;
     seed(&relay, "ArgumentError", "newer", "b/1", 2, at(5)).await;
@@ -144,25 +144,20 @@ async fn the_list_shows_every_error_newest_first_in_error_trackers_own_layout() 
     );
     let page = html(&resp);
     assert_eq!(listed(&page), ["2", "1"]);
-    assert_eq!(texts(&page, "title"), ["🐛 ErrorTracker"]);
-    assert!(has(&page, "body.bg-gray-800.text-white"));
-    // ErrorTracker's stylesheet is inlined; the relay's is not linked.
-    assert!(has(&page, "head style"));
-    assert!(!has(&page, "link[rel=stylesheet]"));
-    assert!(resp.text().contains(".bg-gray-800"));
-    assert!(texts(&page, "#navbar").join(" ").contains("ErrorTracker"));
-    let first = texts(&page, "#error-2 td")[0].clone();
-    assert!(first.contains("(ArgumentError) newer"), "{first}");
-    assert!(
-        first.contains("lib/app.ex:2") || first.contains(".b/1/1"),
-        "{first}"
+    let first = texts(&page, "#error-2")[0].clone();
+    for part in [
+        "newer ArgumentError",
+        ".b/1/1 · lib/app.ex:2",
+        "Unresolved 1×",
+    ] {
+        assert!(first.contains(part), "{part}: {first}");
+    }
+    assert_eq!(
+        attr(&page, "#error-2 time", "title").as_deref(),
+        Some("2026-09-22 14:05:00 UTC")
     );
     assert_eq!(
-        texts(&page, "#error-2 td")[1],
-        "Last: 2026-09-22 14:05:00 UTC Total: 1"
-    );
-    assert_eq!(
-        attr(&page, "#error-2 a.absolute", "href").as_deref(),
+        attr(&page, "#error-2 a.row-title", "href").as_deref(),
         Some("/errors/2")
     );
 }
@@ -172,11 +167,7 @@ async fn an_empty_list_says_there_is_nothing_to_show() {
     let relay = TestRelay::new().await;
     let page = html(&get(&relay, "/errors").await);
     assert!(listed(&page).is_empty());
-    assert!(
-        texts(&page, "tbody")
-            .join(" ")
-            .contains("No errors to show 🎉")
-    );
+    assert!(has(&page, "#errors-empty"));
     assert!(!has(&page, "#prev-page") && !has(&page, "#next-page"));
 }
 
@@ -189,12 +180,22 @@ async fn the_status_filter_selects_resolved_or_unresolved_errors() {
 
     let page = html(&get(&relay, "/errors?status=unresolved").await);
     assert_eq!(listed(&page), ["2"]);
-    assert_eq!(texts(&page, "#search option[selected]"), ["Unresolved"]);
+    assert_eq!(texts(&page, ".tab-link[aria-current]"), ["Unresolved 1"]);
+    // A search stays within the tab.
+    assert_eq!(
+        attr(&page, "#search input[name=status]", "value").as_deref(),
+        Some("unresolved")
+    );
     let page = html(&get(&relay, "/errors?status=resolved").await);
     assert_eq!(listed(&page), ["1"]);
-    assert!(texts(&page, "#error-1 td")[2].contains("Resolved"));
+    assert_eq!(texts(&page, "#error-1 .chip"), ["Resolved"]);
     let page = html(&get(&relay, "/errors?status=").await);
     assert_eq!(listed(&page), ["2", "1"]);
+    assert_eq!(
+        texts(&page, ".tab-link"),
+        ["All 2", "Unresolved 1", "Resolved 1"]
+    );
+    assert_eq!(texts(&page, ".tab-link[aria-current]"), ["All 2"]);
     assert_eq!(
         get(&relay, "/errors?status=bogus").await.status,
         StatusCode::BAD_REQUEST
@@ -224,8 +225,14 @@ async fn the_search_filters_on_reason_source_line_and_source_function() {
     let page = html(&get(&relay, "/errors?reason=down&source_line=").await);
     assert_eq!(listed(&page), ["2"]);
     assert_eq!(
-        attr(&page, "#error-2 a.absolute", "href").as_deref(),
+        attr(&page, "#error-2 a.row-title", "href").as_deref(),
         Some("/errors/2?reason=down")
+    );
+    // So do the tabs, without the counts, which are of every error.
+    assert_eq!(texts(&page, ".tab-link"), ["All", "Unresolved", "Resolved"]);
+    assert_eq!(
+        attr(&page, "#errors-status-resolved", "href").as_deref(),
+        Some("/errors?reason=down&status=resolved")
     );
 }
 
@@ -303,30 +310,23 @@ async fn the_detail_page_shows_the_latest_occurrence() {
 
     assert_eq!(
         texts(&page, "#header p"),
-        ["Error #1 @ 2026-09-22 14:10:00 UTC"]
+        ["Error #1 · 2026-09-22 14:10:00 UTC"]
     );
-    assert_eq!(texts(&page, "#header h1"), ["(RuntimeError) first reason"]);
-    assert!(texts(&page, "pre").contains(&"first reason".to_owned()));
+    assert_eq!(texts(&page, "#header h1"), ["first reason"]);
+    assert_eq!(texts(&page, "#message"), ["first reason"]);
     // Source, stacktrace, breadcrumbs (newest first, numbered), context.
-    assert!(
-        texts(&page, "pre")
-            .iter()
-            .any(|t| t == ".go/1/1 lib/app.ex:7"),
-        "{:?}",
-        texts(&page, "pre")
+    assert_eq!(texts(&page, "#source dd"), [".go/1/1lib/app.ex:7"]);
+    assert_eq!(
+        texts(&page, "#stacktrace tr td:first-child"),
+        ["metadata_relay"]
     );
     assert_eq!(
-        texts(&page, "#stacktrace tr td:first-child pre"),
-        ["(metadata_relay)"]
-    );
-    assert_eq!(
-        texts(&page, "#stacktrace tr td:last-child pre"),
+        texts(&page, "#stacktrace tr td:last-child"),
         [".go/1/1 lib/app.ex:7"]
     );
-    assert_eq!(texts(&page, "table td.w-11"), ["2.", "1."]);
     assert_eq!(
-        texts(&page, "table.table-fixed td.px-2"),
-        ["second step", "first step"]
+        texts(&page, "#breadcrumbs li"),
+        ["2 second step", "1 first step"]
     );
     let context = &texts(&page, "#context")[0];
     assert!(
@@ -334,10 +334,10 @@ async fn the_detail_page_shows_the_latest_occurrence() {
         "{context}"
     );
     // The side column.
-    assert!(texts(&page, "h2").contains(&"Occurrence (2 total)".to_owned()));
+    assert_eq!(texts(&page, "#total-occurrences"), ["2 total"]);
     assert_eq!(texts(&page, "#status"), ["Unresolved"]);
-    assert!(texts(&page, "pre").contains(&"2026-09-22 14:10:00 UTC".to_owned()));
-    assert!(texts(&page, "pre").contains(&"2026-09-22 14:00:00 UTC".to_owned()));
+    assert_eq!(texts(&page, "#last-seen dd"), ["2026-09-22 14:10:00 UTC"]);
+    assert_eq!(texts(&page, "#first-seen dd"), ["2026-09-22 14:00:00 UTC"]);
     // The occurrence picker lists both, oldest first (as ErrorTracker builds it), the latest selected.
     assert_eq!(
         texts(&page, "#occurrence-navigation option"),
@@ -352,10 +352,7 @@ async fn the_detail_page_shows_the_latest_occurrence() {
         Some("/errors/1/1")
     );
     assert!(!has(&page, "#next-occurrence"));
-    assert_eq!(
-        attr(&page, "a[href='/errors']", "href").as_deref(),
-        Some("/errors")
-    );
+    assert_eq!(attr(&page, "#back", "href").as_deref(), Some("/errors"));
 }
 
 #[tokio::test]
@@ -367,7 +364,7 @@ async fn an_occurrence_page_navigates_to_its_neighbours() {
     let page = html(&get(&relay, "/errors/1/2?reason=boom").await);
     assert_eq!(
         texts(&page, "#header p"),
-        ["Error #1 @ 2026-09-22 14:10:00 UTC"]
+        ["Error #1 · 2026-09-22 14:10:00 UTC"]
     );
     assert_eq!(
         attr(&page, "#prev-occurrence", "href").as_deref(),
@@ -390,8 +387,10 @@ async fn an_occurrence_page_navigates_to_its_neighbours() {
         Some("?reason=boom")
     );
     // Back to the dashboard keeps the search.
-    assert_eq!(attr(&page, "#header", "id").as_deref(), Some("header"));
-    assert!(has(&page, "a[href='/errors?reason=boom']"));
+    assert_eq!(
+        attr(&page, "#back", "href").as_deref(),
+        Some("/errors?reason=boom")
+    );
 }
 
 #[tokio::test]
@@ -452,7 +451,7 @@ async fn resolve_and_unresolve_change_the_row_and_return_to_the_list() {
     assert_eq!(row.status, "resolved");
     assert!(row.updated_at.get() > before.updated_at.get());
     let page = html(&get(&relay, "/errors").await);
-    assert!(texts(&page, "#error-1 td")[2].contains("Resolved"));
+    assert_eq!(texts(&page, "#error-1 .chip"), ["Resolved"]);
     assert!(has(&page, "#unresolve-1") && !has(&page, "#resolve-1"));
 
     // A stale page resolving a resolved error changes nothing.
@@ -533,10 +532,7 @@ async fn the_detail_page_buttons_return_to_the_same_occurrence() {
     );
     let page = html(&get(&relay, "/errors/1/1?reason=boom").await);
     assert_eq!(texts(&page, "#status"), ["Resolved"]);
-    assert_eq!(
-        texts(&page, "form#unresolve button"),
-        ["Mark as unresolved"]
-    );
+    assert_eq!(texts(&page, "form#unresolve button"), ["Unresolve"]);
 
     assert_eq!(
         location(&post_form(&relay, "/errors/1/mute", &[("from", "show")]).await),
@@ -606,22 +602,22 @@ async fn elixir_db_lists_the_fixture_error() {
 
     let page = html(&get(&relay, "/errors").await);
     assert_eq!(listed(&page), ["1"]);
-    let row = texts(&page, "#error-1 td");
-    assert!(row[0].contains("(RuntimeError) boom: Ünïcödé"), "{row:?}");
-    assert!(row[0].contains("lib/mydia/downloads.ex:42"), "{row:?}");
-    assert!(row[1].contains("Total: 1"), "{row:?}");
-    assert!(row[2].contains("Unresolved"), "{row:?}");
+    let row = texts(&page, "#error-1")[0].clone();
+    for part in [
+        "boom: Ünïcödé RuntimeError",
+        "lib/mydia/downloads.ex:42",
+        "Unresolved 1×",
+    ] {
+        assert!(row.contains(part), "{part}: {row}");
+    }
 
     let page = html(&get(&relay, "/errors/1").await);
-    assert_eq!(texts(&page, "#header h1"), ["(RuntimeError) boom: Ünïcödé"]);
+    assert_eq!(texts(&page, "#header h1"), ["boom: Ünïcödé"]);
     assert_eq!(
-        texts(&page, "#stacktrace tr td:last-child pre"),
+        texts(&page, "#stacktrace tr td:last-child"),
         [".Mydia.Downloads.import_download/2 lib/mydia/downloads.ex:42"]
     );
-    assert_eq!(
-        texts(&page, "table.table-fixed td.px-2"),
-        ["crash report received"]
-    );
+    assert_eq!(texts(&page, "#breadcrumbs li"), ["1 crash report received"]);
     assert!(texts(&page, "#context")[0].contains(r#""environment":"production""#));
-    assert!(texts(&page, "h2").contains(&"Occurrence (1 total)".to_owned()));
+    assert_eq!(texts(&page, "#total-occurrences"), ["1 total"]);
 }

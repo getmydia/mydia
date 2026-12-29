@@ -1,29 +1,263 @@
-/* The Tailwind input for scripts/relay-css.sh: the pinned Elixir relay's
-   assets/css/app.css, with its sources replaced by the askama templates
-   (the script adds the @source line). */
+/* The Tailwind input for scripts/relay-css.sh, which adds the @source line for
+   the askama templates. The look is the web app's (web/src/index.css): the
+   "mydia" themes of web/src/styles/themes/mydiaTheme.ts, Inter and Outfit. */
 @import "tailwindcss" source(none);
 
+/* Classes the pages choose at run time. */
+@source inline("status-{success,error,warning,info}");
+
 @plugin "daisyui" {
-  themes: corporate --default, night --prefersdark;
+  themes: false;
 }
 
-@custom-variant phx-click-loading (.phx-click-loading&, .phx-click-loading &);
-@custom-variant phx-submit-loading (.phx-submit-loading&, .phx-submit-loading &);
-@custom-variant phx-change-loading (.phx-change-loading&, .phx-change-loading &);
-
-[data-phx-session],
-[data-phx-teleported-src] {
-  display: contents;
+@plugin "daisyui/theme" {
+  name: "mydia-light";
+  default: true;
+  color-scheme: light;
+  --color-base-100: oklch(98.04% 0.003 247.86);
+  --color-base-200: oklch(95.76% 0.006 252.37);
+  --color-base-300: oklch(92.69% 0.009 252.15);
+  --color-base-content: oklch(25.33% 0.016 252.42);
+  --color-primary: oklch(62.8% 0.2515 258.34);
+  --color-primary-content: oklch(100% 0 0);
+  --color-secondary: oklch(69.71% 0.2387 293.73);
+  --color-secondary-content: oklch(100% 0 0);
+  --color-accent: oklch(74.01% 0.1556 200.44);
+  --color-accent-content: oklch(100% 0 0);
+  --color-neutral: oklch(95.76% 0.006 252.37);
+  --color-neutral-content: oklch(25.33% 0.016 252.42);
+  --color-info: oklch(50% 0.119 242.8);
+  --color-info-content: oklch(100% 0 0);
+  --color-success: oklch(68.3% 0.1686 163.14);
+  --color-success-content: oklch(100% 0 0);
+  --color-warning: oklch(75.01% 0.1617 70.72);
+  --color-warning-content: oklch(0% 0 0);
+  --color-error: oklch(62.8% 0.2577 27.33);
+  --color-error-content: oklch(100% 0 0);
+  --radius-selector: 1rem;
+  --radius-field: 0.5rem;
+  --radius-box: 0.75rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
 }
 
-html {
-  background-color: oklch(var(--b2));
+@plugin "daisyui/theme" {
+  name: "mydia-dark";
+  prefersdark: true;
+  color-scheme: dark;
+  --color-base-100: oklch(25.33% 0.016 252.42);
+  --color-base-200: oklch(31.07% 0.018 251.76);
+  --color-base-300: oklch(40.47% 0.020 251.43);
+  --color-base-content: oklch(95.76% 0.006 252.37);
+  --color-primary: oklch(62.8% 0.2515 258.34);
+  --color-primary-content: oklch(100% 0 0);
+  --color-secondary: oklch(69.71% 0.2387 293.73);
+  --color-secondary-content: oklch(100% 0 0);
+  --color-accent: oklch(74.01% 0.1556 200.44);
+  --color-accent-content: oklch(100% 0 0);
+  --color-neutral: oklch(29.72% 0.013 257.29);
+  --color-neutral-content: oklch(98.04% 0.003 247.86);
+  --color-info: oklch(68% 0.14 242.8);
+  --color-info-content: oklch(100% 0 0);
+  --color-success: oklch(68.3% 0.1686 163.14);
+  --color-success-content: oklch(100% 0 0);
+  --color-warning: oklch(75.01% 0.1617 70.72);
+  --color-warning-content: oklch(0% 0 0);
+  --color-error: oklch(62.8% 0.2577 27.33);
+  --color-error-content: oklch(100% 0 0);
+  --radius-selector: 1rem;
+  --radius-field: 0.5rem;
+  --radius-box: 0.75rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
 }
 
-body {
-  min-height: 100vh;
+/* Served by src/dashboard/assets.rs. */
+@font-face {
+  font-family: "Inter";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/assets/fonts/inter.woff2") format("woff2");
 }
 
-.feedback-message {
-  overflow-wrap: anywhere;
+@font-face {
+  font-family: "Outfit";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/assets/fonts/outfit.woff2") format("woff2");
+}
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Outfit", "Inter", ui-sans-serif, system-ui, sans-serif;
+}
+
+/* What stands on the page: white on the light theme, a step up from the page
+   on the dark one. */
+@theme inline {
+  --color-card: var(--card);
+}
+
+:root {
+  --card: #fff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --card: oklch(29% 0.017 252);
+  }
+}
+
+@layer base {
+  h1,
+  h2 {
+    font-family: var(--font-display);
+  }
+
+  code {
+    font-size: 0.875em;
+  }
+}
+
+@layer components {
+  .panel {
+    @apply min-w-0 rounded-box border border-base-300 bg-card;
+  }
+
+  .panel-head {
+    @apply flex min-h-14 items-center justify-between gap-4 border-b border-base-300 px-5 py-3;
+  }
+
+  .panel-head h2 {
+    @apply text-base font-semibold;
+  }
+
+  .panel-link {
+    @apply whitespace-nowrap text-sm font-medium text-primary hover:underline;
+  }
+
+  .nav-link {
+    @apply flex items-center gap-3 rounded-field px-3 py-2 text-sm font-medium text-base-content/75 hover:bg-base-300/40 hover:text-base-content;
+  }
+
+  .nav-link[aria-current] {
+    @apply bg-primary/12 text-base-content;
+  }
+
+  .nav-count {
+    @apply rounded-full bg-primary px-2 text-xs font-semibold leading-5 text-primary-content;
+  }
+
+  .tab-link {
+    @apply inline-flex items-center gap-2 whitespace-nowrap rounded-[calc(var(--radius-field)-0.2rem)] px-3 py-1.5 text-sm font-medium text-base-content/75 hover:text-base-content;
+  }
+
+  .tab-link[aria-current] {
+    @apply bg-primary/12 text-base-content;
+  }
+
+  .tab-count {
+    @apply text-xs tabular-nums text-base-content/70;
+  }
+
+  .chip {
+    @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-base-300 px-2 py-0.5 text-xs font-medium text-base-content;
+  }
+
+  .stat-number {
+    @apply mt-2 text-3xl font-semibold tracking-tight;
+  }
+
+  /* A list whose whole row opens its entry: `.row-title` is the link and
+     stretches over the row; anything else to press sits above it (z-10). */
+  .rows {
+    @apply divide-y divide-base-300;
+  }
+
+  .row-link {
+    @apply relative px-5 py-4 hover:bg-base-300/25;
+  }
+
+  .row-title {
+    @apply block truncate font-medium after:absolute after:inset-0;
+  }
+
+  .row-meta {
+    @apply mt-1.5 flex min-w-0 items-center gap-3 text-xs text-base-content/70;
+  }
+
+  .row-meta time {
+    @apply whitespace-nowrap;
+  }
+
+  /* Above the row's link, which would keep the pointer from its tooltip. */
+  .row-meta [title] {
+    @apply relative z-10;
+  }
+
+  .facts {
+    @apply grid gap-4 text-sm;
+  }
+
+  .facts dt {
+    @apply text-xs text-base-content/70;
+  }
+
+  .facts dd {
+    @apply mt-1 wrap-anywhere;
+  }
+
+  .message {
+    @apply block whitespace-pre-wrap leading-7 wrap-anywhere;
+  }
+
+  .code {
+    @apply overflow-auto p-5 font-mono text-xs leading-5;
+  }
+
+  /* The hovered or focused week lifts and shows its numbers. */
+  .chart-column {
+    @apply relative flex h-full flex-1 items-end justify-center outline-none;
+  }
+
+  .chart-bar {
+    @apply w-3/5 max-w-6 rounded-t-sm bg-primary;
+  }
+
+  .chart-column:is(:hover, :focus-visible) .chart-bar {
+    @apply brightness-110;
+  }
+
+  .chart-column:focus-visible .chart-bar {
+    @apply outline-2 outline-offset-2 outline-base-content;
+  }
+
+  .chart-tip {
+    @apply pointer-events-none invisible absolute z-10 flex flex-col items-center whitespace-nowrap rounded-field border border-base-300 bg-card px-3 py-2 shadow-lg;
+  }
+
+  .chart-column:is(:hover, :focus-visible) .chart-tip {
+    @apply visible;
+  }
+
+  /* The outer weeks' tips stay inside the chart. */
+  .chart-column:nth-child(-n + 2) .chart-tip {
+    @apply left-0;
+  }
+
+  .chart-column:nth-last-child(-n + 2) .chart-tip {
+    @apply right-0;
+  }
+}
+
+/* A plain button keeps an edge: its fill is close to a panel's. Unlayered, to
+   outrank daisyUI's own. */
+.btn:not(.btn-primary, .btn-ghost) {
+  --btn-border: var(--color-base-300);
 }

@@ -357,6 +357,26 @@ pub async fn list(db: &Db, search: &Search, page: u64) -> Result<ErrorPage, Cras
     })
 }
 
+/// How many errors there are of each status.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct StatusCounts {
+    pub unresolved: u64,
+    pub resolved: u64,
+}
+
+pub async fn status_counts(db: &Db) -> Result<StatusCounts, CrashError> {
+    let count = async |status: Status| {
+        errors::Entity::find()
+            .filter(errors::Column::Status.eq(status.as_str()))
+            .count(db.conn())
+            .await
+    };
+    Ok(StatusCounts {
+        unresolved: count(Status::Unresolved).await?,
+        resolved: count(Status::Resolved).await?,
+    })
+}
+
 /// `Repo.get(Error, id)`.
 pub async fn get(db: &Db, error_id: i64) -> Result<Error, CrashError> {
     errors::Entity::find_by_id(error_id)

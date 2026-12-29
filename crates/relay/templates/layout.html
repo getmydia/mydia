@@ -1,14 +1,81 @@
-{#- MetadataRelayWeb.Layouts root.html.heex, class for class, without the
-    LiveView client (no csrf-token meta, no app.js) -#}
+{#- The shell of every dashboard page: the navigation (a sidebar, or a dock at
+    the bottom of a small screen), the page's header and its flash. A page
+    extends this, fills `content` (and `actions`, beside its title) and holds
+    its `shell: Shell`. It needs no JavaScript. -#}
+{% import "ui.html" as ui -%}
 <!DOCTYPE html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{% if let Some(title) = page_title %}{{ title }} · {% endif %}Metadata Relay</title>
-    <link rel="stylesheet" href="/assets/css/app.css" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>{{ shell.title }} · Mydia Relay</title>
+    <link rel="icon" type="image/svg+xml" href="{{ crate::dashboard::assets::LOGO_PATH }}" />
+    <link rel="stylesheet" href="{{ shell.css_href }}" />
   </head>
-  <body class="antialiased">
-    {% block body %}{% endblock %}
+  <body class="min-h-screen bg-base-100 text-base-content antialiased">
+    <a href="#main" class="btn btn-sm fixed left-4 top-4 z-50 not-focus:sr-only">Skip to content</a>
+
+    <aside class="fixed inset-y-0 left-0 z-20 hidden w-60 flex-col border-r border-base-300 bg-card lg:flex">
+      <div class="px-5 pb-6 pt-6">{% call brand() %}{% endcall %}</div>
+      <nav id="sidebar" class="flex flex-1 flex-col gap-1 px-3" aria-label="Dashboard">
+        {% for item in shell.nav %}
+        <a href="{{ item.href }}" class="nav-link"{% if item.current %} aria-current="page"{% endif %}>
+          <span class="text-base">{% call ui::icon(item.id) %}{% endcall %}</span>
+          <span class="flex-1">{{ item.label }}</span>
+          {% if item.count > 0 %}<span class="nav-count" title="{{ item.count }} {{ item.counts }}">{{ item.count }}</span>{% endif %}
+        </a>
+        {% endfor %}
+      </nav>
+      <p class="px-6 py-5 text-xs text-base-content/60">Version {{ crate::ops::routes::VERSION }}</p>
+    </aside>
+
+    <div class="flex min-h-screen flex-col pb-24 lg:pb-8 lg:pl-60">
+      <div class="border-b border-base-300 bg-card px-4 py-3 lg:hidden">{% call brand() %}{% endcall %}</div>
+
+      <main id="main" class="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        <header id="header" class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div class="min-w-0">
+            {% if let Some((href, label)) = shell.back %}
+            <a id="back" href="{{ href }}" class="mb-3 inline-flex items-center gap-1.5 text-sm text-base-content/70 hover:text-base-content">
+              {% call ui::icon("back") %}{% endcall %} {{ label }}
+            </a>
+            {% endif %}
+            <h1 class="text-2xl font-semibold tracking-tight wrap-anywhere line-clamp-3">{{ shell.title }}</h1>
+            <p class="mt-1 text-sm text-base-content/70 wrap-anywhere">{{ shell.subtitle }}</p>
+          </div>
+          {% block actions %}{% endblock %}
+        </header>
+
+        {% if let Some(error) = shell.error %}
+        <div id="dashboard-flash-error" class="alert alert-error alert-soft" role="alert">{{ error }}</div>
+        {% endif %}
+
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+
+    <nav id="dock" class="dock z-20 border-t border-base-300 bg-card lg:hidden" aria-label="Dashboard">
+      {% for item in shell.nav %}
+      <a href="{{ item.href }}"{% if item.current %} class="dock-active text-primary" aria-current="page"{% endif %}>
+        <span class="relative text-lg">
+          {% call ui::icon(item.id) %}{% endcall %}
+          {% if item.count > 0 %}<span class="absolute -right-3.5 -top-1.5 rounded-full bg-primary px-1.5 text-[0.65rem] font-semibold leading-4 text-primary-content">{{ item.count }}</span>{% endif %}
+        </span>
+        <span class="dock-label">{{ item.label }}</span>
+      </a>
+      {% endfor %}
+    </nav>
   </body>
 </html>
+
+{%- macro brand() %}
+<a href="/" class="inline-flex items-center gap-3">
+  <img src="{{ crate::dashboard::assets::LOGO_PATH }}" alt="" class="size-9" />
+  <span class="flex items-center gap-2">
+    <span class="sr-only">Mydia</span>
+    <svg viewBox="0 0 610 230" class="h-6 w-auto" fill="none" stroke="currentColor" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="translate(16 0)"><path d="M11 100V190M11 128A28 28 0 0 1 67 128V190M67 128A28 28 0 0 1 123 128V190"/><path d="M175 100V150A28 28 0 0 0 231 150V100M231 100V196A30 30 0 0 1 177 214"/><circle cx="328" cy="145" r="45"/><path d="M373 40V190"/><path d="M425 104V190"/><circle cx="522" cy="145" r="45"/><path d="M567 100V190"/><circle cx="425" cy="62" r="13" fill="currentColor" stroke="none"/></g></svg>
+    <span class="mt-1 text-sm text-base-content/70">Relay</span>
+  </span>
+</a>
+{%- endmacro %}

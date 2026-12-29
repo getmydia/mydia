@@ -67,6 +67,10 @@ let
       (at "parity/graphql")
       (at "bench/cardigann/Cargo.toml")
       (at "bench/cardigann/src")
+      # The relay compiles in the web app's fonts
+      # (crates/relay/src/dashboard/assets.rs).
+      (at "web/public/fonts/inter-latin-wght-normal.woff2")
+      (at "web/public/fonts/outfit-latin-wght-normal.woff2")
       toolchainFiles
     ])
     (fs.unions [

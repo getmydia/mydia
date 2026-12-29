@@ -14,6 +14,7 @@ use mydia_db::types::UtcSeconds;
 use sea_orm::ActiveModelTrait as _;
 use sea_orm::{
     ActiveValue::Set, ColumnTrait as _, EntityTrait as _, QueryFilter as _, QueryOrder as _,
+    QuerySelect as _,
 };
 
 use crate::AppState;
@@ -158,6 +159,17 @@ pub async fn list_submissions(
     }
     query
         .order_by_desc(submissions::Column::InsertedAt)
+        .all(db.conn())
+        .await
+        .map_err(db_error)
+}
+
+/// The `limit` newest unread submissions, for the dashboard's overview.
+pub async fn latest_unread(db: &Db, limit: u64) -> Result<Vec<Submission>, FeedbackError> {
+    submissions::Entity::find()
+        .filter(submissions::Column::State.eq(State::Unread.as_str()))
+        .order_by_desc(submissions::Column::InsertedAt)
+        .limit(limit)
         .all(db.conn())
         .await
         .map_err(db_error)

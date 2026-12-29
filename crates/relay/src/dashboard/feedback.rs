@@ -1,4 +1,4 @@
-//! `MetadataRelayWeb.FeedbackLive.Index`: the feedback triage page.
+//! The feedback inbox (`MetadataRelayWeb.FeedbackLive.Index`).
 //!
 //! The `LiveView` events become HTTP (spec section 7): `filter` is the
 //! `state` and `type` query parameters of `GET /feedback`, `toggle_expand` a
@@ -13,14 +13,26 @@ use axum::body::Bytes;
 use axum::extract::{Path, RawQuery, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse as _, Redirect, Response};
+use chrono::{DateTime, Utc};
 
-use super::{Flash, error_page, render};
+use super::{Section, Shell, Tab, When, error_page, render};
 use crate::AppState;
 use crate::feedback::{self, FeedbackError, State as SubmissionState, Submission};
 
 const MESSAGE_PREVIEW_LIMIT: usize = 220;
-const VALID_STATE_FILTERS: [&str; 4] = ["unread", "read", "archived", "all"];
-const VALID_TYPE_FILTERS: [&str; 4] = ["bug", "idea", "question", "all"];
+/// The filters with their tabs' labels.
+const STATE_FILTERS: [(&str, &str); 4] = [
+    ("unread", "Unread"),
+    ("read", "Read"),
+    ("archived", "Archived"),
+    ("all", "All"),
+];
+const TYPE_FILTERS: [(&str, &str); 4] = [
+    ("all", "All types"),
+    ("bug", "Bugs"),
+    ("idea", "Ideas"),
+    ("question", "Questions"),
+];
 
 /// The state and type filters in force (`@state_filter`, `@type_filter`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,11 +48,11 @@ impl Filters {
         Filters {
             state: match state {
                 None => "unread".to_owned(),
-                Some(v) if VALID_STATE_FILTERS.contains(&v) => v.to_owned(),
+                Some(v) if STATE_FILTERS.iter().any(|(id, _)| *id == v) => v.to_owned(),
                 Some(_) => "all".to_owned(),
             },
             r#type: match r#type {
-                Some(v) if VALID_TYPE_FILTERS.contains(&v) => v.to_owned(),
+                Some(v) if TYPE_FILTERS.iter().any(|(id, _)| *id == v) => v.to_owned(),
                 _ => "all".to_owned(),
             },
         }
@@ -73,21 +85,13 @@ pub(super) fn pairs(input: &[u8]) -> Vec<(String, String)> {
         .collect()
 }
 
-pub struct Stats {
-    pub total: u64,
-    pub unread: u64,
-    pub read: u64,
-    pub archived: u64,
-}
-
 /// One submission, as the template shows it.
 pub struct Row {
     pub id: String,
     pub type_label: &'static str,
-    pub type_badge: &'static str,
+    pub type_tone: &'static str,
     pub state: String,
     pub state_label: &'static str,
-    pub state_badge: &'static str,
     pub github_ref: Option<String>,
     pub github_ref_value: String,
     pub preview: String,
@@ -97,19 +101,18 @@ pub struct Row {
     pub instance: String,
     pub version: String,
     pub source_ip: String,
-    pub received: String,
+    pub received: When,
 }
 
 impl Row {
-    fn new(s: &Submission) -> Row {
+    fn new(s: &Submission, now: DateTime<Utc>) -> Row {
         let expandable = s.message.len() > MESSAGE_PREVIEW_LIMIT;
         Row {
             id: s.id.clone(),
             type_label: type_label(&s.r#type),
-            type_badge: type_badge_class(&s.r#type),
+            type_tone: type_tone(&s.r#type),
             state: s.state.clone(),
             state_label: state_label(&s.state),
-            state_badge: state_badge_class(&s.state),
             github_ref: s.github_ref.clone(),
             github_ref_value: s.github_ref.clone().unwrap_or_default(),
             preview: if expandable {
@@ -135,16 +138,12 @@ impl Row {
                 .clone()
                 .unwrap_or_else(|| "Unknown".to_owned()),
             source_ip: s.source_ip.clone().unwrap_or_else(|| "Unknown".to_owned()),
-            received: s
-                .inserted_at
-                .get()
-                .format("%Y-%m-%d %H:%M:%S UTC")
-                .to_string(),
+            received: When::new(now, s.inserted_at.get()),
         }
     }
 }
 
-fn type_label(t: &str) -> &'static str {
+pub(super) fn type_label(t: &str) -> &'static str {
     match t {
         "bug" => "Bug",
         "idea" => "Idea",
@@ -160,62 +159,85 @@ fn state_label(s: &str) -> &'static str {
     }
 }
 
-fn type_badge_class(t: &str) -> &'static str {
+pub(super) fn type_tone(t: &str) -> &'static str {
     match t {
-        "bug" => "badge-error",
-        "idea" => "badge-info",
-        _ => "badge-warning",
+        "bug" => "status-error",
+        "idea" => "status-info",
+        _ => "status-warning",
     }
 }
 
-fn state_badge_class(s: &str) -> &'static str {
-    match s {
-        "unread" => "badge-primary",
-        "read" => "badge-ghost",
-        _ => "badge-neutral",
-    }
-}
-
-fn label_for_state_filter(filter: &str) -> &'static str {
-    match filter {
-        "unread" => "unread",
-        "read" => "read",
-        "archived" => "archived",
-        _ => "all states",
-    }
-}
-
-fn label_for_type_filter(filter: &str) -> &'static str {
-    match filter {
-        "bug" => "bug",
-        "idea" => "idea",
-        "question" => "question",
-        _ => "all types",
+/// What an empty list says about its filters.
+fn empty_copy(filters: &Filters) -> String {
+    let state = match filters.state.as_str() {
+        "all" => "",
+        state => &format!("{state} "),
+    };
+    match filters.r#type.as_str() {
+        "all" => format!("There is no {state}feedback."),
+        kind => format!("There is no {state}feedback of type {kind}."),
     }
 }
 
 #[derive(Template)]
 #[template(path = "feedback.html")]
 struct FeedbackPage {
-    page_title: Option<String>,
-    flash: Flash,
-    summary: Stats,
+    shell: Shell,
     filters: Filters,
-    filter_summary: String,
+    states: Vec<Tab>,
+    types: Vec<Tab>,
     empty_copy: String,
     submissions: Vec<Row>,
 }
 
 /// The flash a `notice` parameter stands for.
-fn flash_for(notice: Option<&str>) -> Flash {
-    Flash {
-        error: match notice {
-            Some("missing") => Some("Feedback no longer exists.".to_owned()),
-            Some("failed") => Some("Could not update feedback.".to_owned()),
-            _ => None,
-        },
-        info: None,
+fn flash_for(notice: Option<&str>) -> Option<String> {
+    match notice {
+        Some("missing") => Some("Feedback no longer exists.".to_owned()),
+        Some("failed") => Some("Could not update feedback.".to_owned()),
+        _ => None,
     }
+}
+
+/// The state tabs, with every submission's count per state while no type is
+/// chosen (the counts are of all types).
+fn state_tabs(filters: &Filters, summary: &feedback::Summary) -> Vec<Tab> {
+    STATE_FILTERS
+        .into_iter()
+        .map(|(state, label)| Tab {
+            id: format!("feedback-state-{state}"),
+            label,
+            href: Filters {
+                state: state.to_owned(),
+                r#type: filters.r#type.clone(),
+            }
+            .location(None),
+            current: filters.state == state,
+            count: (filters.r#type == "all").then_some(match state {
+                "unread" => summary.unread,
+                "read" => summary.read,
+                "archived" => summary.archived,
+                _ => summary.total,
+            }),
+        })
+        .collect()
+}
+
+fn type_tabs(filters: &Filters) -> Vec<Tab> {
+    TYPE_FILTERS
+        .into_iter()
+        .map(|(kind, label)| Tab {
+            id: format!("feedback-type-{kind}"),
+            label,
+            href: Filters {
+                state: filters.state.clone(),
+                r#type: kind.to_owned(),
+            }
+            .location(None),
+            current: filters.r#type == kind,
+            count: None,
+        })
+        .collect()
 }
 
 /// `GET /feedback`.
@@ -241,27 +263,20 @@ pub async fn index(State(state): State<AppState>, RawQuery(query): RawQuery) -> 
             return error_page(StatusCode::INTERNAL_SERVER_ERROR, true);
         }
     };
+    let now = state.clock.now();
     let page = FeedbackPage {
-        page_title: Some("Feedback Dashboard".to_owned()),
-        flash: flash_for(notice.as_deref()),
-        summary: Stats {
-            total: summary.total,
-            unread: summary.unread,
-            read: summary.read,
-            archived: summary.archived,
-        },
-        filter_summary: format!(
-            "Showing {} matching submissions - State: {} - Type: {}",
-            submissions.len(),
-            label_for_state_filter(&filters.state),
-            label_for_type_filter(&filters.r#type)
-        ),
-        empty_copy: format!(
-            "No {} {} submissions match the current filters.",
-            label_for_state_filter(&filters.state),
-            label_for_type_filter(&filters.r#type)
-        ),
-        submissions: submissions.iter().map(Row::new).collect(),
+        shell: Shell::load(
+            &state,
+            Section::Feedback,
+            "Feedback",
+            "Sent from Mydia servers.",
+        )
+        .await
+        .error(flash_for(notice.as_deref())),
+        states: state_tabs(&filters, &summary),
+        types: type_tabs(&filters),
+        empty_copy: empty_copy(&filters),
+        submissions: submissions.iter().map(|s| Row::new(s, now)).collect(),
         filters,
     };
     render(StatusCode::OK, &page)

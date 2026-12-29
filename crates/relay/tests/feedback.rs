@@ -23,8 +23,8 @@ use mydia_relay::config::{FeedbackMail, SmtpConfig};
 use mydia_relay::db::entities::feedback_submissions as submissions;
 use mydia_relay::feedback::notifier::{Mail, Notifier as _, SmtpNotifier, new_submission_mail};
 use mydia_relay::feedback::{
-    FeedbackError, NewSubmission, State, create_submission, get_submission, list_submissions,
-    set_github_ref, set_state,
+    FeedbackError, NewSubmission, State, create_submission, get_submission, latest_unread,
+    list_submissions, set_github_ref, set_state,
 };
 use sea_orm::sea_query::Expr;
 use sea_orm::{ColumnTrait as _, EntityTrait as _, PaginatorTrait as _, QueryFilter as _};
@@ -160,6 +160,26 @@ async fn feedback_test__list_submissions_1_filters_by_state_and_orders_newest_fi
         .unwrap();
     let ids: Vec<_> = listed.iter().map(|s| s.id.clone()).collect();
     assert_eq!(ids, vec![newest.id, old.id]);
+}
+
+#[tokio::test]
+async fn latest_unread_is_the_newest_unread_up_to_the_limit() {
+    let relay = relay().await;
+    let mut ids = Vec::new();
+    for day in 1..=4 {
+        let at = Utc.with_ymd_and_hms(2026, 1, day, 0, 0, 0).unwrap();
+        let row = create_submission(&relay.state.db, at, &new("bug", "Message"))
+            .await
+            .unwrap();
+        ids.push(row.id);
+    }
+    set_state(&relay.state.db, Utc::now(), &ids[3], State::Read)
+        .await
+        .unwrap();
+
+    let latest = latest_unread(&relay.state.db, 2).await.unwrap();
+    let latest: Vec<_> = latest.into_iter().map(|s| s.id).collect();
+    assert_eq!(latest, [ids[2].clone(), ids[1].clone()]);
 }
 
 #[tokio::test]

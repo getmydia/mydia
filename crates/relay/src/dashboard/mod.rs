@@ -15,10 +15,11 @@
 //! the API router, as Phoenix's `forward "/"` does (`POST /feedback` is the
 //! API's feedback submission).
 //!
-//! Pages render askama templates (`crates/relay/templates/`) extending
-//! `app.html` (`Layouts.app/1` inside the root layout `layout.html`), styled by
-//! the Elixir-built Tailwind CSS [`assets`] serves. Not ported: the `LiveView`
-//! client and socket, the session cookie, its CSRF token and basic auth.
+//! The pages are one dashboard, not Elixir's four separate looks: each renders
+//! an askama template (`crates/relay/templates/`) extending `layout.html`, the
+//! navigation and header its [`Shell`] fills, out of the pieces in `ui.html`,
+//! styled by the Tailwind CSS [`assets`] serves. `/` is the [`overview`], which
+//! Elixir did not have.
 
 pub mod assets;
 pub mod auth;
@@ -29,6 +30,8 @@ pub mod feedback;
 pub mod installs;
 pub mod logs;
 pub mod logs_raw;
+pub mod overview;
+pub mod shell;
 
 use askama::Template;
 use axum::Router;
@@ -39,18 +42,13 @@ use axum::middleware::{from_fn, from_fn_with_state};
 use axum::response::Response;
 use axum::routing::{get, post};
 
+pub use shell::{Section, Shell, Tab, When};
+
 use crate::AppState;
 use crate::ops::bandit::plug_reason_phrase;
 
 /// `text/html` as `put_resp_content_type("text/html")` writes it.
 pub const HTML: &str = "text/html; charset=utf-8";
-
-/// The flash messages `Layouts.app/1` shows above a page.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Flash {
-    pub error: Option<String>,
-    pub info: Option<String>,
-}
 
 /// Every dashboard route, with its pipeline. Pages go in [`pages`]; plain
 /// routes behind the auth alone in [`plain`].
@@ -64,9 +62,10 @@ pub fn routes(state: &AppState) -> Router<AppState> {
     pages.merge(plain)
 }
 
-/// The HTML pages (`live` routes and `ErrorTracker`'s dashboard).
+/// The HTML pages.
 fn pages() -> Router<AppState> {
     errors::pages()
+        .route("/", get(overview::index))
         .route("/feedback", get(feedback::index))
         .route("/feedback/{id}/read", post(feedback::mark_read))
         .route("/feedback/{id}/archive", post(feedback::archive))

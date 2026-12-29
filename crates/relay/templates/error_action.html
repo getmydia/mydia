@@ -1,0 +1,4 @@
+<form method="post" action="/errors/{{ id }}/{{ action }}" id="{{ action }}{{ suffix }}">
+  {% for (name, value) in hidden %}<input type="hidden" name="{{ name }}" value="{{ value }}" />{% endfor %}
+  <button type="submit" class="btn btn-sm{% if action == "resolve" && suffix.is_empty() %} btn-primary{% else if action == "mute" || action == "unmute" %} btn-ghost{% endif %}{% if !suffix.is_empty() %} w-full{% endif %}">{% call ui::icon(icon) %}{% endcall %} {{ label }}</button>
+</form>
