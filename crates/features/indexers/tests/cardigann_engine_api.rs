@@ -37,6 +37,7 @@ use crate::cardigann_engine::{
 use crate::manual::StubAuth;
 
 const ENGINE: &str = "/api/v1/indexers/cardigann/engine";
+const HEALTH: &str = "/api/v1/indexers/cardigann/health";
 const RETRY: &str = "/api/v1/indexers/cardigann/engine/retry";
 const CACHE: &str = "/api/v1/indexers/cardigann/engine/cache";
 
@@ -219,6 +220,23 @@ async fn choosing_an_engine_saves_and_starts_it() {
         assert_eq!(body["desired"], "builtin");
         assert_eq!(body["transition"], Value::Null);
     }
+}
+
+/// What Home and the manual search show is the engine that serves, not the choice.
+#[tokio::test]
+async fn health_names_the_active_engine() {
+    let api = Api::new(Backend::Sqlite, &[]).await;
+    assert_eq!(api.ok("GET", HEALTH).await["engine"], "builtin");
+    api.choose("prowlarr").await;
+    settle().await;
+    assert_eq!(api.ok("GET", HEALTH).await["engine"], "builtin");
+    api.bench.step(Step::Delivered).await;
+    let loaded = Step::Loaded(Arc::new(FakeEngine::empty()));
+    api.bench.step(loaded).await;
+    assert_eq!(api.ok("GET", ENGINE).await["active"], "prowlarr");
+    assert_eq!(api.ok("GET", HEALTH).await["engine"], "prowlarr");
+    api.choose("builtin").await;
+    assert_eq!(api.ok("GET", HEALTH).await["engine"], "builtin");
 }
 
 #[tokio::test]

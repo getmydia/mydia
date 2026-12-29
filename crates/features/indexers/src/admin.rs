@@ -133,7 +133,7 @@ pub struct CardigannEngineStatus {
 /// the health of the enabled ones.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct CardigannHealth {
-    pub engine: String,
+    pub engine: EngineKind,
     pub enabled: u64,
     pub installed: u64,
     /// `healthy`, `unhealthy` or `unknown`, one per enabled tracker.
