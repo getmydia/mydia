@@ -81,6 +81,8 @@ export default defineConfig({
         MYDIA_DATA_DIR: dirname(process.env.MYDIA_E2E_DB ?? tmpdir()),
         ENABLE_REMOTE_ACCESS: "false",
         METADATA_RELAY_URL: `http://127.0.0.1:${relayPort}`,
+        // On a machine without fpcalc the server would download it from GitHub.
+        MYDIA_TOOLS_AUTO_PROVISION: "false",
       },
     },
   ],
