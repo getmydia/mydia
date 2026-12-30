@@ -85,6 +85,9 @@ check "/health answers" curl -sf -o /dev/null "$url/health"
 check "HTTPS answers" curl -skf -o /dev/null "https://127.0.0.1:$((port + 1))/health"
 check "the admin UI is embedded" page_has / 'id="root"'
 check "the web player is embedded" page_has /player/flutter_bootstrap.js flutter
+check "the web player loads CanvasKit from the server" \
+  page_has /player/flutter_bootstrap.js '"useLocalCanvasKit":true'
+check "CanvasKit is embedded" curl -sf -o /dev/null "$url/player/canvaskit/canvaskit.wasm"
 
 # The fixture answers every path it does not know with "no route", so that
 # answer is its own compiled code running.
