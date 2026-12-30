@@ -16,7 +16,7 @@
         <link rel="prev" href="../reverse-proxy/">
       
       
-        <link rel="next" href="../backup-restore/">
+        <link rel="next" href="../tailscale/">
       
       
         
@@ -645,6 +645,8 @@
       
         
           
+        
+      
         
       
         
@@ -1500,6 +1502,34 @@
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tailscale/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Use Mydia Over Tailscale
+  
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -3676,7 +3706,7 @@
 <li>A domain name that points at your server's public IP address. A dynamic DNS name works too.</li>
 <li>Port 443 reachable from the internet, and free on your router.</li>
 </ul>
-<p>Use a <a href="../reverse-proxy/">reverse proxy</a> instead if you already run one, if you host other services on port 443, or if your domain goes through Cloudflare's proxy. If your provider blocks port 443 or puts you behind carrier-grade NAT, Let's Encrypt cannot reach your server this way.</p>
+<p>Use a <a href="../reverse-proxy/">reverse proxy</a> instead if you already run one, if you host other services on port 443, or if your domain goes through Cloudflare's proxy. If your provider blocks port 443 or puts you behind carrier-grade NAT, Let's Encrypt cannot reach your server this way. To reach Mydia only from your own devices, use <a href="../tailscale/">Tailscale</a>, which needs no domain or open port.</p>
 <p>The mobile player does not need any of this: a <a href="../remote-access/">paired device</a> already connects securely.</p>
 <h2 id="set-it-up">Set it up</h2>
 <ol>
@@ -3799,13 +3829,13 @@
         
         
           
-          <a href="../backup-restore/" class="md-footer__link md-footer__link--next" aria-label="Next: Backing Up and Restoring Mydia">
+          <a href="../tailscale/" class="md-footer__link md-footer__link--next" aria-label="Next: Use Mydia Over Tailscale">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
               </span>
               <div class="md-ellipsis">
-                Backing Up and Restoring Mydia
+                Use Mydia Over Tailscale
               </div>
             </div>
             <div class="md-footer__button md-icon">

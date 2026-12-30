@@ -713,6 +713,8 @@
       
         
       
+        
+      
     
     
     
@@ -1401,6 +1403,34 @@
     
   
     HTTPS With Your Own Domain
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tailscale/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Use Mydia Over Tailscale
   
 
     
@@ -3870,6 +3900,7 @@
 
 <h1 id="remote-access">Remote Access</h1>
 <p>Remote access allows the Mydia mobile app to connect to your Mydia instance from anywhere, even when your server is behind NAT or a firewall.</p>
+<p>It does not make the web interface reachable in a browser. For that, see <a href="../tailscale/">Use Mydia over Tailscale</a> or <a href="../https-certificate/">HTTPS with your own domain</a>.</p>
 <h2 id="get-the-mobile-app">Get the Mobile App</h2>
 <p>The Mydia player is distributed through TestFlight. Install the <a href="https://apps.apple.com/app/testflight/id899247664">TestFlight app</a> on your iPhone or iPad, then use the link below. Each new release reaches you automatically.</p>
 <p><a class="md-button md-button--primary" href="https://testflight.apple.com/join/KFSYxaQP">Install on iOS</a></p>
@@ -3904,7 +3935,10 @@ way, iroh's public relays stay in the list as additional candidates. iroh uses
 the lowest-latency relay as its home relay, so a public relay can carry traffic
 when it is closer than yours.</p>
 <h3 id="direct-urls">Direct URLs</h3>
-<p>Direct URLs let the player connect without the relay. Mydia offers:</p>
+<p>Direct URLs are addresses where a player could reach the server without the relay.
+Current versions of the player do not use them: a paired player always connects
+peer-to-peer. To connect to an address instead, choose <strong>Direct Server</strong> on the
+player's sign-in screen. The page lists:</p>
 <ul>
 <li>Its local addresses, written as <code>sslip.io</code> names that resolve to the address:
   <code>http://192-168-1-100.sslip.io:4000</code> and
