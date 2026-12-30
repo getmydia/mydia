@@ -6,6 +6,7 @@ import { registerEventInvalidations } from "../../app/events";
 import { AppLink } from "../../components/AppLink";
 import { HeroIcon } from "../../components/HeroIcon";
 import { type t as translate, useT } from "../../i18n";
+import { serverText } from "../../i18n/serverMessages";
 
 /**
  * The fatal health alerts admins see (`Mydia.Health.Alerts`): the banner above
@@ -170,7 +171,9 @@ export function FatalAlertsCard({ alerts, now }: { alerts: HealthAlert[]; now: n
                   </span>
                 </p>
                 {alert.detail && (
-                  <p className="text-sm text-base-content/70 break-words">{alert.detail}</p>
+                  <p className="text-sm text-base-content/70 break-words">
+                    {serverText(alert.detail)}
+                  </p>
                 )}
               </div>
               <AppLink

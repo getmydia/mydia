@@ -33,6 +33,14 @@ msgid "A theme with this name already exists"
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
+msgid "ACME_DIRECTORY_URL must be an https:// URL"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "ACME_DOMAIN must be one domain name, such as mydia.example.com, got: %{value}"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
 msgid "Access forbidden"
 msgstr ""
 
@@ -364,6 +372,10 @@ msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
 msgid "That is not a valid language code"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The HTTPS certificate works, but Mydia could not save it: %{reason}"
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts

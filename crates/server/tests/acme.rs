@@ -165,6 +165,10 @@ impl Authority {
         let expected =
             Sha256::digest(format!("{TOKEN}.{}", self.thumbprint.lock().unwrap()).as_bytes());
         let (_, parsed) = x509_parser::parse_x509_certificate(&certificate).unwrap();
+        let names = parsed.subject_alternative_name().unwrap().unwrap();
+        if names.value.general_names != [x509_parser::extensions::GeneralName::DNSName(DOMAIN)] {
+            return Err("the answer is for another domain".to_owned());
+        }
         // The extension is an OCTET STRING, so its two header bytes come first.
         parsed
             .extensions()

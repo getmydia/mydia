@@ -160,6 +160,8 @@ pub struct Acme {
     /// Answers the authority while it checks the domain.
     challenge: RwLock<Option<Arc<CertifiedKey>>>,
     failures: Mutex<Failures>,
+    /// Why the certificate in use is not stored yet.
+    unsaved: Mutex<Option<String>>,
     task: Mutex<Option<JoinHandle<()>>>,
 }
 
@@ -173,6 +175,7 @@ impl Acme {
             current: RwLock::default(),
             challenge: RwLock::default(),
             failures: Mutex::default(),
+            unsaved: Mutex::default(),
             task: Mutex::default(),
         }
     }
@@ -256,11 +259,20 @@ impl Acme {
     /// wait before the next look.
     async fn check(&self, settings: &AcmeSettings) -> Duration {
         let current = self.current();
-        if let Some(current) = &current {
+        if let Some(current) = &current
+            && self.unsaved().is_some()
+        {
+            self.save(&current.stored);
+        }
+        // After a failure the renewal is due: another moment drawn from the
+        // authority's window could be hours away.
+        if let Some(current) = &current
+            && self.failure_count() == 0
+        {
             let due = self.renewal_time(settings, current).await;
             let left = (due - self.clock.now()).to_std().unwrap_or_default();
             if !left.is_zero() {
-                return left.min(CHECK_EVERY);
+                return left.min(self.next_look());
             }
         }
         // A certificate can be replaced only once. If the last try got that
@@ -272,7 +284,7 @@ impl Acme {
             Ok(until) => {
                 tracing::info!(domain = %settings.domain, %until, "HTTPS certificate issued");
                 *self.failures.lock().unwrap_or_else(PoisonError::into_inner) = Failures::default();
-                CHECK_EVERY
+                self.next_look()
             }
             Err(error) => {
                 let wait = self.record_failure(&error);
@@ -293,14 +305,37 @@ impl Acme {
         replaces: Option<CertificateIdentifier<'static>>,
     ) -> Result<DateTime<Utc>, String> {
         let stored = self.issue(settings, replaces).await?;
-        // In use even when it cannot be saved: only a restart would miss it.
+        // In use even when it cannot be saved: only a restart would miss it,
+        // and `check` saves it later without another order.
         let current = Current::new(stored.clone())?;
         let until = current.not_after;
         self.install(current);
-        if let Err(error) = self.store.save_certificate(&stored) {
-            tracing::error!(%error, "cannot save the HTTPS certificate; a restart will request another");
-        }
+        self.save(&stored);
         Ok(until)
+    }
+
+    fn save(&self, stored: &StoredCertificate) {
+        let error = self.store.save_certificate(stored).err();
+        if let Some(error) = &error {
+            tracing::error!(%error, "cannot save the HTTPS certificate; a restart would request another");
+        }
+        *self.unsaved.lock().unwrap_or_else(PoisonError::into_inner) = error;
+    }
+
+    fn unsaved(&self) -> Option<String> {
+        self.unsaved
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Sooner while the certificate is not stored.
+    fn next_look(&self) -> Duration {
+        if self.unsaved().is_some() {
+            FIRST_RETRY
+        } else {
+            CHECK_EVERY
+        }
     }
 
     /// When to renew: a random moment in the window the authority suggests
@@ -311,10 +346,7 @@ impl Acme {
             return fallback;
         };
         match self.renewal_window(settings, id).await {
-            Ok((start, end)) => {
-                let span = (end - start).num_seconds().max(0);
-                start + TimeDelta::seconds(rand::rng().random_range(0..=span))
-            }
+            Ok((start, end)) => moment_between(start, end).unwrap_or(fallback),
             Err(error) => {
                 tracing::debug!(%error, "no renewal advice for the HTTPS certificate");
                 fallback
@@ -335,6 +367,13 @@ impl Acme {
         failures.last = Some(error.to_owned());
         retry_delay(failures.count)
     }
+}
+
+/// `None` for an empty or reversed window, which RFC 9773 (section 4.2) counts
+/// as no answer.
+fn moment_between(start: DateTime<Utc>, end: DateTime<Utc>) -> Option<DateTime<Utc>> {
+    let span = (end - start).num_seconds();
+    (span > 0).then(|| start + TimeDelta::seconds(rand::rng().random_range(0..span)))
 }
 
 /// 15 minutes after the first failure, then twice as long each time, up to 12
@@ -358,6 +397,11 @@ impl CertificateHealthSource for Acme {
                 .last
                 .clone()
                 .filter(|_| !valid || failures.count >= RENEWAL_FAILURES_BEFORE_ALERT)
+                .or_else(|| {
+                    self.unsaved().map(|error| {
+                        format!("The HTTPS certificate works, but Mydia could not save it: {error}")
+                    })
+                })
         };
         Ok(detail.map(|detail| {
             Observation::new(
@@ -418,6 +462,68 @@ mod tests {
                 from + TimeDelta::days(days) * 2 / 3
             );
         }
+    }
+
+    #[test]
+    fn an_empty_or_reversed_renewal_window_is_no_answer() {
+        let from = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+        let hour = TimeDelta::hours(1);
+        let moment = moment_between(from, from + hour).unwrap();
+        assert!((from..from + hour).contains(&moment));
+        assert_eq!(moment_between(from, from), None);
+        assert_eq!(moment_between(from + hour, from), None);
+    }
+
+    /// An authority nothing answers for, and a certificate valid for years.
+    async fn unreachable(root: &std::path::Path) -> (Acme, AcmeSettings) {
+        let url = format!("http://{}/dir", mydia_core::test_support::refused_addr());
+        let db = mydia_db::harness::TestDb::migrated(mydia_db::Backend::Sqlite).await;
+        let config = mydia_config::load(
+            &mydia_config::LoadOptions {
+                env: std::collections::HashMap::from([
+                    ("ACME_DOMAIN".to_owned(), "mydia.example.com".to_owned()),
+                    ("ACME_DIRECTORY_URL".to_owned(), url),
+                    ("MYDIA_DATA_DIR".to_owned(), root.display().to_string()),
+                ]),
+                ..mydia_config::LoadOptions::default()
+            },
+            db.db(),
+        )
+        .await
+        .unwrap();
+        let acme = Acme::new(&config, Arc::new(mydia_core::clock::SystemClock));
+        let settings = acme.settings.clone().unwrap().unwrap();
+        acme.install(Current::new(certificate(Utc::now(), 3650)).unwrap());
+        (acme, settings)
+    }
+
+    #[tokio::test]
+    async fn a_certificate_that_cannot_be_saved_is_reported_and_saved_later() {
+        let root = tempfile::tempdir().unwrap();
+        let (acme, settings) = unreachable(root.path()).await;
+        // A file where the folder belongs.
+        std::fs::write(root.path().join("acme"), "").unwrap();
+        acme.save(&acme.current().unwrap().stored);
+        assert_eq!(acme.check(&settings).await, FIRST_RETRY);
+        let detail = acme.observation().await.unwrap().unwrap().detail.unwrap();
+        assert!(detail.contains("could not save it"), "{detail}");
+
+        std::fs::remove_file(root.path().join("acme")).unwrap();
+        assert_eq!(acme.check(&settings).await, CHECK_EVERY);
+        assert!(acme.observation().await.unwrap().is_none());
+        assert!(root.path().join("acme/certificate.json").exists());
+    }
+
+    /// The certificate is far from due, so only the earlier failure makes
+    /// `check` ask for another.
+    #[tokio::test]
+    async fn a_failed_renewal_is_tried_again_at_its_retry() {
+        let root = tempfile::tempdir().unwrap();
+        let (acme, settings) = unreachable(root.path()).await;
+        assert_eq!(acme.check(&settings).await, CHECK_EVERY);
+        acme.record_failure("refused");
+        assert_eq!(acme.check(&settings).await, retry_delay(2));
+        assert_eq!(acme.failure_count(), 2);
     }
 
     #[test]

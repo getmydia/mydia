@@ -398,9 +398,8 @@ pub async fn run_with(
         }
         None => None,
     };
-    if https.is_some()
-        && let Some(acme) = state.services.get::<Acme>()
-    {
+    // Without the listener there is no usable domain: this logs what is wrong.
+    if let Some(acme) = state.services.get::<Acme>() {
         acme.start();
     }
     let https_addr = https.as_ref().and_then(|l| l.local_addr().ok());
