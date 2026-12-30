@@ -1130,6 +1130,12 @@ test("see_all_keeps_the_search_as_typed_and_skips_the_saved_filters", async () =
   expect(await screen.findByRole("heading", { name: "TV Shows", level: 1 })).toBeInTheDocument();
   expect(router.state.location.pathname).toBe("/tv");
   expect(router.state.location.search).toEqual({ q: "1.0" });
+  // Still so for the same entry after the page rewrote its URL.
+  fireEvent.change(screen.getByRole("textbox", { name: "Search media..." }), {
+    target: { value: "spirit" },
+  });
+  await waitFor(() => expect(router.state.location.search).toEqual({ q: "spirit" }));
+  expect(router.state.location.state).toMatchObject({ exactListing: true });
 });
 
 test("groups_drop_only_rows_on_screen_and_keep_matches_past_the_fetched_rows", () => {

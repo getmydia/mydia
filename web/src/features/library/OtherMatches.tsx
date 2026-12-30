@@ -98,7 +98,8 @@ export function useOtherMatches(kind: ListingKind, filters: Filters, sectionId?:
 /**
  * Drops rows already on screen, in the listing (`shown`) or an earlier group,
  * and cuts each group to the cards it shows. A group whose remaining matches
- * are all past the rows fetched keeps its link.
+ * are all past the rows fetched keeps its link but shows no count: overlapping
+ * sections may have those on screen too.
  */
 export function withoutShown(groups: MatchGroup[], shown: Iterable<string>): MatchGroup[] {
   const seen = new Set(shown);
@@ -139,7 +140,9 @@ export function OtherMatches({
               <div className="mb-3 flex items-center gap-2">
                 <HeroIcon name={group.icon} className="h-5 w-5 text-primary" />
                 <h3 className="font-medium">{label}</h3>
-                <span className="text-sm tabular-nums text-base-content/60">{group.total}</span>
+                {group.rows.length > 0 && (
+                  <span className="text-sm tabular-nums text-base-content/60">{group.total}</span>
+                )}
                 <Link
                   to={group.to as never}
                   search={group.search as never}

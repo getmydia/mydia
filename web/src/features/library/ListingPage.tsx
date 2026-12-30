@@ -321,6 +321,8 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
       to: basePath as never,
       search: toSearch(next) as never,
       replace: true,
+      // The entry stays the one it was: a "See all" link's keeps skipping the saved filters.
+      state: true,
       resetScroll,
     });
     // Sections keep no remembered listing.
