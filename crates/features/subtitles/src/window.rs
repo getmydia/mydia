@@ -390,7 +390,10 @@ mod tests {
         assert_eq!(starts(&cues), [1]);
         let read = bytes_read(&url, &dir.path().join("out.vtt"), index, 10, 130).await;
         assert!(read > 0, "ffmpeg reported nothing read");
-        assert!(read < size * 7 / 10, "read {read} of {size} bytes");
+        // More than from a local file: over HTTP, ffmpeg reads through a short
+        // seek, and how short depends on the system's receive buffer. Reading to
+        // the end is over the file's size.
+        assert!(read < size * 9 / 10, "read {read} of {size} bytes");
     }
 
     #[tokio::test]
