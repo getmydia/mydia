@@ -4742,8 +4742,9 @@ name as <code>s3://&lt;name&gt;/&lt;prefix&gt;</code>.</p>
 </tbody>
 </table>
 <p><code>ENABLE_PLAYER=false</code> is for servers nobody plays from. Mydia then starts no p2p
-node, answers 404 on the player's routes, and hides the Player and Devices
-entries. It accepts <code>true</code>, <code>false</code>, <code>1</code> and <code>0</code>. Anything else logs an error
+node and no HTTPS listener on <code>HTTPS_PORT</code>, answers 404 on the player's routes,
+and hides the player's pages, buttons and settings. Copied stream links, for VLC
+and other players, keep working. It accepts <code>true</code>, <code>false</code>, <code>1</code> and <code>0</code>. Anything else logs an error
 and turns the player off, so a typo cannot leave it running. It is read at
 startup, so changing it takes a restart.</p>
 <p><code>ENABLE_PLAYBACK</code> is gone and has no effect.</p>
