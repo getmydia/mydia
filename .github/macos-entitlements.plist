@@ -5,5 +5,9 @@
     <!-- wasmtime plugins need JIT under the hardened runtime on Apple Silicon. -->
     <key>com.apple.security.cs.allow-jit</key>
     <true/>
+    <!-- wasmtime maps its code without MAP_JIT, which allow-jit alone does not
+         cover: macOS kills the server when the first plugin runs. -->
+    <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+    <true/>
 </dict>
 </plist>

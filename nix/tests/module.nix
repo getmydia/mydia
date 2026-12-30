@@ -213,7 +213,7 @@ pkgs.testers.nixosTest {
         ).strip()
         for command in ["ffmpeg -version", "ffprobe -version", "fpcalc -version", "rqbit --version"]:
             machine.succeed(f"env -i PATH={path} {command}")
-        machine.succeed(f"env -i PATH={path} sh -c 'command -v vainfo openssl df'")
+        machine.succeed(f"env -i PATH={path} sh -c 'command -v vainfo df'")
         groups = machine.succeed(f"grep ^Groups: /proc/{pid}/status").split()[1:]
         for group in ["render", "video"]:
             gid = machine.succeed(f"getent group {group} | cut -d: -f3").strip()

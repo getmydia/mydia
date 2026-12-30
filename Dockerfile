@@ -184,7 +184,6 @@ LABEL org.opencontainers.image.title="Mydia" \
 
 # Install runtime dependencies including LSIO-compatible tools
 # sqlite provides the sqlite3 CLI for database inspection
-# openssl is needed for self-signed certificate generation
 # VA and Vulkan drivers for hardware transcoding and libplacebo tonemapping.
 # ffmpeg links libva unconditionally and advertises `vaapi` in -hwaccels
 # whether or not a driver exists, so without these the feature detects as
@@ -218,7 +217,6 @@ RUN apk add --no-cache \
     su-exec \
     tzdata \
     shadow \
-    openssl \
     openvpn \
     iptables \
     ip6tables \

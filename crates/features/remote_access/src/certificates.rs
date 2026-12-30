@@ -1,15 +1,16 @@
 //! Self-signed certificates for direct HTTPS access
 //! (`Mydia.RemoteAccess.Certificates`).
 //!
-//! Mirrors Elixir's openssl invocation and file layout: the certificate and
-//! key live in the server data root (`mydia_config::data_root`: `MYDIA_DATA_DIR`,
-//! else the per-OS default) as `mydia-self-signed.pem` and
-//! `mydia-self-signed-key.pem`. The fingerprint is the SHA-256 of the DER
-//! certificate, uppercase hex with colons.
+//! The certificate is generated in process. Elixir runs `openssl`, but which
+//! program that is depends on the machine: the `LibreSSL` that macOS ships
+//! writes an X.509 v1 certificate, which rustls refuses. The file layout is
+//! Elixir's: the certificate and key live in the server data root
+//! (`mydia_config::data_root`: `MYDIA_DATA_DIR`, else the per-OS default) as
+//! `mydia-self-signed.pem` and `mydia-self-signed-key.pem`. The fingerprint is
+//! the SHA-256 of the DER certificate, uppercase hex with colons.
 
 use std::fmt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use base64::Engine as _;
 use mydia_config::Config;
@@ -19,8 +20,7 @@ use sha2::{Digest as _, Sha256};
 pub const CERT_FILENAME: &str = "mydia-self-signed.pem";
 /// Private key file name under the data directory.
 pub const KEY_FILENAME: &str = "mydia-self-signed-key.pem";
-const SUBJECT: &str = "/C=US/O=Mydia/CN=Mydia Self-Signed";
-const DAYS: &str = "3650";
+const DAYS: u64 = 3650;
 
 /// The paths and fingerprint of this instance's self-signed certificate.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,7 +36,7 @@ pub struct CertificateInfo {
 pub enum CertificateError {
     /// Creating the data directory failed.
     DataDir { path: PathBuf, message: String },
-    /// `openssl` failed or is missing.
+    /// Generating the key or certificate, or writing them, failed.
     Generation(String),
 }
 
@@ -62,7 +62,9 @@ pub fn data_dir(config: &Config) -> PathBuf {
 }
 
 /// Ensures a self-signed certificate exists under `data_dir`, generating one
-/// with openssl when either file is missing (`ensure_certificate/0`).
+/// when either file is missing (`ensure_certificate/0`) or the certificate is
+/// one rustls cannot serve: up to 1.0.0-beta.4 a Mac without another openssl
+/// stored a v1 certificate and then never started.
 pub fn ensure_certificate(data_dir: &Path) -> Result<CertificateInfo, CertificateError> {
     let cert_path = data_dir.join(CERT_FILENAME);
     let key_path = data_dir.join(KEY_FILENAME);
@@ -72,7 +74,7 @@ pub fn ensure_certificate(data_dir: &Path) -> Result<CertificateInfo, Certificat
             message: error.to_string(),
         });
     }
-    if cert_path.exists() && key_path.exists() {
+    if cert_path.exists() && key_path.exists() && !is_v1_certificate(&cert_path) {
         return Ok(CertificateInfo {
             fingerprint: compute_fingerprint(&cert_path),
             cert_path,
@@ -121,53 +123,43 @@ pub fn pem_certificate_der(pem: &str) -> Option<Vec<u8>> {
     base64::engine::general_purpose::STANDARD.decode(body).ok()
 }
 
+/// Whether the file holds an X.509 v1 certificate. False when it cannot be
+/// read or parsed: the listener reports those.
+fn is_v1_certificate(cert_path: &Path) -> bool {
+    std::fs::read_to_string(cert_path)
+        .ok()
+        .and_then(|pem| pem_certificate_der(&pem))
+        .and_then(|der| {
+            // Certificate ::= SEQUENCE { TBSCertificate ::= SEQUENCE { ... } }
+            let tbs = sequence_contents(sequence_contents(&der)?)?;
+            // Only v2 and v3 start with the version, tagged [0]; v1 omits it.
+            tbs.first().map(|tag| *tag != 0xA0)
+        })
+        .unwrap_or(false)
+}
+
+/// What follows the header of the DER SEQUENCE at the start of `der`.
+fn sequence_contents(der: &[u8]) -> Option<&[u8]> {
+    let (&[0x30, length], rest) = der.split_first_chunk::<2>()? else {
+        return None;
+    };
+    // The long form counts the length bytes that follow.
+    let length_bytes = if length & 0x80 == 0 { 0 } else { length & 0x7F };
+    rest.get(usize::from(length_bytes)..)
+}
+
+// SIMPLIFIED(remote_access): Elixir's openssl makes an RSA 2048 key; this is
+// ECDSA P-256. A full port matches the key type.
 fn generate_certificate(
     data_dir: &Path,
     cert_path: &Path,
     key_path: &Path,
 ) -> Result<CertificateInfo, CertificateError> {
-    generate_certificate_with("openssl", data_dir, cert_path, key_path)
-}
-
-/// Runs `program` as Elixir runs openssl; when it is not installed (stock
-/// Windows) the certificate is generated in process instead.
-fn generate_certificate_with(
-    program: &str,
-    data_dir: &Path,
-    cert_path: &Path,
-    key_path: &Path,
-) -> Result<CertificateInfo, CertificateError> {
     tracing::info!("Generating self-signed certificate for direct access...");
-    let output = Command::new(program)
-        .args(["req", "-x509", "-newkey", "rsa:2048", "-keyout"])
-        .arg(key_path)
-        .arg("-out")
-        .arg(cert_path)
-        .args(["-sha256", "-days", DAYS, "-nodes", "-subj", SUBJECT])
-        .output();
-    match output {
-        Ok(output) if output.status.success() => {}
-        Ok(output) => {
-            let mut message = String::from_utf8_lossy(&output.stdout).into_owned();
-            message.push_str(&String::from_utf8_lossy(&output.stderr));
-            tracing::error!("Failed to generate certificate: {message}");
-            return Err(CertificateError::Generation(message));
-        }
-        // SIMPLIFIED(remote_access): Elixir fails without openssl; the port
-        // generates an ECDSA P-256 certificate in process instead (openssl
-        // makes RSA 2048). A full port matches the key type.
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            tracing::info!("openssl is not installed; generating the certificate in process");
-            generate_in_process(cert_path, key_path).map_err(|message| {
-                tracing::error!("Failed to generate certificate: {message}");
-                CertificateError::Generation(message)
-            })?;
-        }
-        Err(error) => {
-            tracing::error!("Failed to generate certificate: {error}");
-            return Err(CertificateError::Generation(error.to_string()));
-        }
-    }
+    generate_in_process(cert_path, key_path).map_err(|message| {
+        tracing::error!("Failed to generate certificate: {message}");
+        CertificateError::Generation(message)
+    })?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
@@ -193,8 +185,8 @@ fn generate_certificate_with(
     })
 }
 
-/// The self-signed certificate openssl would make (subject, ten-year
-/// validity), with an ECDSA P-256 key, written as PEM.
+/// A self-signed certificate with Elixir's subject and ten-year validity and
+/// an ECDSA P-256 key, written as PEM.
 fn generate_in_process(cert_path: &Path, key_path: &Path) -> Result<(), String> {
     let key_pair = rcgen::KeyPair::generate().map_err(|e| e.to_string())?;
     let mut params = rcgen::CertificateParams::default();
@@ -204,8 +196,7 @@ fn generate_in_process(cert_path: &Path, key_path: &Path) -> Result<(), String> 
     name.push(rcgen::DnType::CommonName, "Mydia Self-Signed");
     params.distinguished_name = name;
     let today = chrono::Utc::now().date_naive();
-    let days: i64 = DAYS.parse().unwrap_or(3650);
-    let until = today + chrono::Days::new(days.unsigned_abs());
+    let until = today + chrono::Days::new(DAYS);
     let (year, month, day) = ymd(today)?;
     params.not_before = rcgen::date_time_ymd(year, month, day);
     let (year, month, day) = ymd(until)?;
@@ -254,22 +245,12 @@ mod tests {
         assert_eq!(mode & 0o777, 0o600);
     }
 
-    fn openssl_available() -> bool {
-        Command::new("openssl")
-            .arg("version")
-            .output()
-            .is_ok_and(|o| o.status.success())
-    }
-
     #[test]
     fn fingerprint_is_colon_separated_uppercase_sha256() {
         let dir = tempfile::tempdir().unwrap();
         assert!(compute_fingerprint(&dir.path().join("missing.pem")).is_none());
         let cert = dir.path().join(CERT_FILENAME);
         let key = dir.path().join(KEY_FILENAME);
-        if !openssl_available() {
-            return;
-        }
         let info = ensure_certificate(dir.path()).unwrap();
         assert_eq!(info.cert_path, cert);
         assert_eq!(info.key_path, key);
@@ -299,15 +280,43 @@ mod tests {
         assert_eq!(again.fingerprint, info.fingerprint);
     }
 
-    /// Without the openssl binary (stock Windows) the certificate is made
-    /// in process, with the same files, subject and fingerprint format.
+    /// What macOS's own `openssl` (`LibreSSL` 3.3.6) writes for Elixir's command:
+    /// `req -x509 -newkey rsa:2048 -sha256 -days 3650 -nodes`.
+    const V1_CERTIFICATE: &str = include_str!("../tests/fixtures/libressl_v1_certificate.pem");
+
     #[test]
-    fn generates_in_process_when_openssl_is_missing() {
+    fn a_v1_certificate_is_replaced() {
         let dir = tempfile::tempdir().unwrap();
         let cert = dir.path().join(CERT_FILENAME);
         let key = dir.path().join(KEY_FILENAME);
-        let info = generate_certificate_with("mydia-test-no-such-openssl", dir.path(), &cert, &key)
-            .unwrap();
+        std::fs::write(&cert, V1_CERTIFICATE).unwrap();
+        std::fs::write(&key, "old key").unwrap();
+        assert!(is_v1_certificate(&cert));
+
+        let info = ensure_certificate(dir.path()).unwrap();
+        assert!(!is_v1_certificate(&cert));
+        assert_ne!(std::fs::read_to_string(&key).unwrap(), "old key");
+        // The replacement is kept.
+        assert_eq!(ensure_certificate(dir.path()).unwrap(), info);
+    }
+
+    /// A file that is not a certificate is left for the listener to report.
+    #[test]
+    fn an_unreadable_certificate_is_not_replaced() {
+        let dir = tempfile::tempdir().unwrap();
+        let cert = dir.path().join(CERT_FILENAME);
+        std::fs::write(&cert, "not a certificate").unwrap();
+        std::fs::write(dir.path().join(KEY_FILENAME), "key").unwrap();
+        ensure_certificate(dir.path()).unwrap();
+        assert_eq!(std::fs::read_to_string(&cert).unwrap(), "not a certificate");
+    }
+
+    #[test]
+    fn the_certificate_has_the_subject_and_a_private_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let cert = dir.path().join(CERT_FILENAME);
+        let key = dir.path().join(KEY_FILENAME);
+        let info = ensure_certificate(dir.path()).unwrap();
         assert_eq!(info.cert_path, cert);
         let fingerprint = info.fingerprint.as_ref().unwrap();
         assert_eq!(fingerprint.split(':').count(), 32);
