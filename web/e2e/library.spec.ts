@@ -71,6 +71,19 @@ test("search_finds_titles_kept_on_a_section", async ({ page }) => {
   }
 });
 
+test("listing_search_keeps_its_width_beside_the_filters", async ({ page }) => {
+  for (const path of ["/movies?quality=1080p", "/tv?quality=1080p"]) {
+    await page.goto(path);
+    const search = page.getByPlaceholder("Search media...");
+    await expect(page.getByRole("button", { name: "Clear filters" })).toBeVisible();
+    // The narrowest rows beside the page: the first width with the sidebar open, and without it.
+    for (const width of [1024, 768]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect.poll(async () => (await search.boundingBox())?.width).toBeGreaterThan(250);
+    }
+  }
+});
+
 test("tv_listing_shows_episode_counts", async ({ page }) => {
   await page.goto("/tv");
   await expect(page.getByRole("heading", { name: "TV Shows" })).toBeVisible();

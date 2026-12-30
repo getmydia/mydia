@@ -949,8 +949,8 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
         </div>
       </div>
 
-      <div className="mb-4 flex flex-col gap-3 md:mb-6 md:flex-row md:gap-4">
-        <div className="flex-1">
+      <div className="mb-4 flex flex-col gap-3 md:mb-6 md:flex-row md:flex-wrap md:gap-4">
+        <div className="flex-1 md:min-w-64">
           <input
             type="text"
             value={q}
@@ -960,107 +960,110 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
             className="input input-bordered w-full"
           />
         </div>
-        <div className="join">
-          {offerLibraries && (
-            <select
-              className="select select-bordered join-item"
-              title={t("Library")}
-              aria-label={t("Library")}
-              value={filters.library ?? ""}
-              onChange={(e) => change({ library: e.target.value || null })}
-            >
-              <option value="">{t("All libraries")}</option>
-              {libraries.map((lp) => (
-                <option key={lp.id} value={lp.id}>
-                  {lp.label}
-                </option>
-              ))}
-            </select>
-          )}
-          <select
-            className="select select-bordered join-item"
-            aria-label={t("All Progress")}
-            value={params.progress ?? ""}
-            onChange={(e) =>
-              change({ progress: PROGRESS.find((p) => p === e.target.value) ?? null })
-            }
-          >
-            <option value="">{t("All Progress")}</option>
-            <option value="missing">{t.pt("library progress", "Missing")}</option>
-            <option value="partial">{t.pt("library progress", "Partial")}</option>
-            <option value="downloading">{t.pt("library progress", "Downloading")}</option>
-            <option value="downloaded">{t.pt("library progress", "Downloaded")}</option>
-            <option value="upcoming">{t.pt("library progress", "Upcoming")}</option>
-          </select>
-          <select
-            className="select select-bordered join-item"
-            aria-label={t("All Status")}
-            value={params.monitored === null ? "all" : String(params.monitored)}
-            onChange={(e) =>
-              change({
-                monitored:
-                  e.target.value === "true" ? true : e.target.value === "false" ? false : null,
-              })
-            }
-          >
-            <option value="all">{t("All Status")}</option>
-            <option value="true">{t.pt("monitoring", "Monitored")}</option>
-            <option value="false">{t.pt("monitoring", "Unmonitored")}</option>
-          </select>
-          <select
-            className="select select-bordered join-item"
-            aria-label={t("All Quality")}
-            value={params.quality ?? ""}
-            onChange={(e) =>
-              change({ quality: parseParams({ quality: e.target.value }, kind).quality })
-            }
-          >
-            <option value="">{t("All Quality")}</option>
-            <option value="720p">720p</option>
-            <option value="1080p">1080p</option>
-            <option value="2160p">4K</option>
-          </select>
-          <select
-            className="select select-bordered join-item"
-            title={t("Sort by")}
-            aria-label={t("Sort by")}
-            value={params.sort}
-            onChange={(e) => change({ sort: parseParams({ sort: e.target.value }, kind).sort })}
-          >
-            {sortOptions(kind).map((group) => (
-              <optgroup key={group.label} label={t(group.label)}>
-                {group.options.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {t(o.label)}
+        {/* One item from `md` up, so the filters move to their own row before they squash the search. */}
+        <div className="contents md:flex md:min-w-0 md:gap-4">
+          <div className="join">
+            {offerLibraries && (
+              <select
+                className="select select-bordered join-item"
+                title={t("Library")}
+                aria-label={t("Library")}
+                value={filters.library ?? ""}
+                onChange={(e) => change({ library: e.target.value || null })}
+              >
+                <option value="">{t("All libraries")}</option>
+                {libraries.map((lp) => (
+                  <option key={lp.id} value={lp.id}>
+                    {lp.label}
                   </option>
                 ))}
-              </optgroup>
-            ))}
-          </select>
+              </select>
+            )}
+            <select
+              className="select select-bordered join-item"
+              aria-label={t("All Progress")}
+              value={params.progress ?? ""}
+              onChange={(e) =>
+                change({ progress: PROGRESS.find((p) => p === e.target.value) ?? null })
+              }
+            >
+              <option value="">{t("All Progress")}</option>
+              <option value="missing">{t.pt("library progress", "Missing")}</option>
+              <option value="partial">{t.pt("library progress", "Partial")}</option>
+              <option value="downloading">{t.pt("library progress", "Downloading")}</option>
+              <option value="downloaded">{t.pt("library progress", "Downloaded")}</option>
+              <option value="upcoming">{t.pt("library progress", "Upcoming")}</option>
+            </select>
+            <select
+              className="select select-bordered join-item"
+              aria-label={t("All Status")}
+              value={params.monitored === null ? "all" : String(params.monitored)}
+              onChange={(e) =>
+                change({
+                  monitored:
+                    e.target.value === "true" ? true : e.target.value === "false" ? false : null,
+                })
+              }
+            >
+              <option value="all">{t("All Status")}</option>
+              <option value="true">{t.pt("monitoring", "Monitored")}</option>
+              <option value="false">{t.pt("monitoring", "Unmonitored")}</option>
+            </select>
+            <select
+              className="select select-bordered join-item"
+              aria-label={t("All Quality")}
+              value={params.quality ?? ""}
+              onChange={(e) =>
+                change({ quality: parseParams({ quality: e.target.value }, kind).quality })
+              }
+            >
+              <option value="">{t("All Quality")}</option>
+              <option value="720p">720p</option>
+              <option value="1080p">1080p</option>
+              <option value="2160p">4K</option>
+            </select>
+            <select
+              className="select select-bordered join-item"
+              title={t("Sort by")}
+              aria-label={t("Sort by")}
+              value={params.sort}
+              onChange={(e) => change({ sort: parseParams({ sort: e.target.value }, kind).sort })}
+            >
+              {sortOptions(kind).map((group) => (
+                <optgroup key={group.label} label={t(group.label)}>
+                  {group.options.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {t(o.label)}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </div>
+          {showLetters && (
+            <LetterPicker
+              key={pickerVersion}
+              offsets={offsets}
+              onJump={(l) => {
+                setPickerVersion((v) => v + 1);
+                jump(l);
+              }}
+            />
+          )}
+          {filtered(params) && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm gap-1 self-center"
+              onClick={() => {
+                pushed.current = "";
+                setQ("");
+                go({ ...DEFAULT_PARAMS }, true, { forget: true });
+              }}
+            >
+              <Icon name="x-mark" className="h-4 w-4" /> {t.pt("filters", "Clear filters")}
+            </button>
+          )}
         </div>
-        {showLetters && (
-          <LetterPicker
-            key={pickerVersion}
-            offsets={offsets}
-            onJump={(l) => {
-              setPickerVersion((v) => v + 1);
-              jump(l);
-            }}
-          />
-        )}
-        {filtered(params) && (
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm gap-1 self-center"
-            onClick={() => {
-              pushed.current = "";
-              setQ("");
-              go({ ...DEFAULT_PARAMS }, true, { forget: true });
-            }}
-          >
-            <Icon name="x-mark" className="h-4 w-4" /> {t.pt("filters", "Clear filters")}
-          </button>
-        )}
       </div>
 
       {loading && (
