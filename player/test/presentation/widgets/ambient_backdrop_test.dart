@@ -3,14 +3,19 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:player/core/cache/artwork_decode.dart';
+import 'package:player/core/cache/blurred_artwork.dart';
 import 'package:player/core/cache/poster_cache_manager.dart';
 import 'package:player/core/theme/ambient_tint/ambient_tint.dart';
 import 'package:player/core/theme/ambient_tint/ambient_tint_colors.dart';
 import 'package:player/core/theme/palette.dart';
 import 'package:player/presentation/widgets/ambient_backdrop.dart';
-import 'package:player/presentation/widgets/artwork_image.dart';
 
 import '../../test_utils/mock_network_images.dart';
+
+final _artwork = find.descendant(
+  of: find.byType(AmbientBackdrop),
+  matching: find.byType(Image),
+);
 
 Widget _host(Widget child, {bool disableAnimations = false}) {
   return MaterialApp(
@@ -27,26 +32,31 @@ AnimatedSwitcher _switcherOf(WidgetTester tester) {
 
 void main() {
   group('AmbientBackdrop', () {
-    testWidgets('renders the blur via ImageFiltered, not BackdropFilter', (
-      tester,
-    ) async {
-      await mockNetworkImages(() async {
-        await tester.pumpWidget(
-          _host(
-            const AmbientBackdrop(
-              imageUrl: 'https://example.com/a.jpg',
-              id: 'a',
+    testWidgets(
+      'blurs in the image, never with a filter that runs every frame',
+      (tester) async {
+        await mockNetworkImages(() async {
+          await tester.pumpWidget(
+            _host(
+              const AmbientBackdrop(
+                imageUrl: 'https://example.com/a.jpg',
+                id: 'a',
+              ),
             ),
-          ),
-        );
-        await tester.pump();
+          );
+          await tester.pump();
 
-        expect(find.byType(ImageFiltered), findsOneWidget);
-        expect(find.byType(BackdropFilter), findsNothing);
-      });
-    });
+          expect(
+            tester.widget<Image>(_artwork).image,
+            isA<BlurredArtworkProvider>(),
+          );
+          expect(find.byType(ImageFiltered), findsNothing);
+          expect(find.byType(BackdropFilter), findsNothing);
+        });
+      },
+    );
 
-    testWidgets('passes headers and cacheKey through to the ArtworkImage', (
+    testWidgets('passes headers and cacheKey through to the artwork', (
       tester,
     ) async {
       await mockNetworkImages(() async {
@@ -62,9 +72,12 @@ void main() {
         );
         await tester.pump();
 
-        final image = tester.widget<ArtworkImage>(find.byType(ArtworkImage));
-        expect(image.headers, {'X-Token': 'a'});
-        expect(image.cacheKey, 'k');
+        final blurred =
+            tester.widget<Image>(_artwork).image as BlurredArtworkProvider;
+        // Unwrapped: _host's empty MediaQuery size means no decode width.
+        final artwork = blurred.artwork as ArtworkNetworkImageProvider;
+        expect(artwork.headers, {'X-Token': 'a'});
+        expect(artwork.cacheKey, 'k');
       });
     });
 
@@ -74,7 +87,7 @@ void main() {
       await tester.pumpWidget(_host(const AmbientBackdrop()));
       await tester.pump();
 
-      expect(find.byType(ArtworkImage), findsNothing);
+      expect(_artwork, findsNothing);
       expect(find.byType(ImageFiltered), findsNothing);
     });
 
@@ -105,11 +118,11 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
 
         // Two artwork layers exist mid-transition (outgoing + incoming).
-        expect(find.byType(ArtworkImage), findsNWidgets(2));
+        expect(_artwork, findsNWidgets(2));
 
         // Settle to a single layer.
         await tester.pumpAndSettle();
-        expect(find.byType(ArtworkImage), findsOneWidget);
+        expect(_artwork, findsOneWidget);
       });
     });
 
@@ -139,7 +152,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
 
         // No second layer spawned.
-        expect(find.byType(ArtworkImage), findsOneWidget);
+        expect(_artwork, findsOneWidget);
       });
     });
 
@@ -263,10 +276,14 @@ void main() {
         // layer reads.
         expect(
           rendered,
-          artworkImageProvider(
-            'https://image.tmdb.org/t/p/w1280/a.jpg',
-            cacheManager: BackdropCacheManager(),
-            decodeWidth: 832,
+          BlurredArtworkProvider(
+            artworkImageProvider(
+              'https://image.tmdb.org/t/p/w1280/a.jpg',
+              cacheManager: BackdropCacheManager(),
+              decodeWidth: 832,
+            ),
+            viewport: const Size(800, 600),
+            sigma: 40,
           ),
         );
       });
@@ -357,7 +374,14 @@ void main() {
               )
               .image;
 
-          expect(rendered, boundedProvider);
+          expect(
+            rendered,
+            BlurredArtworkProvider(
+              boundedProvider,
+              viewport: const Size(800, 600),
+              sigma: 40,
+            ),
+          );
 
           // Sync the cache manager's deferred work: its store schedules a 10 s
           // cleanup timer once its first lookup lands, and when an earlier file

@@ -175,6 +175,7 @@ void main() {
         notifier.setHover(
           const BackdropSource(imageUrl: 'https://example.com/h.jpg', id: 'h'),
         );
+        await tester.pump(AmbientBackdropController.hoverSettle);
         await tester.pump();
         expect(
           tester.widget<AmbientBackdrop>(find.byType(AmbientBackdrop)).imageUrl,
@@ -183,6 +184,7 @@ void main() {
 
         // Moving off clears the override back to the default fallback.
         notifier.clearHover();
+        await tester.pump(AmbientBackdropController.hoverSettle);
         await tester.pump();
         expect(
           tester.widget<AmbientBackdrop>(find.byType(AmbientBackdrop)).imageUrl,

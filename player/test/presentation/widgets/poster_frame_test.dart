@@ -152,6 +152,7 @@ void main() {
           );
           await tester.pumpAndSettle();
           await hoverOver(tester, find.byType(PosterFrame));
+          await tester.pump(AmbientBackdropController.hoverSettle);
 
           expect(
             container.read(ambientBackdropControllerProvider).imageUrl,
@@ -168,6 +169,7 @@ void main() {
             ),
           );
           await tester.pump();
+          await tester.pump(AmbientBackdropController.hoverSettle);
 
           expect(
             container.read(ambientBackdropControllerProvider).imageUrl,
@@ -195,6 +197,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         await hoverOver(tester, find.byType(PosterFrame));
+        await tester.pump(AmbientBackdropController.hoverSettle);
 
         expect(container.read(ambientBackdropControllerProvider).imageUrl, url);
 
@@ -203,6 +206,7 @@ void main() {
         // this must not depend on it.
         await tester.pumpWidget(host(container, const SizedBox.shrink()));
         await tester.pump();
+        await tester.pump(AmbientBackdropController.hoverSettle);
 
         expect(
           container.read(ambientBackdropControllerProvider),
@@ -229,6 +233,7 @@ void main() {
           );
           await tester.pumpAndSettle();
           await hoverOver(tester, find.byType(PosterFrame));
+          await tester.pump(AmbientBackdropController.hoverSettle);
 
           expect(
             container.read(ambientBackdropControllerProvider).imageUrl,
@@ -239,6 +244,7 @@ void main() {
             host(container, const PosterFrame(placeholder: _placeholder)),
           );
           await tester.pump();
+          await tester.pump(AmbientBackdropController.hoverSettle);
 
           expect(
             container.read(ambientBackdropControllerProvider),
@@ -266,6 +272,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         await hoverOver(tester, find.byType(PosterFrame));
+        await tester.pump(AmbientBackdropController.hoverSettle);
 
         expect(
           container.read(ambientBackdropControllerProvider).imageUrl,
@@ -292,6 +299,7 @@ void main() {
           host(container, const PosterFrame(placeholder: _placeholder)),
         );
         await tester.pump();
+        await tester.pump(AmbientBackdropController.hoverSettle);
 
         expect(container.read(ambientBackdropControllerProvider), posterB);
       });

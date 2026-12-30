@@ -1,24 +1,23 @@
-import 'dart:ui';
-
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:material_ui/material_ui.dart';
+import 'package:octo_image/octo_image.dart';
 
 import '../../core/cache/artwork_decode.dart';
+import '../../core/cache/blurred_artwork.dart';
 import '../../core/cache/poster_cache_manager.dart';
 import '../../core/theme/ambient_tint/ambient_tint.dart';
 import '../../core/theme/palette.dart';
 import '../../core/ui/reduced_motion.dart';
-import 'artwork_image.dart';
 
 /// A shell-level ambient backdrop: a pre-blurred, dimmed copy of the focused
 /// title's artwork that crossfades behind the browse screens.
 ///
-/// Performance (plan R2/R11): the blur is a **pre-blurred image layer**
-/// ([ImageFiltered] over an [ArtworkImage]), *not* a live full-screen
-/// [BackdropFilter] behind scrolling content. The blurred layer is computed
-/// once and is not recomputed while content scrolls in front of it. The whole
-/// backdrop is wrapped in a [RepaintBoundary] so it repaints independently of
-/// the foreground.
+/// Performance (plan R2/R11): the blur is baked into a small image once, by
+/// [BlurredArtworkProvider], so a frame that scrolls content in front of it
+/// draws one picture. Never blur here with a widget, [ImageFiltered] or
+/// [BackdropFilter]: Impeller runs such a filter again on every frame, even
+/// inside a [RepaintBoundary]. The whole backdrop is wrapped in a
+/// [RepaintBoundary] so it repaints independently of the foreground.
 ///
 /// A constant dark base always paints behind the [AnimatedSwitcher] so the
 /// scrim never dips to a brighter color mid-crossfade, and the incoming image
@@ -76,19 +75,15 @@ class _AmbientBackdropState extends State<AmbientBackdrop> {
         (url != oldWidget.imageUrl ||
             widget.cacheKey != oldWidget.cacheKey ||
             !mapEquals(widget.headers, oldWidget.headers))) {
-      // Must build the same provider _ArtworkLayer resolves, decode width
-      // included, or this warms a cache entry nothing reads and every
-      // backdrop decodes twice.
+      // The same provider _ArtworkLayer resolves, or this warms a cache entry
+      // nothing reads and every backdrop loads twice.
       precacheImage(
-        artworkImageProvider(
-          url,
-          cacheManager: BackdropCacheManager(),
-          decodeWidth: viewportDecodeWidth(
-            context,
-            sourceWidth: backdropSourceWidth,
-          ),
-          headers: widget.headers.isEmpty ? null : widget.headers,
+        ambientArtworkProvider(
+          context,
+          imageUrl: url,
+          headers: widget.headers,
           cacheKey: widget.cacheKey,
+          blurSigma: widget.blurSigma,
         ),
         context,
       );
@@ -168,8 +163,32 @@ class _AmbientBackdropState extends State<AmbientBackdrop> {
   }
 }
 
-/// A single blurred, dimmed artwork layer. The blur is pre-applied with
-/// [ImageFiltered] (never a live [BackdropFilter]).
+/// The blurred artwork [AmbientBackdrop] paints, for the current window size.
+///
+/// Reads the viewport from [MediaQuery] rather than a `LayoutBuilder`, because
+/// the precache runs outside layout and must build an equal provider.
+@visibleForTesting
+ImageProvider<Object> ambientArtworkProvider(
+  BuildContext context, {
+  required String imageUrl,
+  Map<String, String> headers = const {},
+  String? cacheKey,
+  required double blurSigma,
+}) => BlurredArtworkProvider(
+  artworkImageProvider(
+    imageUrl,
+    cacheManager: BackdropCacheManager(),
+    // Home's hero paints the same artwork sharp at this width, so the two
+    // share one decode.
+    decodeWidth: viewportDecodeWidth(context, sourceWidth: backdropSourceWidth),
+    headers: headers.isEmpty ? null : headers,
+    cacheKey: cacheKey,
+  ),
+  viewport: MediaQuery.sizeOf(context),
+  sigma: blurSigma,
+);
+
+/// A single blurred, dimmed artwork layer.
 class _ArtworkLayer extends StatelessWidget {
   final String imageUrl;
   final Map<String, String> headers;
@@ -189,29 +208,23 @@ class _ArtworkLayer extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        ImageFiltered(
-          imageFilter: ImageFilter.blur(
-            sigmaX: blurSigma,
-            sigmaY: blurSigma,
-            tileMode: TileMode.decal,
-          ),
-          child: ArtworkImage(
+        OctoImage(
+          image: ambientArtworkProvider(
+            context,
             imageUrl: imageUrl,
-            headers: headers.isEmpty ? null : headers,
+            headers: headers,
             cacheKey: cacheKey,
-            fit: BoxFit.cover,
-            cacheManager: BackdropCacheManager(),
-            // Viewport width rather than a LayoutBuilder, so it matches the
-            // precache in _AmbientBackdropState.didUpdateWidget exactly.
-            decodeWidth: viewportDecodeWidth(
-              context,
-              sourceWidth: backdropSourceWidth,
-            ),
-            // No placeholder/error chrome: the constant dark base behind the
-            // switcher covers the gap, keeping the scrim color stable.
-            placeholder: (_) => const SizedBox.expand(),
-            errorWidget: (_) => const SizedBox.expand(),
+            blurSigma: blurSigma,
           ),
+          // Already cropped to the viewport, give or take a size bucket.
+          fit: BoxFit.fill,
+          // ArtworkImage's fade.
+          fadeInDuration: const Duration(milliseconds: 500),
+          fadeOutDuration: const Duration(milliseconds: 1000),
+          // No placeholder/error chrome: the constant dark base behind the
+          // switcher covers the gap, keeping the scrim color stable.
+          placeholderBuilder: (_) => const SizedBox.expand(),
+          errorBuilder: (_, _, _) => const SizedBox.expand(),
         ),
         // Dark scrim guaranteeing text contrast over bright artwork. Alpha is
         // tuned in U8 (see AmbientBackdropScrim.baseDim).
