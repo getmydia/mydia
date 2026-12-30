@@ -97,7 +97,9 @@ void main() {
       backdrop.setHover(_salt);
       async.elapse(const Duration(milliseconds: 50));
       expect(calls, isEmpty);
-      async.elapse(AmbientTintController.debounce);
+      async.elapse(
+        AmbientBackdropController.hoverSettle + AmbientTintController.debounce,
+      );
       async.flushMicrotasks();
       expect(calls, [_salt]);
       expect(c.read(ambientTintControllerProvider), isNotNull);
@@ -119,9 +121,12 @@ void main() {
       expect(async.nonPeriodicTimerCount, 0);
 
       backdrop.setHover(_salt);
-      async.elapse(AmbientTintController.debounce);
+      async.elapse(
+        AmbientBackdropController.hoverSettle + AmbientTintController.debounce,
+      );
       async.flushMicrotasks();
       backdrop.clearHover();
+      async.elapse(AmbientBackdropController.hoverSettle);
       expect(c.read(ambientTintControllerProvider), isNull);
       expect(async.nonPeriodicTimerCount, 0);
     });

@@ -17,11 +17,23 @@ import 'package:player/presentation/widgets/media_card.dart';
 import '../../test_utils/mock_network_images.dart';
 import '../../test_utils/poster_contract.dart';
 
+const _settle = AmbientBackdropController.hoverSettle;
+
+/// The shell always watches the controller; without a listener the autoDispose
+/// provider drops the hover, and its settle timer, between writes.
+ProviderContainer _watchedContainer() {
+  final container = ProviderContainer();
+  addTearDown(container.dispose);
+  container.listen(ambientBackdropControllerProvider, (_, _) {});
+  return container;
+}
+
 void main() {
   group('AmbientBackdropController default/hover layering (R9)', () {
-    test('hover overrides the screen default; clearHover reverts', () {
-      final container = ProviderContainer();
-      addTearDown(container.dispose);
+    testWidgets('hover overrides the screen default; clearHover reverts', (
+      tester,
+    ) async {
+      final container = _watchedContainer();
       final notifier = container.read(
         ambientBackdropControllerProvider.notifier,
       );
@@ -30,6 +42,7 @@ void main() {
       expect(container.read(ambientBackdropControllerProvider).id, 'd');
 
       notifier.setHover(const BackdropSource(imageUrl: 'h', id: 'h'));
+      await tester.pump(_settle);
       expect(container.read(ambientBackdropControllerProvider).id, 'h');
 
       // Updating the default while hovering keeps the hover override visible...
@@ -38,40 +51,45 @@ void main() {
 
       // ...and clearing the hover reveals the latest default.
       notifier.clearHover();
+      await tester.pump(_settle);
       expect(container.read(ambientBackdropControllerProvider).id, 'd2');
     });
 
-    test('clearHover with no hover set is a no-op', () {
-      final container = ProviderContainer();
-      addTearDown(container.dispose);
+    testWidgets('clearHover with no hover set is a no-op', (tester) async {
+      final container = _watchedContainer();
       final notifier = container.read(
         ambientBackdropControllerProvider.notifier,
       );
 
       notifier.setDefault(const BackdropSource(imageUrl: 'd', id: 'd'));
       notifier.clearHover();
+      await tester.pump(_settle);
       expect(container.read(ambientBackdropControllerProvider).id, 'd');
     });
 
-    test('clearHoverIf clears the override when it still matches', () {
-      final container = ProviderContainer();
-      addTearDown(container.dispose);
+    testWidgets('clearHoverIf clears the override when it still matches', (
+      tester,
+    ) async {
+      final container = _watchedContainer();
       final notifier = container.read(
         ambientBackdropControllerProvider.notifier,
       );
 
       const a = BackdropSource(imageUrl: 'a', id: 'a');
       notifier.setHover(a);
+      await tester.pump(_settle);
+      expect(container.read(ambientBackdropControllerProvider), a);
 
       notifier.clearHoverIf(a);
+      await tester.pump(_settle);
       expect(
         container.read(ambientBackdropControllerProvider),
         BackdropSource.none,
       );
     });
 
-    test('clearHoverIf leaves a newer, different override untouched '
-        '(regression: scroll-recycling race)', () {
+    testWidgets('clearHoverIf leaves a newer, different override untouched '
+        '(regression: scroll-recycling race)', (tester) async {
       // A poster unmounting while hovered defers its clear to a post-frame
       // callback (PosterFrame.dispose). During a scroll under a stationary
       // cursor, a different poster can already have published its own hover
@@ -81,8 +99,7 @@ void main() {
       // whole file exists to fix, polarity reversed. clearHoverIf is the
       // guard against that: it must only clear the override it was asked to
       // clear, not whatever happens to be there now.
-      final container = ProviderContainer();
-      addTearDown(container.dispose);
+      final container = _watchedContainer();
       final notifier = container.read(
         ambientBackdropControllerProvider.notifier,
       );
@@ -102,8 +119,59 @@ void main() {
 
       // A's late clear arrives. It must not touch B's override.
       notifier.clearHoverIf(posterA);
+      await tester.pump(_settle);
 
       expect(container.read(ambientBackdropControllerProvider), posterB);
+    });
+
+    testWidgets('posters passing under a resting pointer never show', (
+      tester,
+    ) async {
+      final container = _watchedContainer();
+      final notifier = container.read(
+        ambientBackdropControllerProvider.notifier,
+      );
+      notifier.setDefault(const BackdropSource(imageUrl: 'd', id: 'd'));
+      final shown = <String?>[];
+      container.listen(
+        ambientBackdropControllerProvider,
+        (_, next) => shown.add(next.id),
+      );
+
+      for (var i = 0; i < 5; i++) {
+        notifier.setHover(BackdropSource(imageUrl: '$i', id: '$i'));
+        await tester.pump(_settle ~/ 2);
+        notifier.clearHover();
+        await tester.pump(_settle ~/ 2);
+      }
+      expect(shown, isEmpty);
+
+      // The scroll stops on one of them.
+      notifier.setHover(const BackdropSource(imageUrl: 'rest', id: 'rest'));
+      await tester.pump(_settle);
+      expect(shown, ['rest']);
+    });
+
+    testWidgets('crossing to the next poster skips the default', (
+      tester,
+    ) async {
+      final container = _watchedContainer();
+      final notifier = container.read(
+        ambientBackdropControllerProvider.notifier,
+      );
+      notifier.setHover(const BackdropSource(imageUrl: 'a', id: 'a'));
+      await tester.pump(_settle);
+      final shown = <String?>[];
+      container.listen(
+        ambientBackdropControllerProvider,
+        (_, next) => shown.add(next.id),
+      );
+
+      notifier.clearHover();
+      await tester.pump(_settle ~/ 2);
+      notifier.setHover(const BackdropSource(imageUrl: 'b', id: 'b'));
+      await tester.pump(_settle);
+      expect(shown, ['b']);
     });
   });
 
@@ -230,6 +298,7 @@ void main() {
 
       // Hover the same artwork the screen is about to publish as its default.
       notifier.setHover(art);
+      await tester.pump(_settle);
 
       await tester.pumpWidget(
         UncontrolledProviderScope(
@@ -245,6 +314,7 @@ void main() {
       expect(notifier.defaultSource, art);
       // ...so clearing the hover settles on it, not a stale fallback.
       notifier.clearHover();
+      await tester.pump(_settle);
       expect(container.read(ambientBackdropControllerProvider), art);
     });
   });

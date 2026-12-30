@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -63,26 +65,55 @@ class BackdropSource {
 /// backdrop (and the real-blur chrome tints with it), and moving off reverts to
 /// the screen default with no screen-side coordination. The [AmbientBackdrop]
 /// in the shell watches the effective state and crossfades when it changes.
+///
+/// A hover change shows only once it has lasted [hoverSettle]. A list scrolling
+/// under a resting mouse hovers every poster that passes, and each one would
+/// otherwise load artwork, crossfade the whole window and retint the chrome
+/// in the middle of the scroll.
 @riverpod
 class AmbientBackdropController extends _$AmbientBackdropController {
+  /// How long the pointer has to rest before the backdrop follows it.
+  static const Duration hoverSettle = Duration(milliseconds: 150);
+
   BackdropSource _default = BackdropSource.none;
+
+  /// What the pointer is on now.
   BackdropSource? _hover;
 
+  /// The hover the state reflects: [_hover] once it has settled.
+  BackdropSource? _settledHover;
+  Timer? _settleTimer;
+
   @override
-  BackdropSource build() => BackdropSource.none;
+  BackdropSource build() {
+    ref.onDispose(() => _settleTimer?.cancel());
+    return BackdropSource.none;
+  }
 
   /// The screen's default (fallback) source, ignoring any active hover
   /// override. Lets [publishBackdropSource] guard against the real default
   /// rather than the effective state.
   BackdropSource get defaultSource => _default;
 
-  BackdropSource get _effective => _hover ?? _default;
+  BackdropSource get _effective => _settledHover ?? _default;
 
   void _apply() {
     final next = _effective;
     if (state != next) {
       state = next;
     }
+  }
+
+  void _changeHover(BackdropSource? source) {
+    if (_hover == source) return;
+    _hover = source;
+    // One timer for enter and leave alike, so crossing from one poster to the
+    // next never flashes the default in between.
+    _settleTimer?.cancel();
+    _settleTimer = Timer(hoverSettle, () {
+      _settledHover = _hover;
+      _apply();
+    });
   }
 
   /// Sets the screen's default (fallback) source. Equivalent to the legacy
@@ -97,18 +128,13 @@ class AmbientBackdropController extends _$AmbientBackdropController {
   void set(BackdropSource source) => setDefault(source);
 
   /// Sets the transient hover override (the hovered poster's artwork), which
-  /// takes precedence over the screen default until [clearHover].
-  void setHover(BackdropSource source) {
-    _hover = source;
-    _apply();
-  }
+  /// takes precedence over the screen default until [clearHover]. Shows after
+  /// [hoverSettle].
+  void setHover(BackdropSource source) => _changeHover(source);
 
-  /// Clears the hover override, reverting to the screen default.
-  void clearHover() {
-    if (_hover == null) return;
-    _hover = null;
-    _apply();
-  }
+  /// Clears the hover override, reverting to the screen default after
+  /// [hoverSettle].
+  void clearHover() => _changeHover(null);
 
   /// Clears the hover override only if it is still [source].
   ///
@@ -157,6 +183,7 @@ void publishBackdropSource(WidgetRef ref, BackdropSource source) {
 /// synchronously from a hover-enter callback (not during build), so no
 /// post-frame deferral is needed. The controller no-ops on an unchanged
 /// effective source, so re-hovering the same artwork won't retrigger a fade.
+/// Shows after [AmbientBackdropController.hoverSettle].
 void publishBackdropHover(WidgetRef ref, BackdropSource source) {
   ref.read(ambientBackdropControllerProvider.notifier).setHover(source);
 }
