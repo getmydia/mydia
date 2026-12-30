@@ -139,14 +139,17 @@ fn copy_contents_blocking(from: &Path, to: &Path) -> std::io::Result<()> {
             "the source is not a regular file",
         ));
     }
+    // Read, write and execute only: a downloaded file must not bring a setuid
+    // or setgid bit into the library.
+    let mode = meta.permissions().mode() & 0o777;
     let mut dest = std::fs::OpenOptions::new()
         .write(true)
         .create(true)
         .truncate(true)
-        .mode(meta.permissions().mode())
+        .mode(mode)
         .open(to)?;
     std::io::copy(&mut source, &mut dest)?;
-    if let Err(error) = dest.set_permissions(meta.permissions()) {
+    if let Err(error) = dest.set_permissions(std::fs::Permissions::from_mode(mode)) {
         tracing::debug!(
             from = %from.display(),
             to = %to.display(),
@@ -287,14 +290,14 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let (from, to) = (dir.path().join("a.mkv"), dir.path().join("b.mkv"));
         std::fs::write(&from, "new").unwrap();
-        std::fs::set_permissions(&from, std::fs::Permissions::from_mode(0o640)).unwrap();
+        std::fs::set_permissions(&from, std::fs::Permissions::from_mode(0o4640)).unwrap();
         std::fs::write(&to, "longer old content").unwrap();
 
         copy_contents(&from, &to).await.unwrap();
 
         assert_eq!(std::fs::read_to_string(&to).unwrap(), "new");
         let mode = std::fs::metadata(&to).unwrap().permissions().mode();
-        assert_eq!(mode & 0o777, 0o640);
+        assert_eq!(mode & 0o7777, 0o640, "the setuid bit is dropped");
     }
 
     #[tokio::test]
