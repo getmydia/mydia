@@ -16,6 +16,8 @@ import {
   type SelectHTMLAttributes,
   useEffect,
 } from "react";
+import type { AdminPageKey as AnyPageKey } from "../../app/adminNav";
+import { useHubPages } from "../../app/player";
 import { useT } from "../../i18n";
 import { HEROICONS } from "./heroIcons.generated";
 
@@ -77,7 +79,7 @@ export function AppLink({
 }
 
 type Hub = "configuration" | "administration" | "system";
-type NavPage = { key: string; hub: Hub; icon: string; path: string };
+type NavPage = { key: AnyPageKey; hub: Hub; icon: string; path: string };
 
 /** `MydiaWeb.AdminNav.pages/0`. */
 const PAGES: readonly NavPage[] = [
@@ -154,7 +156,7 @@ export function AdminPage({
 }) {
   const t = useT();
   const navPage = PAGES.find((p) => p.key === page) as NavPage;
-  const tabs = PAGES.filter((p) => p.hub === navPage.hub);
+  const tabs = useHubPages(PAGES, navPage.hub);
   const hub =
     navPage.hub === "configuration"
       ? t("Configuration")

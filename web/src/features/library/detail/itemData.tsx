@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
+import { useShellFlags } from "../../../app/navData";
 import type { DownloadSummary, ItemDownload } from "./downloads";
 import { useItemDownloads } from "./downloads";
 import { FindFileModal } from "./FindFileModal";
@@ -34,7 +35,9 @@ export function ItemDataProvider({
   const { downloads, summary } = useItemDownloads(item);
   const hasFiles =
     item.files.length > 0 || item.seasons.some((s) => s.episodes.some((e) => e.files.length > 0));
-  const { transcodes, start, cancel } = useTranscodes(item.id, hasFiles);
+  // Transcodes are only played, or downloaded, by the player.
+  const { player_enabled } = useShellFlags();
+  const { transcodes, start, cancel } = useTranscodes(item.id, hasFiles && player_enabled);
   const [finding, setFinding] = useState<{ episode?: Episode } | null>(null);
   const data = useMemo<ItemData>(
     () => ({
@@ -42,12 +45,11 @@ export function ItemDataProvider({
       summary,
       transcodes,
       ...(canEdit && {
-        startTranscode: start,
-        cancelTranscode: cancel,
+        ...(player_enabled && { startTranscode: start, cancelTranscode: cancel }),
         findFile: (episode) => setFinding({ episode }),
       }),
     }),
-    [downloads, summary, transcodes, canEdit, start, cancel],
+    [downloads, summary, transcodes, canEdit, player_enabled, start, cancel],
   );
   return (
     <Context.Provider value={data}>

@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api/client";
 import { posterUrl } from "../../app/media";
+import { useShellFlags } from "../../app/navData";
 import { showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { DetailLink } from "../library/PosterCard";
@@ -44,6 +45,7 @@ function itemHref(item: { id: string; type: string }) {
 /** `/collections/:id` (Elixir `CollectionLive.Show`). */
 export function CollectionPage() {
   const t = useT();
+  const { player_enabled } = useShellFlags();
   const { id } = useParams({ strict: false }) as { id: string };
   const search = useSearch({ strict: false }) as { edit?: boolean };
   const navigate = useNavigate();
@@ -320,7 +322,7 @@ export function CollectionPage() {
           <span id="collection-item-count" className="text-base-content/60">
             {t.nt("%{count} item", "%{count} items", total)}
           </span>
-          {total > 0 && (
+          {player_enabled && total > 0 && (
             <button
               type="button"
               className="btn btn-secondary btn-sm gap-1"

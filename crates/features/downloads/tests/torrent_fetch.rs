@@ -376,6 +376,57 @@ async fn torrent_fetch_follows_magnet_redirects_and_scrapes_html_magnets() {
     }
 }
 
+/// Some indexers put the user and key in the path, without a `?`, and send a
+/// link whose `&` or `=` was escaped to their login page.
+#[tokio::test]
+async fn link_parameters_in_the_path_reach_the_indexer_unescaped() {
+    const PATH: &str = "/getnzb/abc123.nzb&i=42&r=dummy";
+    const NZB: &[u8] = br#"<?xml version="1.0"?><nzb></nzb>"#;
+    for backend in backends() {
+        let indexer = spawn_site(MockSite::new(&[
+            (PATH, 200, &[("content-type", "application/x-nzb")], NZB),
+            (
+                "/files/100%25%20Movie%25.nzb",
+                200,
+                &[("content-type", "application/x-nzb")],
+                NZB,
+            ),
+            (
+                "/files/Some%20Movie%20%5B2008%5D.nzb",
+                200,
+                &[("content-type", "application/x-nzb")],
+                NZB,
+            ),
+        ]))
+        .await;
+        let link = format!("{indexer}{PATH}");
+        let prowlarr = spawn_site(MockSite::new(&[(
+            "/1/download",
+            301,
+            &[("location", link.as_str())],
+            b"",
+        )]))
+        .await;
+        let ctx = ctx(backend).await;
+
+        for url in [
+            link.clone(),
+            format!("{prowlarr}/1/download"),
+            // Still escaped where a request needs it, and only once.
+            format!("{indexer}/files/Some Movie%20[2008].nzb"),
+            // A "%" that starts no escape is a character of its own.
+            format!("{indexer}/files/100% Movie%.nzb"),
+        ] {
+            let prepared = ctx.service.prepare_torrent_input(&url, None).await.unwrap();
+            assert_eq!(
+                prepared.detected_type,
+                Some(mydia_downloads::model::Protocol::Nzb),
+                "{backend:?} {url}"
+            );
+        }
+    }
+}
+
 #[tokio::test]
 async fn session_cookies_are_withheld_from_another_origin_on_redirect() {
     for backend in backends() {

@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { BOOTSTRAP, type Call, renderApp, stubApi, user } from "../../test/app";
 
@@ -926,4 +926,36 @@ test("the_vpn_form_says_what_the_container_still_needs", async () => {
   fireEvent.click(within(rowOf("vpn-settings-row")).getByRole("button", { name: "Edit" }));
   expect(rowOf("vpn-setup-card").textContent).toContain("Missing: TUN device");
   expect(screen.getByLabelText("Run the built-in VPN")).toBeDisabled();
+});
+
+test("player_off_hides_the_playback_settings", async () => {
+  const rows = [
+    row({ key: "streaming.audio_language", label: "Audio", value: "en" }),
+    row({ key: "streaming.subtitle_language", label: "Subtitles", value: "" }),
+    row({ key: "streaming.max_transcode_height", label: "Max height", kind: "int" }),
+  ];
+  const page = (player_enabled: boolean) => {
+    stubApi({
+      "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+      "GET /api/v1/accounts/me": { body: user("admin") },
+      "GET /api/v1/shell/flags": { body: { player_enabled, import_lists_enabled: true } },
+      "GET /api/v1/settings/general": {
+        body: {
+          ...GENERAL,
+          categories: [...GENERAL.categories, { name: "Streaming", rows }],
+        },
+      },
+    });
+    renderApp("/admin/settings");
+  };
+  page(true);
+  await waitFor(() => expect(document.getElementById("settings-streaming")).not.toBeNull());
+  expect(document.getElementById("language-row-playback-audio")).not.toBeNull();
+  cleanup();
+
+  page(false);
+  await waitFor(() => expect(document.getElementById("settings-server")).not.toBeNull());
+  await waitFor(() => expect(document.getElementById("settings-streaming")).toBeNull());
+  expect(document.getElementById("language-row-playback-audio")).toBeNull();
+  expect(document.getElementById("language-row-subtitle-playback")).toBeNull();
 });

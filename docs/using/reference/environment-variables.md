@@ -144,8 +144,9 @@ name as `s3://<name>/<prefix>`.
 | `IROH_RELAY_URL` | Your own iroh relay, used instead of Mydia's. Comma-separate several, in preference order; each must be an `https://` URL or startup stops. iroh's public relays stay in the list, and iroh picks whichever relay has the lowest latency. Also a field under **Admin › System › Remote Access**; when the variable is set it wins and the field is locked | (unset) |
 
 `ENABLE_PLAYER=false` is for servers nobody plays from. Mydia then starts no p2p
-node, answers 404 on the player's routes, and hides the Player and Devices
-entries. It accepts `true`, `false`, `1` and `0`. Anything else logs an error
+node and no HTTPS listener on `HTTPS_PORT`, answers 404 on the player's routes,
+and hides the player's pages, buttons and settings. Copied stream links, for VLC
+and other players, keep working. It accepts `true`, `false`, `1` and `0`. Anything else logs an error
 and turns the player off, so a typo cannot leave it running. It is read at
 startup, so changing it takes a restart.
 
