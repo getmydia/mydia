@@ -24,8 +24,8 @@ use mydia_p2p_core::{
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, TryAcquireError};
 use tokio::task::JoinHandle;
 
-use crate::direct_urls::{self, DirectUrlSettings};
 use crate::p2p::handler::{HlsSink, write};
+use crate::public_ip;
 
 /// What a peer is told when its request could not be served. Says nothing
 /// on purpose: the peer need not have authenticated (`@opaque_failure`).
@@ -233,9 +233,9 @@ impl P2pHost {
         *self.handler.write().unwrap_or_else(PoisonError::into_inner) = Some(handler);
     }
 
-    /// Starts the host from `config` unless one is running. `direct` says
-    /// whether to look up this machine's public IP for the node address.
-    pub async fn start(&self, config: HostConfig, direct: DirectUrlSettings) {
+    /// Starts the host from `config` unless one is running. `public_ip`
+    /// says whether to look up this machine's public IP for the node address.
+    pub async fn start(&self, config: HostConfig, public_ip: bool) {
         let mut running = self.running.lock().await;
         if running.is_some() {
             return;
@@ -248,7 +248,7 @@ impl P2pHost {
             node_id.as_deref().unwrap_or("?"),
             bind_port.map_or_else(|| "random UDP port".to_owned(), |p| format!("UDP port {p}"))
         );
-        self.run(&mut running, host, direct);
+        self.run(&mut running, host, public_ip);
     }
 
     /// Runs an already built core host (and its pump) unless one is
@@ -256,19 +256,19 @@ impl P2pHost {
     /// (`Host::new_offline`); the server always goes through
     /// [`start`](Self::start).
     #[doc(hidden)]
-    pub async fn start_host(&self, host: Host, direct: DirectUrlSettings) {
+    pub async fn start_host(&self, host: Host, public_ip: bool) {
         let mut running = self.running.lock().await;
         if running.is_some() {
             return;
         }
-        self.run(&mut running, host, direct);
+        self.run(&mut running, host, public_ip);
     }
 
-    fn run(&self, running: &mut Option<Running>, host: Host, direct: DirectUrlSettings) {
+    fn run(&self, running: &mut Option<Running>, host: Host, public_ip: bool) {
         let host = Arc::new(host);
         *lock(&self.status) = Status::Running(host.clone());
         let pump = tokio::spawn(pump(host.clone(), self.handler.clone()));
-        let publish = tokio::spawn(publish_public_ip(host.clone(), self.net.clone(), direct));
+        let publish = tokio::spawn(publish_public_ip(host.clone(), self.net.clone(), public_ip));
         *running = Some(Running {
             host,
             tasks: [pump, publish],
@@ -346,8 +346,8 @@ fn relay_url_from_node_addr(node_addr: &str) -> Option<String> {
 /// port the host is bound to (`P2p.Server.enrich_node_addr/1`): the address
 /// that works where the router forwards `P2P_BIND_PORT`. iroh finds the local
 /// ones, and the public one behind a router that opens ports, by itself.
-async fn publish_public_ip(host: Arc<Host>, net: Client, direct: DirectUrlSettings) {
-    if let Some(ip) = direct_urls::public_ip(&net, direct.public_ip_enabled).await {
+async fn publish_public_ip(host: Arc<Host>, net: Client, enabled: bool) {
+    if let Some(ip) = public_ip::public_ip(&net, enabled).await {
         host.add_external_ip(ip).await;
     }
 }

@@ -12,7 +12,7 @@ Tailscale and Mydia's [remote access](remote-access.md) both work away from home
 | Watch in the Mydia Player app | Remote access: pair the app once | No |
 | Watch in the app without peer-to-peer or relays | Tailscale, with the app's [**Direct Server** sign-in](#use-the-player-over-tailscale) | Yes |
 
-**Admin › System › Remote Access** is only for the player app. Nothing on that page, **Direct URLs** included, changes how a browser reaches Mydia, so you do not need to add your Tailscale address there.
+**Admin › System › Remote Access** is only for the player app. Nothing on that page changes how a browser reaches Mydia.
 
 ## Open the web interface
 

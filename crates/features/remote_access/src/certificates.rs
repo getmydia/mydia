@@ -53,7 +53,7 @@ impl fmt::Display for CertificateError {
 
 impl std::error::Error for CertificateError {}
 
-/// The direct-URLs data directory (`:direct_urls` `data_dir` in
+/// The certificates' data directory (`:direct_urls` `data_dir` in
 /// `config/runtime.exs`), resolved by [`mydia_config::data_root`]:
 /// `MYDIA_DATA_DIR` when non-empty, else the per-OS default (`priv/data` on
 /// Linux).

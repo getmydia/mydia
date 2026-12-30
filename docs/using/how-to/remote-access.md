@@ -52,19 +52,12 @@ way, iroh's public relays stay in the list as additional candidates. iroh uses
 the lowest-latency relay as its home relay, so a public relay can carry traffic
 when it is closer than yours.
 
-### Direct URLs
+### Connecting to an address instead
 
-Direct URLs are addresses where a player could reach the server without the relay.
-Current versions of the player do not use them: a paired player always connects
-peer-to-peer. To connect to an address instead, choose **Direct Server** on the
-player's sign-in screen. The page lists:
-
-- Its local addresses, written as `sslip.io` names that resolve to the address:
-  `http://192-168-1-100.sslip.io:4000` and
-  `https://192-168-1-100.sslip.io:4443`
-- Its public IPv4 address in the same form, unless `PUBLIC_IP_ENABLED=false`
-- `EXTERNAL_URL` and `ADDITIONAL_DIRECT_URLS` (comma-separated), if set
-- URLs you add under **Admin › System › Remote Access › Direct URLs**
+A paired player always connects peer-to-peer, directly where the networks allow
+it. To use a fixed address instead, such as a [Tailscale](tailscale.md) or public
+one, choose **Direct Server** on the player's sign-in screen and sign in with your
+Mydia username and password.
 
 ## Pairing a Device
 
@@ -108,8 +101,7 @@ The p2p stack handles reconnection automatically:
 2. **Network change** - reconnection after network switch
 3. **Long disconnects** - may require re-pairing
 
-The retry and path-selection logic lives in the player, not the server. See
-[API Reference](../reference/api.md#connection-manager) for where to find it.
+The retry and path-selection logic lives in the player, not the server.
 
 ## Next Steps
 

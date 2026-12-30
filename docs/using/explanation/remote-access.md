@@ -27,25 +27,20 @@ Mydia's position is that remote access should not require the operator to
 configure their environment at all. That constraint is what produces the design
 below, including the parts that are less than ideal.
 
-## Two paths, tried in order
+## Pair, or sign in at an address
 
-There are two entirely different ways the player reaches the server, and the app
-prefers the cheap one.
+The player can reach the server in two ways, and you choose one when you add the
+server.
 
-**Direct connection.** The instance detects its own reachable addresses (local
-network interfaces, a public address if it has one, a configured hostname) and
-offers them to paired devices. On the same LAN this is the path that gets used,
-and it is a plain HTTPS connection to the server: no intermediary, no overhead,
-full local bandwidth. Because a self-hosted instance's certificate is normally
-self-signed, the app does not trust the certificate chain; it pins the exact
-certificate fingerprint recorded when the device was paired, and refuses anything
-else. That is stricter than ordinary HTTPS, not weaker: a substituted
-certificate fails even if a public authority signed it.
+**Pairing** uses a peer-to-peer connection established with
+[iroh](https://www.iroh.computer/). It works at home and away, with no address to
+type. On the same network the two sides usually find a direct path, so the video
+does not leave your home. The rest of this page is about this way.
 
-**The peer-to-peer path.** When direct addresses do not work, which is the
-normal case from outside your network, the player and the server talk over a
-peer-to-peer connection established with [iroh](https://www.iroh.computer/). The
-rest of this page is about that path.
+**Direct Server** signs in at an address you type, with your username and
+password, like a browser would. The player then uses only that address, so it
+works wherever the address does: your own network, a [VPN such as
+Tailscale](../how-to/tailscale.md), or a public domain.
 
 ## Identity is a keypair, not an address
 
@@ -97,9 +92,9 @@ This is worth being precise about, because "decentralised, no central server" is
 a claim self-hosted projects like to make and it is rarely fully true. Mydia
 depends on infrastructure the project runs: a relay for introductions and
 fallback transport, a discovery service for resolving keys to addresses, and a
-pairing service that issues claim codes. If all of that vanished, existing
-direct-address connections on your own LAN would keep working and new
-peer-to-peer connections from outside would not.
+pairing service that issues claim codes. If all of that vanished, players signed in
+through **Direct Server** would keep working and new peer-to-peer connections from
+outside would not.
 
 What the relay does *not* do is see your data. It forwards encrypted QUIC to a
 key it cannot decrypt for. It is a dumb pipe with a public IP, which is why

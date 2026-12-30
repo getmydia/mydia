@@ -4692,7 +4692,6 @@ dependencies = [
  "mydia-streaming",
  "mydia-system",
  "mydia_p2p_core",
- "netdev",
  "rand 0.9.5",
  "rcgen",
  "rustls",

@@ -18,10 +18,9 @@ use tokio::sync::broadcast::error::RecvError;
 use tokio::task::JoinHandle;
 use uuid::Uuid;
 
-use crate::direct_urls::{self, DirectUrlSettings};
 use crate::entities::remote_access_config;
 use crate::host::{HostSettings, P2pHost, host_config};
-use crate::{relays, settings};
+use crate::{public_ip, relays, settings};
 
 /// A `remote_access` failure.
 #[derive(Debug, thiserror::Error)]
@@ -44,7 +43,6 @@ pub struct InstanceConfig {
     pub id: Uuid,
     /// A UUID v4 string; what pairing QR codes carry.
     pub instance_id: String,
-    pub direct_urls: Vec<String>,
     pub cert_fingerprint: Option<String>,
 }
 
@@ -53,7 +51,6 @@ impl From<remote_access_config::Model> for InstanceConfig {
         Self {
             id: m.id.0,
             instance_id: m.instance_id,
-            direct_urls: m.direct_urls.map(TextArray::into_items).unwrap_or_default(),
             cert_fingerprint: m.cert_fingerprint,
         }
     }
@@ -162,37 +159,6 @@ impl RemoteAccess {
         Ok(config)
     }
 
-    /// Stores the direct URLs players may use (`update_direct_urls/3`),
-    /// creating the config row when absent.
-    pub async fn set_direct_urls(
-        &self,
-        urls: Vec<String>,
-    ) -> Result<InstanceConfig, RemoteAccessError> {
-        let config = self.config().await?;
-        remote_access_config::ActiveModel {
-            id: Set(DbUuid(config.id)),
-            direct_urls: Set(Some(TextArray::new(urls))),
-            updated_at: Set(UtcSeconds::new(self.clock.now())),
-            ..Default::default()
-        }
-        .update(self.db.conn())
-        .await?;
-        Ok(self
-            .existing_config()
-            .await?
-            .ok_or(sea_orm::DbErr::RecordNotFound(
-                "remote_access_config".to_owned(),
-            ))?)
-    }
-
-    /// The direct URLs this instance can be reached at right now
-    /// (`DirectUrls.detect_all/0`). Looks up the public IP unless
-    /// `PUBLIC_IP_ENABLED` is off.
-    pub async fn detected_direct_urls(&self) -> Vec<String> {
-        let settings = DirectUrlSettings::from_config(&self.config.current());
-        direct_urls::detect_all(&Client::direct(), &settings).await
-    }
-
     /// Remote access status: enabled only while the host runs.
     pub fn status(&self) -> RemoteAccessStatus {
         let host = self.host.snapshot();
@@ -239,7 +205,7 @@ impl RemoteAccess {
         match host_config(&host_settings, relay_urls) {
             Ok(host_config) => {
                 self.host
-                    .start(host_config, DirectUrlSettings::from_config(&config))
+                    .start(host_config, public_ip::enabled(&config))
                     .await;
             }
             Err(error) => tracing::error!(

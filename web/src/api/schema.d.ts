@@ -8797,7 +8797,6 @@ export interface components {
         };
         /** @description `PUT /config` body; absent fields are left alone. */
         ConfigUpdate: {
-            direct_urls?: string[] | null;
             enabled?: boolean | null;
             /** @description Empty clears the setting (mydia's relays). */
             relay_urls?: string[] | null;
@@ -8806,10 +8805,6 @@ export interface components {
         ConfigView: {
             /** @description The first connected peer's connection: `direct`, `relay` or `mixed`. */
             connection_type?: string | null;
-            /** @description URLs this server can be reached at, as detected now. */
-            detected_direct_urls: string[];
-            /** @description URLs players may use to reach this server directly. */
-            direct_urls: string[];
             /** @description The `remote_access.enabled` setting. */
             enabled: boolean;
             /** @description `env`, `database`, `yaml` or `default`; `env` locks the toggle. */

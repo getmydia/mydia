@@ -187,8 +187,8 @@ impl Pairing {
     }
 
     /// Answers a p2p pairing request: refused while remote access is off,
-    /// otherwise [`complete`](Self::complete), with the instance's direct
-    /// URLs on success.
+    /// otherwise [`complete`](Self::complete). `direct_urls` is always empty:
+    /// players never used it, and it stays only for the wire format.
     pub async fn handle(
         &self,
         claim_code: &str,
@@ -208,13 +208,6 @@ impl Pairing {
             tracing::info!("P2P Request: Pairing refused, remote access is disabled");
             return failure(DISABLED.to_owned());
         }
-        let direct_urls = match self.remote.existing_config().await {
-            Ok(config) => config.map(|c| c.direct_urls).unwrap_or_default(),
-            Err(error) => {
-                tracing::warn!("Could not read the remote access config: {error}");
-                Vec::new()
-            }
-        };
         let platform = platform(device_type, device_os);
         match self.complete(claim_code, device_name, &platform).await {
             Ok(paired) => PairingResponse {
@@ -223,7 +216,7 @@ impl Pairing {
                 access_token: Some(paired.access_token),
                 device_token: Some(paired.device_token),
                 error: None,
-                direct_urls,
+                direct_urls: Vec::new(),
             },
             Err(error) => {
                 tracing::warn!("Pairing failed: {error}");
