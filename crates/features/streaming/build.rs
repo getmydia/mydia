@@ -33,7 +33,9 @@ fn main() {
         // The placeholder build of ci-docker.yml is an index.html alone.
         let bootstrap =
             std::fs::read_to_string(dir.join("flutter_bootstrap.js")).unwrap_or_default();
-        if !bootstrap.contains(r#""renderer":"skwasm""#) {
+        let built_for = |renderer: &str| bootstrap.contains(&format!(r#""renderer":"{renderer}""#));
+        // A WebAssembly build names both, and one that names neither keeps all.
+        if built_for("canvaskit") && !built_for("skwasm") {
             files.retain(|(name, _)| !is_unused_engine(name));
         }
         files.sort();
