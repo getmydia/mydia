@@ -265,9 +265,12 @@ async fn a_panic_while_serving_costs_one_connection() {
         Ok(MydiaResponse::Pong)
     );
     wait_until(
-        || async { server.connections(&unlucky_id).await.is_empty() },
+        || async {
+            server.connections(&unlucky_id).await.is_empty()
+                && unlucky.connections(&server_id).await.is_empty()
+        },
         Duration::from_secs(10),
-        "the panicked connection to be forgotten",
+        "both ends to forget the panicked connection",
     )
     .await;
     // And the server still takes new clients, this one included.
