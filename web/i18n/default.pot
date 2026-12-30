@@ -16258,6 +16258,10 @@ msgstr ""
 msgid "The password shows as ****. Leave it that way to keep the saved one."
 msgstr ""
 
+#: web/src/app/player.ts
+msgid "The player is disabled on this server."
+msgstr ""
+
 #: web/src/features/plugins/PluginDescription.tsx
 msgid "The plugin store has no plugins yet (checked %{count} source)."
 msgid_plural "The plugin store has no plugins yet (checked %{count} sources)."

@@ -249,6 +249,12 @@ pub async fn run_with(
             false
         }
     };
+    if !player_enabled {
+        tracing::info!(
+            "player disabled by ENABLE_PLAYER: p2p, pairing, streaming, transcoding, intro and \
+             credits detection and the player's pages are off"
+        );
+    }
 
     let data_root = mydia_config::data_root(&opts.env);
     mydia_config::ensure_data_root(&data_root).map_err(|source| BootError::DataRoot {

@@ -3,6 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { api } from "../../api/client";
 import { posterUrl } from "../../app/media";
+import { useShellFlags } from "../../app/navData";
 import { type Flash, showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import {
@@ -283,6 +284,7 @@ function RowCollage({ paths, type }: { paths: string[]; type: string }) {
 /** `collection_card/1`. */
 function CollectionCard({ collection: c, onPlay }: { collection: Collection; onPlay: () => void }) {
   const t = useT();
+  const { player_enabled } = useShellFlags();
   return (
     <div className="group relative h-full">
       <div className="card h-full overflow-hidden bg-base-100 shadow-lg transition-shadow duration-200 hover:shadow-xl">
@@ -303,7 +305,7 @@ function CollectionCard({ collection: c, onPlay }: { collection: Collection; onP
           </figure>
         </Link>
         <div className="absolute right-2 bottom-14 z-20 flex flex-col gap-1 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
-          {c.item_count > 0 && (
+          {player_enabled && c.item_count > 0 && (
             <button
               type="button"
               className="btn btn-circle btn-primary btn-sm shadow-lg"
@@ -356,6 +358,7 @@ function CollectionList({
   onPlay: (id: string) => void;
 }) {
   const t = useT();
+  const { player_enabled } = useShellFlags();
   return (
     <div className="card overflow-hidden bg-base-100 shadow-lg">
       <div className="flex items-center border-b border-base-300 bg-base-200 px-4 py-3 text-sm font-semibold">
@@ -413,7 +416,7 @@ function CollectionList({
                 )}
               </div>
               <div className="flex w-20 flex-shrink-0 justify-end gap-1">
-                {c.item_count > 0 && (
+                {player_enabled && c.item_count > 0 && (
                   <button
                     type="button"
                     className="btn btn-circle btn-ghost btn-sm"

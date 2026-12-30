@@ -1,12 +1,14 @@
 import { useRouter } from "@tanstack/react-router";
 import type { MouseEvent, ReactNode } from "react";
+import type { AdminPageKey as AnyPageKey } from "../../app/adminNav";
+import { useHubPages } from "../../app/player";
 import { useT } from "../../i18n";
 import { HeroIcon } from "./heroIcons";
 
 /** `MydiaWeb.AdminNav`: every admin page with its hub, icon and path. */
 type Hub = "configuration" | "administration" | "system";
 
-type NavPage = { key: string; hub: Hub; icon: string; path: string };
+type NavPage = { key: AnyPageKey; hub: Hub; icon: string; path: string };
 
 const PAGES: readonly NavPage[] = [
   { key: "quality", hub: "configuration", icon: "sparkles", path: "/admin/quality" },
@@ -117,7 +119,7 @@ export function AdminPage({
 }) {
   const t = useT();
   const navPage = PAGES.find((p) => p.key === page) as NavPage;
-  const tabs = PAGES.filter((p) => p.hub === navPage.hub);
+  const tabs = useHubPages(PAGES, navPage.hub);
 
   const hubLabel = (hub: Hub) =>
     hub === "configuration"

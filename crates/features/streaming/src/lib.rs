@@ -143,7 +143,10 @@ impl Feature for StreamingFeature {
         if let Some(sessions) = state.services.get::<DirectSessions>() {
             sessions.spawn_reaper();
         }
-        if let Some(hwaccel) = state.services.get::<HwAccel>() {
+        // Only the player transcodes, so with it off nothing asks for the probe.
+        if player_switch::enabled()
+            && let Some(hwaccel) = state.services.get::<HwAccel>()
+        {
             hwaccel.spawn_probe(ProbeConfig::from_config(&state.config.current()));
             spawn_tool_watcher(
                 &state.events,

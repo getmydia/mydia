@@ -4,6 +4,7 @@
  * below `xl`) and a bordered panel holds the page's description and body.
  */
 import type { ReactNode } from "react";
+import { useHubPages } from "../../../app/player";
 import { useT } from "../../../i18n";
 import { Hero, type HeroName } from "./Hero";
 import { AppLink } from "./kit";
@@ -80,7 +81,6 @@ const PAGES: { key: PageKey; hub: Hub; icon: HeroName; path: string }[] = [
   { key: "trash", hub: "administration", icon: "trash", path: "/admin/trash" },
   { key: "smart_space", hub: "administration", icon: "sparkles", path: "/admin/smart-space" },
   { key: "status", hub: "system", icon: "server", path: "/admin/status" },
-  // SIMPLIFIED(page:/admin/dashboard): Elixir hides the Dashboard and Remote Access tabs when the player is off; the SPA bootstrap has no such flag.
   { key: "dashboard", hub: "system", icon: "chart-bar", path: "/admin/dashboard" },
   { key: "settings", hub: "system", icon: "cog-6-tooth", path: "/admin/settings" },
   { key: "users", hub: "system", icon: "users", path: "/admin/users" },
@@ -166,7 +166,7 @@ export function AdminPage({
 }) {
   const t = useT();
   const current = PAGES.find((p) => p.key === page) as (typeof PAGES)[number];
-  const tabs = PAGES.filter((p) => p.hub === current.hub);
+  const tabs = useHubPages(PAGES, current.hub);
   const hub = hubLabel(t, current.hub);
   const pagesLabel = t("%{hub} pages", { hub });
   return (

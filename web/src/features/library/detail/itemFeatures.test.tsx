@@ -425,3 +425,12 @@ test("the_file_details_link_to_the_stream", async () => {
   );
   expect(sent("POST", "/api/v1/streaming/stream-link")[0]?.body).toEqual({ media_file_id: FILE });
 });
+
+test("player_off_offers_no_transcodes", async () => {
+  const { sent } = open(item(), {
+    "GET /api/v1/shell/flags": { body: { player_enabled: false, import_lists_enabled: true } },
+  });
+  await waitFor(() => expect(byId(`stream-link-${FILE}`)).toBeInTheDocument());
+  await waitFor(() => expect(byId(`pre-transcode-${FILE}-720p`)).toBeNull());
+  expect(sent("POST", `/api/v1/streaming/files/${FILE}/transcodes`)).toHaveLength(0);
+});

@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { registerEventInvalidations } from "../../app/events";
+import { useShellFlags } from "../../app/navData";
 import { type Flash, showFlash } from "../../components/Flash";
 import { type Msgid, msgid, useT } from "../../i18n";
 import { serverText } from "../../i18n/serverMessages";
@@ -88,6 +89,7 @@ export function SettingsPage() {
   const t = useT();
   const queryClient = useQueryClient();
   const general = useQuery(generalQuery);
+  const { player_enabled } = useShellFlags();
 
   useEffect(() => {
     document.title = `${t("Configuration - Settings")} · Mydia`;
@@ -134,7 +136,10 @@ export function SettingsPage() {
   const byKey: Record<string, Row | undefined> = {};
   for (const category of general.data?.categories ?? []) {
     for (const row of category.rows) {
-      byKey[row.key] = row;
+      // The Streaming section and the playback languages only apply to the player.
+      if (player_enabled || !row.key.startsWith("streaming.")) {
+        byKey[row.key] = row;
+      }
     }
   }
   const sections = PAGE_KEYS.map(
