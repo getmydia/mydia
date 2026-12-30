@@ -54,17 +54,25 @@ class BlurredArtworkProvider extends ImageProvider<BlurredArtworkProvider> {
   ImageStreamCompleter loadImage(
     BlurredArtworkProvider key,
     ImageDecoderCallback decode,
-  ) => OneFrameImageStreamCompleter(_load());
+  ) => OneFrameImageStreamCompleter(_load(key));
 
-  Future<ImageInfo> _load() async {
-    final source = await _firstFrame(artwork);
+  Future<ImageInfo> _load(BlurredArtworkProvider key) async {
     try {
-      return ImageInfo(
-        image: await _blur(source.image),
-        debugLabel: 'BlurredArtwork',
-      );
-    } finally {
-      source.dispose();
+      final source = await _firstFrame(artwork);
+      try {
+        return ImageInfo(
+          image: await _blur(source.image),
+          debugLabel: 'BlurredArtwork',
+        );
+      } finally {
+        source.dispose();
+      }
+    } catch (_) {
+      // The image cache keeps a failed load, so without this the artwork
+      // would stay missing once the connection is back. In a microtask,
+      // because the entry may not be in the cache yet.
+      scheduleMicrotask(() => PaintingBinding.instance.imageCache.evict(key));
+      rethrow;
     }
   }
 
