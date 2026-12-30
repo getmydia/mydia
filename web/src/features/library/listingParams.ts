@@ -252,6 +252,12 @@ export function withSavedEntry(listing: unknown, kind: ListingKind, pairs: Recor
 }
 
 /**
+ * History state of a link whose search means exactly what it says: the page it
+ * opens does not add the saved sort and filters.
+ */
+export const EXACT_LISTING = { exactListing: true } as const;
+
+/**
  * `RememberedListing.restore/3`: when the URL sets no sort or filter, the
  * search with the saved pairs merged in, or `null` when nothing was restored
  * (nothing saved, the URL sets its own, or every saved value is gone).

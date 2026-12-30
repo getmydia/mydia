@@ -1,11 +1,19 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useT } from "../../i18n";
 import { sectionsQuery } from "../collections/api";
 import { HeroIcon } from "../collections/heroIcons";
-import { DEFAULT_SORT, FIRST_PAGE, type ListingKind } from "./listingParams";
+import {
+  DEFAULT_SORT,
+  EXACT_LISTING,
+  FIRST_PAGE,
+  type ListingKind,
+  type ListingSearch,
+  toSearch,
+} from "./listingParams";
 import { BASE_PATH, type Filters, fetchSlice } from "./listingQuery";
-import { DetailLink, type Row } from "./PosterCard";
+import type { Row } from "./PosterCard";
 
 /** Cards shown per page; the rest are behind its "See all" link. */
 const MATCHES_SHOWN = 12;
@@ -17,7 +25,9 @@ export type MatchGroup = {
   name: string | null;
   kind: ListingKind;
   icon: string;
-  href: string;
+  /** The page and its search, with the current page's search and filters. */
+  to: string;
+  search: ListingSearch;
   rows: Row[];
   total: number;
 };
@@ -26,22 +36,6 @@ type Source = Pick<MatchGroup, "key" | "name" | "kind" | "icon"> & { sectionId?:
 
 /** The page's own listing: a section's id, else its kind. */
 const pageOf = (kind: ListingKind, sectionId?: string) => sectionId ?? kind;
-
-/** The current page's search and filters on another page. */
-function pageHref(source: Source, f: Filters): string {
-  const search = new URLSearchParams({ q: f.q });
-  if (f.progress) {
-    search.set("progress", f.progress);
-  }
-  if (f.monitored !== null) {
-    search.set("monitored", String(f.monitored));
-  }
-  if (f.quality) {
-    search.set("quality", f.quality);
-  }
-  const path = source.sectionId ? `/sections/${source.sectionId}` : BASE_PATH[source.kind];
-  return `${path}?${search}`;
-}
 
 /**
  * Titles that match the search but are listed on another page: Movies, TV
@@ -88,7 +82,8 @@ export function useOtherMatches(kind: ListingKind, filters: Filters, sectionId?:
           name: source.name,
           kind: source.kind,
           icon: source.icon,
-          href: pageHref(source, f),
+          to: source.sectionId ? `/sections/${source.sectionId}` : BASE_PATH[source.kind],
+          search: toSearch({ ...f, shown: FIRST_PAGE }),
           rows: rows.slice(0, titles),
           total: titles,
         };
@@ -100,16 +95,21 @@ export function useOtherMatches(kind: ListingKind, filters: Filters, sectionId?:
   return searching ? (query.data ?? []) : [];
 }
 
-/** Drops rows already on screen, in the listing (`shown`) or an earlier group. */
+/**
+ * Drops rows already on screen, in the listing (`shown`) or an earlier group,
+ * and cuts each group to the cards it shows. A group whose remaining matches
+ * are all past the rows fetched keeps its link.
+ */
 export function withoutShown(groups: MatchGroup[], shown: Iterable<string>): MatchGroup[] {
   const seen = new Set(shown);
   return groups.flatMap((group) => {
-    const rows = group.rows.filter((row) => !seen.has(row.id));
+    const left = group.rows.filter((row) => !seen.has(row.id));
+    const total = group.total - (group.rows.length - left.length);
+    const rows = left.slice(0, MATCHES_SHOWN);
     for (const row of rows) {
       seen.add(row.id);
     }
-    const total = group.total - (group.rows.length - rows.length);
-    return rows.length === 0 ? [] : [{ ...group, rows, total }];
+    return total > 0 ? [{ ...group, rows, total }] : [];
   });
 }
 
@@ -140,15 +140,17 @@ export function OtherMatches({
                 <HeroIcon name={group.icon} className="h-5 w-5 text-primary" />
                 <h3 className="font-medium">{label}</h3>
                 <span className="text-sm tabular-nums text-base-content/60">{group.total}</span>
-                <DetailLink
-                  href={group.href}
-                  label={t("See all matches in %{page}", { page: label })}
+                <Link
+                  to={group.to as never}
+                  search={group.search as never}
+                  state={EXACT_LISTING as never}
+                  aria-label={t("See all matches in %{page}", { page: label })}
                   className="link link-hover ml-auto text-sm text-primary"
                 >
                   {t("See all")}
-                </DetailLink>
+                </Link>
               </div>
-              {children(group.rows.slice(0, MATCHES_SHOWN), label)}
+              {group.rows.length > 0 && children(group.rows, label)}
             </div>
           );
         })}

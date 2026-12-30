@@ -1,6 +1,8 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { BOOTSTRAP, type Call, lateReply, renderApp, stubApi, user } from "../../test/app";
+import { type MatchGroup, withoutShown } from "./OtherMatches";
+import type { Row } from "./PosterCard";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -1107,4 +1109,48 @@ test("section_search_shows_matches_from_movies_and_tv", async () => {
   expect(within(other).getByRole("list", { name: "Movies" })).toHaveTextContent("The Spirit");
   expect(within(other).getByRole("list", { name: "TV Shows" })).toHaveTextContent("Spirit Show");
   expect(within(other).queryByRole("list", { name: "Anime" })).toBeNull();
+});
+
+test("see_all_keeps_the_search_as_typed_and_skips_the_saved_filters", async () => {
+  const routes = otherPages(page([]));
+  stubApi({
+    ...routes,
+    "GET /api/v1/accounts/me": {
+      body: {
+        ...user("admin"),
+        preferences: {
+          ...user("admin").preferences,
+          library_listing: { tv_shows: { quality: "2160p" } },
+        },
+      },
+    },
+  });
+  const { router } = renderApp(`/movies?q=${encodeURIComponent('"1.0"')}`);
+  fireEvent.click(await screen.findByRole("link", { name: "See all matches in TV Shows" }));
+  expect(await screen.findByRole("heading", { name: "TV Shows", level: 1 })).toBeInTheDocument();
+  expect(router.state.location.pathname).toBe("/tv");
+  expect(router.state.location.search).toEqual({ q: "1.0" });
+});
+
+test("groups_drop_only_rows_on_screen_and_keep_matches_past_the_fetched_rows", () => {
+  const group = (key: string, ids: number[], total = ids.length): MatchGroup => ({
+    key,
+    name: key,
+    kind: "movies",
+    icon: "hero-film",
+    to: "/movies",
+    search: {},
+    rows: ids.map((id) => ({ id: String(id) }) as Row),
+    total,
+  });
+  const upTo = (n: number) => Array.from({ length: n }, (_, i) => i);
+  // The 13th match of the first group is not shown there, so the second keeps it.
+  const [first, second] = withoutShown([group("a", upTo(13)), group("b", [0, 12])], []);
+  expect(first).toMatchObject({ total: 13, rows: { length: 12 } });
+  expect(second).toMatchObject({ total: 1, rows: [{ id: "12" }] });
+  // Everything fetched is on screen: gone, unless more matches were not fetched.
+  expect(withoutShown([group("a", upTo(3))], ["0", "1", "2"])).toEqual([]);
+  expect(withoutShown([group("a", upTo(3), 4)], ["0", "1", "2"])).toMatchObject([
+    { total: 1, rows: [] },
+  ]);
 });
