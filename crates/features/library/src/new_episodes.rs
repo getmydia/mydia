@@ -4,10 +4,9 @@
 //! [`NewSeasons`] mode; `future` and `first_episode` are not in Elixir.
 
 use chrono::NaiveDate;
-use sea_orm::sea_query::Expr;
 use sea_orm::{ColumnTrait, ConnectionTrait, DbErr, EntityTrait, QueryFilter, QuerySelect};
 
-use mydia_db::types::{DbDate, DbUuid, UtcSeconds};
+use mydia_db::types::DbDate;
 
 use crate::edits::NewSeasons;
 use crate::entities::{episodes, media_items};
@@ -79,11 +78,11 @@ impl Aired {
     }
 }
 
-/// A stored episode's id, season, number, air date and monitored flag.
-type Listed = (DbUuid, i32, i32, Option<DbDate>, Option<bool>);
+/// A stored episode's season, number, air date and monitored flag.
+type Listed = (i32, i32, Option<DbDate>, Option<bool>);
 
 /// The episode `first_episode` is about.
-const PREMIERE: (i32, i32) = (1, 1);
+pub(crate) const PREMIERE: (i32, i32) = (1, 1);
 
 /// The rule for one show's new episodes. Load it before writing a batch, so
 /// the batch's own back catalogue does not move the bar.
@@ -98,8 +97,6 @@ pub(crate) struct NewEpisodes<'a> {
     first_season: Option<i32>,
     /// The batch's first regular episode.
     first_new: Option<(i32, i32)>,
-    /// The episode `first_episode` monitors because S01E01 was not listed.
-    stand_in: Option<DbUuid>,
     today: NaiveDate,
 }
 
@@ -118,7 +115,6 @@ impl<'a> NewEpisodes<'a> {
             follows_last: false,
             first_season: None,
             first_new: None,
-            stand_in: None,
             today,
         };
         if !matches!(mode, NewSeasons::Future | NewSeasons::FirstEpisode) {
@@ -126,7 +122,6 @@ impl<'a> NewEpisodes<'a> {
         }
         let listed: Vec<Listed> = episodes::Entity::find()
             .select_only()
-            .column(episodes::Column::Id)
             .column(episodes::Column::SeasonNumber)
             .column(episodes::Column::EpisodeNumber)
             .column(episodes::Column::AirDate)
@@ -135,13 +130,8 @@ impl<'a> NewEpisodes<'a> {
             .into_tuple()
             .all(conn)
             .await?;
-        let regular = || listed.iter().filter(|e| e.1 > 0);
-        let first = regular().min_by_key(|e| (e.1, e.2));
-        rule.first_season = first.map(|e| e.1);
-        rule.stand_in = first
-            .filter(|e| (e.1, e.2) != PREMIERE)
-            .filter(|e| regular().all(|other| (other.4 == Some(true)) == (other.0 == e.0)))
-            .map(|e| e.0);
+        let regular = || listed.iter().filter(|e| e.0 > 0);
+        rule.first_season = regular().map(|e| e.0).min();
         rule.first_new = batch
             .iter()
             .filter(|ep| ep.season_number > 0)
@@ -150,11 +140,16 @@ impl<'a> NewEpisodes<'a> {
         rule.aired = Aired::of(
             listed
                 .iter()
-                .map(|(_, s, e, date, _)| (*s, *e, date.map(|d| d.0))),
+                .map(|(s, e, date, _)| (*s, *e, date.map(|d| d.0))),
             today,
         );
         rule.follows_last = regular()
-            .any(|e| e.4 == Some(true) && e.3.is_some_and(|d| Some(d.0) == rule.aired.date));
+            .any(|e| e.3 == Some(true) && e.2.is_some_and(|d| Some(d.0) == rule.aired.date));
+        // With nothing aired to go by, what aired since the show was added is new.
+        rule.aired.date = rule
+            .aired
+            .date
+            .or(Some(show.inserted_at.get().date_naive()));
         // The dates stay those listed before, but an undated episode is a gap
         // when an aired one of the same batch comes after it.
         rule.aired.position = rule
@@ -207,32 +202,5 @@ impl<'a> NewEpisodes<'a> {
         } else {
             Ok(flags.into_iter().any(|flag| flag == Some(true)))
         }
-    }
-
-    /// Once S01E01 is listed, `first_episode` drops the episode it monitored in
-    /// its place. Call it after writing a new episode.
-    pub(crate) async fn retire_stand_in(
-        &self,
-        conn: &impl ConnectionTrait,
-        season: i32,
-        episode: i32,
-        now: UtcSeconds,
-    ) -> Result<(), DbErr> {
-        let Some(id) = self.stand_in else {
-            return Ok(());
-        };
-        if self.mode != NewSeasons::FirstEpisode
-            || self.show.monitored == Some(false)
-            || (season, episode) != PREMIERE
-        {
-            return Ok(());
-        }
-        episodes::Entity::update_many()
-            .col_expr(episodes::Column::Monitored, Expr::value(false))
-            .col_expr(episodes::Column::UpdatedAt, Expr::value(now))
-            .filter(episodes::Column::Id.eq(id))
-            .exec(conn)
-            .await?;
-        Ok(())
     }
 }

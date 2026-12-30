@@ -734,10 +734,6 @@ pub(crate) async fn upsert_episodes_txn(
                 // error and keeps the rows already written.
                 let sp = txn.begin().await?;
                 if model.insert(&sp).await.is_ok() {
-                    if let Some(rule) = &new_episodes {
-                        rule.retire_stand_in(&sp, ep.season_number, ep.episode_number, now)
-                            .await?;
-                    }
                     sp.commit().await?;
                     written += 1;
                 } else {

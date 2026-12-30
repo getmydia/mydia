@@ -32,7 +32,7 @@ use crate::entities::{episodes, import_candidates, media_files, media_items};
 use crate::hooks::{ProviderEpisode, ProviderSearchResult};
 use crate::maintenance::reclassify::classify;
 use crate::match_media::min_age;
-use crate::new_episodes::Aired;
+use crate::new_episodes::{Aired, PREMIERE};
 use crate::{Library, scope};
 
 const TMDB: &str = "tmdb";
@@ -1088,6 +1088,8 @@ impl ErasedMonitoring {
                         .unwrap_or_else(|| {
                             watched
                                 && (first == Some((ep.season_number, ep.episode_number))
+                                    || (mode == NewSeasons::FirstEpisode
+                                        && (ep.season_number, ep.episode_number) == PREMIERE)
                                     || (mode == NewSeasons::Future
                                         && aired.is_future(
                                             ep.season_number,

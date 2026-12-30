@@ -933,15 +933,28 @@ fn exact_episode_metadata() -> ProviderMetadata {
 #[tokio::test]
 async fn show_adopt_keeps_episode_level_monitoring() {
     use mydia_library::edits::MonitoringPreset;
+    /// What the show listed before the switch.
+    #[derive(PartialEq, Debug, Clone, Copy)]
+    enum Old {
+        Same,
+        NoPremiere,
+        Empty,
+    }
     for backend in backends() {
-        for (preset, listed, expected) in [
-            (MonitoringPreset::FirstEpisode, true, vec![(1, 1)]),
+        for (preset, old, expected) in [
+            (MonitoringPreset::FirstEpisode, Old::Same, vec![(1, 1)]),
+            // S01E01 is new, and S01E02 may be the user's choice.
+            (
+                MonitoringPreset::FirstEpisode,
+                Old::NoPremiere,
+                vec![(1, 1), (1, 2)],
+            ),
             // No episode to pick from before the switch.
-            (MonitoringPreset::FirstEpisode, false, vec![(1, 1)]),
+            (MonitoringPreset::FirstEpisode, Old::Empty, vec![(1, 1)]),
             // The old rows are undated, so all count as upcoming.
             (
                 MonitoringPreset::Future,
-                true,
+                Old::Same,
                 vec![(1, 1), (1, 2), (2, 1), (3, 1)],
             ),
         ] {
@@ -949,10 +962,18 @@ async fn show_adopt_keeps_episode_level_monitoring() {
             let fx = Fixture::new(&e.db);
             let rig = setup_show(&e, &fx).await;
             let lib = show_lib(&e, rig.lp);
+            if old == Old::NoPremiere {
+                episodes::Entity::update_many()
+                    .col_expr(episodes::Column::EpisodeNumber, 9.into())
+                    .filter(episodes::Column::Id.eq(DbUuid(rig.old_episodes[0])))
+                    .exec(e.db.conn())
+                    .await
+                    .unwrap();
+            }
             lib.apply_episode_monitoring(&admin(), rig.show, preset)
                 .await
                 .unwrap();
-            if !listed {
+            if old == Old::Empty {
                 media_files::Entity::delete_many()
                     .filter(media_files::Column::Id.is_in(rig.files.iter().copied().map(DbUuid)))
                     .exec(e.db.conn())
@@ -997,7 +1018,7 @@ async fn show_adopt_keeps_episode_level_monitoring() {
                 .map(|e| (e.season_number, e.episode_number))
                 .collect();
             on.sort_unstable();
-            assert_eq!(on, expected, "{backend:?} {preset:?}");
+            assert_eq!(on, expected, "{backend:?} {preset:?} {old:?}");
         }
     }
 }

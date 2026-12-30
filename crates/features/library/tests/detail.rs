@@ -882,9 +882,44 @@ async fn future_monitoring_covers_co_aired_episodes_listed_late() {
     }
 }
 
-/// S01E01 takes over from the episode monitored while it was not listed.
+/// With nothing listed before, what aired since the show was added is new.
 #[tokio::test]
-async fn first_episode_monitoring_moves_to_the_premiere_when_listed() {
+async fn future_monitoring_of_an_empty_show_starts_when_it_was_added() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let db = test_db.db();
+        let fx = Fixture::new(db);
+        let l = lib_on(db, EventBus::new(32));
+        let show = fx.insert_show(Item::new("Show")).await;
+        l.apply_episode_monitoring(&user(), show, MonitoringPreset::Future)
+            .await
+            .unwrap();
+        execute_all(
+            db,
+            &["UPDATE media_items SET inserted_at = '2026-06-10 08:00:00'"],
+        )
+        .await;
+        l.upsert_episodes(
+            show,
+            &[
+                listed(1, 1, Some("2026-06-01")),
+                listed(1, 2, Some("2026-06-12")),
+            ],
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            monitored_flags(db, show).await,
+            BTreeMap::from([((1, 1), false), ((1, 2), true)]),
+            "{backend:?}"
+        );
+    }
+}
+
+/// S01E01 is monitored once listed; the episode monitored until then stays, as
+/// it may be the user's own choice.
+#[tokio::test]
+async fn first_episode_monitoring_adds_the_premiere_when_listed() {
     for backend in backends() {
         let test_db = TestDb::migrated(backend).await;
         let db = test_db.db();
@@ -906,7 +941,7 @@ async fn first_episode_monitoring_moves_to_the_premiere_when_listed() {
             monitored_flags(db, show).await,
             BTreeMap::from([
                 ((1, 1), true),
-                ((1, 2), false),
+                ((1, 2), true),
                 ((1, 3), false),
                 ((1, 4), false)
             ]),
