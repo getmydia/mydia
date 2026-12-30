@@ -46,6 +46,8 @@ import {
   windowStart,
   withSavedEntry,
 } from "./listingParams";
+import { type ApiPage, BASE_PATH, type Filters, fetchSlice } from "./listingQuery";
+import { OtherMatches, useOtherMatches, withoutShown } from "./OtherMatches";
 import {
   DEFAULT_POSTER_FIELDS,
   DetailLink,
@@ -62,7 +64,6 @@ import { SelectionToolbar } from "./selection";
 import { usePageTitle } from "./usePageTitle";
 import { useSelection } from "./useSelection";
 
-type ApiPage = components["schemas"]["ListingPage"];
 type LibraryOption = components["schemas"]["LibraryPathOption"];
 type Prefs = Record<string, unknown>;
 
@@ -78,8 +79,6 @@ const LIBRARY_TYPES: Record<ListingKind, string[]> = {
   movies: ["movies", "mixed"],
   tv: ["series", "mixed"],
 };
-const API_TYPE = { movies: "movie", tv: "tv_show" } as const;
-const BASE_PATH = { movies: "/movies", tv: "/tv" } as const;
 /** `Window.@previous_batch`: a multiple of 12, so prepended rows fill whole grid rows. */
 const PREVIOUS_BATCH = 48;
 /** `MediaLive.Index.@auto_search_confirm_threshold`. */
@@ -90,8 +89,6 @@ const DELETE_CONCURRENCY = 4;
 /** A fetched slice of the listing, with where it starts. `initial` marks the page the letter put first. */
 type Page = ApiPage & { offset: number; initial: boolean };
 type PageParam = { offset: number | null; limit: number };
-
-type Filters = Omit<ListingParams, "shown">;
 
 /**
  * A section page (`/sections/:id`, the section mode of `MediaLive.Index`):
@@ -106,54 +103,6 @@ export type ListingSection = {
   header?: ReactNode;
   actions?: ReactNode;
 };
-
-async function fetchSlice(
-  kind: ListingKind,
-  f: Filters,
-  offset: number,
-  limit: number,
-  sectionId?: string,
-): Promise<ApiPage> {
-  if (sectionId) {
-    const { data, error } = await api.GET("/api/v1/collections/sections/{id}/items", {
-      params: {
-        path: { id: sectionId },
-        query: {
-          q: f.q || undefined,
-          progress: f.progress ?? undefined,
-          monitored: f.monitored ?? undefined,
-          quality: f.quality ?? undefined,
-          sort: f.sort,
-          offset,
-          limit,
-        },
-      },
-    });
-    if (error || !data) {
-      throw new Error("could not load the section", { cause: error });
-    }
-    return data;
-  }
-  const { data, error } = await api.GET("/api/v1/library/items", {
-    params: {
-      query: {
-        type: API_TYPE[kind],
-        q: f.q || undefined,
-        library: f.library ?? undefined,
-        progress: f.progress ?? undefined,
-        monitored: f.monitored ?? undefined,
-        quality: f.quality ?? undefined,
-        sort: f.sort,
-        offset,
-        limit,
-      },
-    },
-  });
-  if (error || !data) {
-    throw new Error("could not load the library", { cause: error });
-  }
-  return data;
-}
 
 /**
  * A page of the listing. The first one starts at the URL's letter: the whole
@@ -817,6 +766,19 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
   const showLetters = Object.keys(offsets).length > 0;
   const matchStart = summary?.description_match_start ?? null;
   const href = (row: Row) => (section ? sectionHref(row) : `${BASE_PATH[kind]}/${row.id}`);
+  // Matches filed on other pages go right after this page's title matches, once
+  // those are all loaded, and before the ones found only in a description.
+  const otherMatches = useOtherMatches(kind, filters, sectionId);
+  const titlesLoaded =
+    !!items.data &&
+    (matchStart === null ? !items.hasNextPage : rows.some(({ index }) => index >= matchStart));
+  const otherGroups =
+    titlesLoaded && !selecting && !section?.disabled ? withoutShown(otherMatches, rowIds) : [];
+  const titleRows = otherGroups.length > 0 ? rows.filter((r) => !inDescription(r)) : rows;
+  const descriptionRows = otherGroups.length > 0 ? rows.filter(inDescription) : [];
+  function inDescription({ index }: { index: number }) {
+    return matchStart !== null && index >= matchStart;
+  }
   const cardProps = (row: Row) => ({
     row,
     href: href(row),
@@ -828,6 +790,56 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
     onToggleSelect: () => toggleSelect(row.id),
     onToggleMonitored: () => toggleMonitored.mutate(row),
   });
+
+  // Another page's matches only link to their titles: "Select all", the counts
+  // and the bulk actions are about this page's listing.
+  const otherCardProps = (row: Row) => ({
+    ...cardProps(row),
+    href: sectionHref(row),
+    canEdit: false,
+  });
+
+  /** Rows as the chosen view's grid or table, with the divider before the description matches. */
+  const renderRows = (
+    entries: { row: Row; index: number }[],
+    label: string,
+    props: typeof cardProps = cardProps,
+  ) =>
+    view === "grid" ? (
+      <ul
+        aria-label={label}
+        className={`grid gap-3 md:gap-4 ${props === cardProps ? "pb-6 md:pb-8" : ""} ${gridColumnsClass(density)}`}
+      >
+        {entries.flatMap(({ row, index }) => [
+          ...(index === matchStart ? [<DescriptionDivider key="description-divider" />] : []),
+          <PosterCard key={row.id} {...props(row)} />,
+        ])}
+      </ul>
+    ) : (
+      <div
+        className={`card overflow-hidden bg-base-100 shadow-lg ${otherGroups.length > 0 && props === cardProps ? "mb-6 md:mb-8" : ""}`}
+      >
+        <table className="table" aria-label={label}>
+          <ListHeader />
+          <tbody>
+            {entries.flatMap(({ row, index }) => [
+              ...(index !== matchStart
+                ? []
+                : [
+                    <tr key="description-divider">
+                      <td colSpan={7}>
+                        <div className="divider my-2 px-4 text-sm text-base-content/60">
+                          {t("Matched in description")}
+                        </div>
+                      </td>
+                    </tr>,
+                  ]),
+              <ListRow key={row.id} {...props(row)} />,
+            ])}
+          </tbody>
+        </table>
+      </div>
+    );
 
   return (
     <div className={`flex h-full flex-col ${showLetters ? "sm:max-lg:pr-5" : ""}`}>
@@ -1061,12 +1073,16 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
       )}
 
       {empty && (
-        <div className="flex flex-col items-center justify-center py-16">
+        <div
+          className={`flex flex-col items-center justify-center ${otherGroups.length > 0 ? "py-8" : "py-16"}`}
+        >
           <Icon name="film" className="mb-4 h-16 w-16 text-base-content/30" />
           <h3 className="mb-2 text-xl font-semibold text-base-content/70">{t("No media found")}</h3>
           <p className="text-base-content/50">
             {params.q !== ""
-              ? t('No results for "%{query}".', { query: params.q })
+              ? otherGroups.length > 0
+                ? t('No results for "%{query}" in %{page}.', { query: params.q, page: heading })
+                : t('No results for "%{query}".', { query: params.q })
               : t("Add some media to get started")}
           </p>
         </div>
@@ -1085,40 +1101,19 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
         // Shift-click would otherwise also select the titles' text.
         className={`max-lg:scroll-mt-16 ${showLetters ? "lg:pr-8" : ""} ${selecting ? "select-none" : ""}`}
       >
-        {!loading && !empty && view === "grid" && (
-          <ul
-            aria-label={t("Media items")}
-            className={`grid gap-3 pb-6 md:gap-4 md:pb-8 ${gridColumnsClass(density)}`}
-          >
-            {rows.flatMap(({ row, index }) => [
-              ...(index === matchStart ? [<DescriptionDivider key="description-divider" />] : []),
-              <PosterCard key={row.id} {...cardProps(row)} />,
-            ])}
-          </ul>
+        {!loading && titleRows.length > 0 && renderRows(titleRows, t("Media items"))}
+        {otherGroups.length > 0 && (
+          <OtherMatches groups={otherGroups}>
+            {(found, label) =>
+              renderRows(
+                found.map((row) => ({ row, index: -1 })),
+                label,
+                otherCardProps,
+              )
+            }
+          </OtherMatches>
         )}
-        {!loading && !empty && view === "list" && (
-          <div className="card overflow-hidden bg-base-100 shadow-lg">
-            <table className="table">
-              <ListHeader />
-              <tbody>
-                {rows.flatMap(({ row, index }) => [
-                  ...(index !== matchStart
-                    ? []
-                    : [
-                        <tr key="description-divider">
-                          <td colSpan={7}>
-                            <div className="divider my-2 px-4 text-sm text-base-content/60">
-                              {t("Matched in description")}
-                            </div>
-                          </td>
-                        </tr>,
-                      ]),
-                  <ListRow key={row.id} {...cardProps(row)} />,
-                ])}
-              </tbody>
-            </table>
-          </div>
-        )}
+        {descriptionRows.length > 0 && renderRows(descriptionRows, t("Matched in description"))}
       </div>
 
       <div ref={bottomRef} className="flex justify-center py-8">

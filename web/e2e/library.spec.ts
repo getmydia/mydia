@@ -46,6 +46,31 @@ test("browse_movies_search_sort_and_open_detail", async ({ page }) => {
   await expect(page).toHaveURL(new RegExp(`/movies/${MATRIX}$`));
 });
 
+test("search_finds_titles_kept_on_a_section", async ({ page }) => {
+  const headers = { "x-mydia-csrf": "1" };
+  const created = await page.request.post("/api/v1/collections/sections", {
+    headers,
+    data: { preset: "anime" },
+  });
+  expect(created.ok()).toBe(true);
+  const { id } = await created.json();
+  try {
+    await page.goto("/movies");
+    // The Anime section keeps Akira out of Movies.
+    await expect(cards(page)).toHaveCount(2);
+    await page.getByPlaceholder("Search media...").fill("akira");
+    await expect(page.getByText('No results for "akira" in Movies.')).toBeVisible();
+    const other = page.getByRole("region", { name: "Also in your library" });
+    await expect(other.getByRole("list", { name: "Anime" }).getByRole("listitem")).toHaveCount(1);
+    await other.getByRole("link", { name: "See all matches in Anime" }).click();
+    await expect(page).toHaveURL(new RegExp(`/sections/${id}\\?q=akira$`));
+    await expect(cards(page)).toHaveCount(1);
+    await expect(cards(page).first()).toContainText("Akira");
+  } finally {
+    await page.request.delete(`/api/v1/collections/${id}`, { headers });
+  }
+});
+
 test("tv_listing_shows_episode_counts", async ({ page }) => {
   await page.goto("/tv");
   await expect(page.getByRole("heading", { name: "TV Shows" })).toBeVisible();

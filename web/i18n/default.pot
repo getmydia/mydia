@@ -2308,6 +2308,10 @@ msgid_plural "Also deletes %{count} files outside these folders."
 msgstr[0] ""
 msgstr[1] ""
 
+#: web/src/features/library/OtherMatches.tsx
+msgid "Also in your library"
+msgstr ""
+
 #: web/src/features/downloads/DownloadsPage.tsx
 msgid "Also permanently delete the downloaded files from disk"
 msgstr ""
@@ -9723,6 +9727,7 @@ msgstr ""
 #: web/src/features/library/CalendarPage.tsx
 #: web/src/features/library/HomePage.tsx
 #: web/src/features/library/ListingPage.tsx
+#: web/src/features/library/OtherMatches.tsx
 #: web/src/features/metadata/DiscoverPage.tsx
 #: web/src/features/metadata/PersonModal.tsx
 #: web/src/features/settings/LibraryPathsPage.tsx
@@ -10593,6 +10598,10 @@ msgstr ""
 
 #: web/src/features/system/presentation.ts
 msgid "No results"
+msgstr ""
+
+#: web/src/features/library/ListingPage.tsx
+msgid "No results for \"%{query}\" in %{page}."
 msgstr ""
 
 #: web/src/features/library/ListingPage.tsx
@@ -14396,8 +14405,13 @@ msgstr ""
 msgid "Security"
 msgstr ""
 
+#: web/src/features/library/OtherMatches.tsx
 #: web/src/features/metadata/regional.tsx
 msgid "See all"
+msgstr ""
+
+#: web/src/features/library/OtherMatches.tsx
+msgid "See all matches in %{page}"
 msgstr ""
 
 #: web/src/features/plugins/PluginSuggestion.tsx
@@ -15816,6 +15830,7 @@ msgstr ""
 #: web/src/features/library/CalendarPage.tsx
 #: web/src/features/library/HomePage.tsx
 #: web/src/features/library/ListingPage.tsx
+#: web/src/features/library/OtherMatches.tsx
 #: web/src/features/library/listingParams.ts
 #: web/src/features/metadata/DiscoverPage.tsx
 #: web/src/features/settings/LibraryPathsPage.tsx
