@@ -100,6 +100,13 @@ fn classify_body(body: &[u8]) -> Result<Fetched, String> {
     Err("Downloaded content was not a torrent, NZB, or magnet link".to_owned())
 }
 
+/// Escapes characters an HTTP client refuses in a path, such as spaces.
+///
+/// Delimiters RFC 3986 allows in a path segment stay as they are: escaping one
+/// changes the link. Some indexers put their parameters in the path, as in
+/// `/getnzb/<id>.nzb&i=<user>&r=<key>`, and answer an escaped `&` or `=` as if
+/// the credentials were missing. An escape (`%20`) stays too, so it is not
+/// escaped twice; a `%` that starts none is escaped itself.
 fn encode_url(url: &str) -> String {
     let Some(scheme_end) = url.find("://") else {
         return url.to_owned();
@@ -118,9 +125,14 @@ fn encode_url(url: &str) -> String {
         .split('/')
         .map(|segment| {
             let mut out = String::with_capacity(segment.len());
-            for byte in segment.bytes() {
+            for (index, byte) in segment.bytes().enumerate() {
                 let ch = byte as char;
-                if ch.is_ascii_alphanumeric() || matches!(ch, '-' | '.' | '_' | '~' | '%') {
+                let starts_escape = ch == '%'
+                    && segment
+                        .as_bytes()
+                        .get(index + 1..index + 3)
+                        .is_some_and(|digits| digits.iter().all(u8::is_ascii_hexdigit));
+                if ch.is_ascii_alphanumeric() || starts_escape || "-._~!$&'()*+,;=:@".contains(ch) {
                     out.push(ch);
                 } else {
                     use std::fmt::Write as _;
