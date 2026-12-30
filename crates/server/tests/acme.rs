@@ -209,14 +209,13 @@ async fn directory(State(ca): Shared) -> Json<Value> {
     }))
 }
 
-async fn new_account(State(ca): Shared, headers: HeaderMap, body: String) -> Response {
+async fn new_account(State(ca): Shared, headers: HeaderMap, Json(body): Json<Value>) -> Response {
     assert!(
         headers[header::USER_AGENT]
             .to_str()
             .unwrap()
             .starts_with("mydia/")
     );
-    let body: Value = serde_json::from_str(&body).unwrap();
     assert_eq!(payload(&body)["termsOfServiceAgreed"], true);
     let protected = URL_SAFE_NO_PAD
         .decode(body["protected"].as_str().unwrap())
@@ -232,8 +231,8 @@ async fn new_account(State(ca): Shared, headers: HeaderMap, body: String) -> Res
     created(ca.at("/account/1"), json!({"status": "valid"}))
 }
 
-async fn new_order(State(ca): Shared, body: String) -> Response {
-    let order = payload(&serde_json::from_str(&body).unwrap());
+async fn new_order(State(ca): Shared, Json(body): Json<Value>) -> Response {
+    let order = payload(&body);
     ca.orders.lock().unwrap().push(order);
     *ca.verified.lock().unwrap() = None;
     ca.chain.lock().unwrap().clear();
@@ -262,8 +261,8 @@ async fn challenge(State(ca): Shared) -> Json<Value> {
     Json(body)
 }
 
-async fn finalize(State(ca): Shared, body: String) -> Json<Value> {
-    let request = payload(&serde_json::from_str(&body).unwrap());
+async fn finalize(State(ca): Shared, Json(body): Json<Value>) -> Json<Value> {
+    let request = payload(&body);
     let csr = URL_SAFE_NO_PAD
         .decode(request["csr"].as_str().unwrap())
         .unwrap();
