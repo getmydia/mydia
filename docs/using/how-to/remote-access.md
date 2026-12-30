@@ -2,6 +2,8 @@
 
 Remote access allows the Mydia mobile app to connect to your Mydia instance from anywhere, even when your server is behind NAT or a firewall.
 
+It does not make the web interface reachable in a browser. For that, see [Use Mydia over Tailscale](tailscale.md) or [HTTPS with your own domain](https-certificate.md).
+
 ## Get the Mobile App
 
 The Mydia player is distributed through TestFlight. Install the [TestFlight app](https://apps.apple.com/app/testflight/id899247664) on your iPhone or iPad, then use the link below. Each new release reaches you automatically.
@@ -52,7 +54,10 @@ when it is closer than yours.
 
 ### Direct URLs
 
-Direct URLs let the player connect without the relay. Mydia offers:
+Direct URLs are addresses where a player could reach the server without the relay.
+Current versions of the player do not use them: a paired player always connects
+peer-to-peer. To connect to an address instead, choose **Direct Server** on the
+player's sign-in screen. The page lists:
 
 - Its local addresses, written as `sslip.io` names that resolve to the address:
   `http://192-168-1-100.sslip.io:4000` and
