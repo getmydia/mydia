@@ -1,6 +1,7 @@
 //! The HTTPS listener: TLS handshakes, and what a request that came through one
 //! looks like to the router.
 
+use std::fmt;
 use std::io;
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -10,7 +11,11 @@ use axum::Router;
 use axum::extract::Request;
 use axum::http::HeaderValue;
 use axum::serve::Listener;
+use mydia_remote_access::acme::CHALLENGE_PROTOCOL;
+use mydia_remote_access::{Acme, CertificateInfo};
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject};
+use rustls::server::{ClientHello, ResolvesServerCert};
+use rustls::sign::CertifiedKey;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinSet;
 use tokio_rustls::TlsAcceptor;
@@ -30,7 +35,8 @@ const FORWARDED_PROTO: &str = "x-forwarded-proto";
 
 #[expect(deprecated, reason = "ring is the TLS provider this build ships")]
 pub(crate) fn tls_acceptor(
-    info: &mydia_remote_access::CertificateInfo,
+    info: &CertificateInfo,
+    acme: Option<Arc<Acme>>,
 ) -> Result<TlsAcceptor, BootError> {
     // The ring provider is already installed by mydia-net in normal runs;
     // installing it again is a no-op.
@@ -49,16 +55,46 @@ pub(crate) fn tls_acceptor(
         .map_err(|e| fail(format!("cannot read {}: {e}", info.key_path.display())))?;
     let key = PrivateKeyDer::from_pem_slice(&key_bytes)
         .map_err(|e| fail(format!("invalid private key: {e}")))?;
-    let mut config = rustls::ServerConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_safe_default_protocol_versions()
-    .map_err(|e| fail(format!("TLS protocol versions: {e}")))?
-    .with_no_client_auth()
-    .with_single_cert(certs, key)
-    .map_err(|e| fail(format!("invalid certificate and key: {e}")))?;
-    config.alpn_protocols = vec![b"http/1.1".to_vec()];
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let self_signed = CertifiedKey::from_der(certs, key, &provider)
+        .map_err(|e| fail(format!("invalid certificate and key: {e}")))?;
+    let mut config = rustls::ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|e| fail(format!("TLS protocol versions: {e}")))?
+        .with_no_client_auth()
+        .with_cert_resolver(Arc::new(Certificates {
+            self_signed: Arc::new(self_signed),
+            acme,
+        }));
+    config.alpn_protocols = vec![b"http/1.1".to_vec(), CHALLENGE_PROTOCOL.to_vec()];
     Ok(TlsAcceptor::from(Arc::new(config)))
+}
+
+/// The trusted certificate for its own domain, the self-signed one for every
+/// other name.
+struct Certificates {
+    self_signed: Arc<CertifiedKey>,
+    acme: Option<Arc<Acme>>,
+}
+
+impl fmt::Debug for Certificates {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Certificates").finish_non_exhaustive()
+    }
+}
+
+impl ResolvesServerCert for Certificates {
+    fn resolve(&self, hello: ClientHello<'_>) -> Option<Arc<CertifiedKey>> {
+        let acme = self.acme.as_ref();
+        if hello
+            .alpn()
+            .is_some_and(|mut offered| offered.any(|p| p == CHALLENGE_PROTOCOL))
+        {
+            return acme?.challenge();
+        }
+        acme.and_then(|acme| acme.certificate(hello.server_name()))
+            .or_else(|| Some(self.self_signed.clone()))
+    }
 }
 
 /// Tells the router that its requests came over HTTPS, the way a reverse proxy
@@ -101,6 +137,8 @@ async fn handshake(
     addr: SocketAddr,
 ) -> Option<(TlsStream<TcpStream>, SocketAddr)> {
     match tokio::time::timeout(HANDSHAKE_TIMEOUT, acceptor.accept(stream)).await {
+        // The handshake is the whole validation: no request follows.
+        Ok(Ok(tls)) if tls.get_ref().1.alpn_protocol() == Some(CHALLENGE_PROTOCOL) => None,
         Ok(Ok(tls)) => Some((tls, addr)),
         Ok(Err(error)) => {
             tracing::debug!(%error, "HTTPS handshake failed");

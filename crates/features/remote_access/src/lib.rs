@@ -1,5 +1,6 @@
 //! The `remote_access` feature slice. See `AGENTS.md` for what it owns.
 
+pub mod acme;
 mod api;
 mod browser;
 pub mod certificates;
@@ -23,9 +24,10 @@ use mydia_accounts::hooks::DeviceDirectory;
 use mydia_config::SettingDef;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, BoxedFuture, Feature, ProvideCtx};
-use mydia_system::hooks::InstanceIdentity;
+use mydia_system::hooks::{CertificateHealthSource, InstanceIdentity};
 use utoipa::OpenApi as _;
 
+pub use crate::acme::{Acme, AcmeSettings};
 pub use crate::certificates::{CertificateError, CertificateInfo, ensure_certificate};
 pub use crate::claims::{ClaimCode, ClaimError, Claims};
 pub use crate::config::{InstanceConfig, RemoteAccess, RemoteAccessError, RemoteAccessStatus};
@@ -39,7 +41,9 @@ use crate::hooks_impl::{Directory, Identity};
 /// The `remote_access` slice, mounted at `/api/v1/remote-access` (devices,
 /// claim codes, status and the admin config), plus the `/admin/devices`
 /// redirect. Provides the [`RemoteAccess`] service and registers `accounts`'
-/// [`DeviceDirectory`] and `system`'s [`InstanceIdentity`]; `start` runs the
+/// [`DeviceDirectory`] and `system`'s [`InstanceIdentity`] and
+/// [`CertificateHealthSource`] ([`Acme`], which the server starts once its
+/// HTTPS listener is bound); `start` runs the
 /// p2p host while remote access is on (restarting it when a
 /// `remote_access.*` setting changes), with [`RequestHandler`] answering
 /// peer requests, and sweeps expired claims after 5 s,
@@ -84,6 +88,9 @@ impl Feature for RemoteAccessFeature {
             remote.clone(),
         )))?;
         services.insert::<dyn InstanceIdentity>(Arc::new(Identity(remote.clone())))?;
+        let acme = Arc::new(Acme::new(&ctx.config.current(), ctx.clock.clone()));
+        services.insert::<dyn CertificateHealthSource>(acme.clone())?;
+        services.insert(acme)?;
         services.insert(remote)
     }
 
@@ -98,6 +105,9 @@ impl Feature for RemoteAccessFeature {
     }
 
     fn stop(&self, state: &AppState) -> BoxedFuture {
+        if let Some(acme) = state.services.get::<Acme>() {
+            acme.stop();
+        }
         let remote = state.services.get::<RemoteAccess>();
         Box::pin(async move {
             if let Some(remote) = remote {

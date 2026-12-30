@@ -2804,6 +2804,8 @@ dependencies = [
  "hyper",
  "hyper-util",
  "rustls",
+ "rustls-native-certs",
+ "rustls-platform-verifier",
  "tokio",
  "tokio-rustls",
  "tower-service",
@@ -3036,6 +3038,31 @@ checksum = "3a580c13f0ffc335ef42dd3f6b1a41b726051c5e1656d9a3aa6fddb3c5dfbbf9"
 dependencies = [
  "block-padding",
  "hybrid-array",
+]
+
+[[package]]
+name = "instant-acme"
+version = "0.8.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b6960de33c1f8e1e4915a6fdf070c5c31d3befda6524a8f518b6e9a478e2f76e"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "bytes",
+ "http",
+ "http-body",
+ "http-body-util",
+ "httpdate",
+ "hyper-rustls",
+ "rcgen",
+ "ring",
+ "rustls-pki-types",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "x509-parser",
 ]
 
 [[package]]
@@ -4650,6 +4677,7 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "futures",
+ "instant-acme",
  "iroh",
  "mydia-accounts",
  "mydia-config",
@@ -4667,6 +4695,7 @@ dependencies = [
  "netdev",
  "rand 0.9.5",
  "rcgen",
+ "rustls",
  "sea-orm",
  "serde",
  "serde_json",
@@ -4678,6 +4707,7 @@ dependencies = [
  "url",
  "utoipa",
  "uuid",
+ "x509-parser",
 ]
 
 [[package]]
@@ -4747,6 +4777,7 @@ dependencies = [
  "mydia-system",
  "mydia-vpn",
  "rand 0.9.5",
+ "rcgen",
  "regex",
  "rpassword",
  "rust-embed",
@@ -4754,6 +4785,7 @@ dependencies = [
  "sea-orm",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "subtle",
  "tempfile",
  "thiserror 2.0.21",
@@ -4768,6 +4800,7 @@ dependencies = [
  "utoipa",
  "uuid",
  "windows-service",
+ "x509-parser",
 ]
 
 [[package]]

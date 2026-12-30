@@ -1346,7 +1346,7 @@ async fn https_get(addr: SocketAddr, path: &str, host: &str) -> String {
 }
 
 #[derive(Debug)]
-struct NoVerifier;
+pub(crate) struct NoVerifier;
 
 impl rustls::client::danger::ServerCertVerifier for NoVerifier {
     fn verify_server_cert(

@@ -66,6 +66,7 @@ ego-tree = "0.11"
 encoding_rs = "0.8"
 flate2 = "1"
 html5ever = "0.40"
+instant-acme = { version = "0.8.6", default-features = false, features = ["ring", "rcgen", "time", "x509-parser"] }
 ipnet = "2"
 lettre = { version = "0.11", default-features = false }
 redis = { version = "1", default-features = false }

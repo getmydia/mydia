@@ -19,9 +19,9 @@ use mydia_system::HealthAlerts;
 use mydia_system::HealthAlertsChanged;
 use mydia_system::health::Observation;
 use mydia_system::hooks::{
-    BuiltInHealthSource, BuiltInObservations, DownloadClientHealthSource, IndexerHealthSource,
-    LibraryRootHealthSource, LibraryRootObservation, LibraryRootState, VpnHealthSource,
-    VpnObservation, VpnObservations,
+    BuiltInHealthSource, BuiltInObservations, CertificateHealthSource, DownloadClientHealthSource,
+    IndexerHealthSource, LibraryRootHealthSource, LibraryRootObservation, LibraryRootState,
+    VpnHealthSource, VpnObservation, VpnObservations,
 };
 
 #[derive(Default)]
@@ -32,6 +32,14 @@ struct FakeSources {
     fail_clients: Mutex<bool>,
     vpn: Mutex<VpnObservations>,
     built_in: Mutex<BuiltInObservations>,
+    certificate: Mutex<Option<Observation>>,
+}
+
+#[async_trait]
+impl CertificateHealthSource for FakeSources {
+    async fn observation(&self) -> Result<Option<Observation>, String> {
+        Ok(self.certificate.lock().unwrap().clone())
+    }
 }
 
 #[async_trait]
@@ -89,6 +97,9 @@ fn setup() -> (Arc<FakeSources>, Arc<FixedClock>, Arc<HealthAlerts>) {
         .unwrap();
     builder
         .insert::<dyn BuiltInHealthSource>(sources.clone())
+        .unwrap();
+    builder
+        .insert::<dyn CertificateHealthSource>(sources.clone())
         .unwrap();
     let services = builder.build();
     let clock = Arc::new(FixedClock::new(
@@ -171,6 +182,25 @@ async fn indexers_and_missing_library_roots_observe_with_their_fix_paths() {
         share.detail.as_deref(),
         Some("/mnt/share is not responding. Its drive or network share may be hung.")
     );
+}
+
+#[tokio::test]
+async fn a_missing_https_certificate_raises_and_clears() {
+    let (sources, clock, alerts) = setup();
+    *sources.certificate.lock().unwrap() = Some(Observation::new(
+        "Mydia could not get its HTTPS certificate",
+        Some("Timeout during connect".to_owned()),
+        "/admin/status",
+    ));
+    assert!(alerts.refresh().await.is_empty());
+    clock.advance(TimeDelta::minutes(10));
+    let raised = alerts.refresh().await;
+    assert_eq!(raised.len(), 1, "{raised:?}");
+    assert_eq!(raised[0].key, "https_certificate");
+    assert_eq!(raised[0].detail.as_deref(), Some("Timeout during connect"));
+    *sources.certificate.lock().unwrap() = None;
+    clock.advance(TimeDelta::minutes(5));
+    assert!(alerts.refresh().await.is_empty());
 }
 
 #[tokio::test]

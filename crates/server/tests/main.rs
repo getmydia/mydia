@@ -8,6 +8,9 @@
 //! test file must be added below: `integration_tests_are_one_binary`
 //! (mydia-server) fails otherwise.
 
+#[path = "acme.rs"]
+mod acme;
+
 #[path = "boot.rs"]
 mod boot;
 

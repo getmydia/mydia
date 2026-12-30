@@ -23,9 +23,9 @@ use tokio::task::JoinHandle;
 use utoipa::ToSchema;
 
 use crate::hooks::{
-    BuiltInHealthSource, BuiltInObservations, DownloadClientHealthSource, IndexerHealthSource,
-    LibraryRootHealthSource, LibraryRootObservation, LibraryRootState, VpnHealthSource,
-    VpnObservation,
+    BuiltInHealthSource, BuiltInObservations, CertificateHealthSource, DownloadClientHealthSource,
+    IndexerHealthSource, LibraryRootHealthSource, LibraryRootObservation, LibraryRootState,
+    VpnHealthSource, VpnObservation,
 };
 
 /// How often the watcher gathers (`Alerts.@interval_ms`).
@@ -41,8 +41,8 @@ const LOG_EVERY: TimeDelta = TimeDelta::hours(1);
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct HealthAlert {
     /// The condition: `built_in_blocked`, `vpn_down`, `vpn_config_moved`,
-    /// `built_in_low_disk`, `all_download_clients_down`, `all_indexers_down`
-    /// or `library_root_missing:<id>`.
+    /// `built_in_low_disk`, `all_download_clients_down`, `all_indexers_down`,
+    /// `https_certificate` or `library_root_missing:<id>`.
     pub key: String,
     pub title: String,
     pub detail: Option<String>,
@@ -310,6 +310,14 @@ impl HealthAlerts {
                     );
                 }
                 Err(error) => self.log_failure("vpn_status", &error),
+            }
+        }
+        if let Some(source) = services.get::<dyn CertificateHealthSource>() {
+            match source.observation().await {
+                Ok(observation) => {
+                    observations.insert("https_certificate".to_owned(), observation);
+                }
+                Err(error) => self.log_failure("https_certificate", &error),
             }
         }
         if let Some(source) = services.get::<dyn LibraryRootHealthSource>() {

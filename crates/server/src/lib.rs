@@ -36,6 +36,7 @@ use mydia_graphql::GraphqlHandle;
 use mydia_http::metrics::HttpMetrics;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature, ProvideCtx, api_router};
+use mydia_remote_access::{Acme, AcmeSettings};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
@@ -89,7 +90,8 @@ pub enum BootError {
 pub struct BoundServer {
     /// The HTTP address actually bound (useful with port `0`).
     pub addr: SocketAddr,
-    /// The HTTPS address actually bound, when the player is on.
+    /// The HTTPS address actually bound, when the player is on or `ACME_DOMAIN`
+    /// is set.
     pub https_addr: Option<SocketAddr>,
     /// Completes when the server has shut down.
     pub handle: JoinHandle<io::Result<()>>,
@@ -278,8 +280,11 @@ pub async fn run_with(
     let loaded = load_with_validators(&opts, &db, &validators).await?;
     let config = ConfigHandle::new_with_validators(loaded, opts, validators);
     // `config/runtime.exs` ensures the self-signed certificate at boot when
-    // the player is on, and the HTTPS listener uses it.
-    let certificate = if player_enabled {
+    // the player is on, and the HTTPS listener uses it. A domain with its own
+    // certificate (`ACME_DOMAIN`) needs the listener without the player too.
+    let https_enabled = player_enabled
+        || AcmeSettings::from_config(&config.current()).is_ok_and(|acme| acme.is_some());
+    let certificate = if https_enabled {
         let dir = mydia_remote_access::certificates::data_dir(&config.current());
         Some(
             mydia_remote_access::certificates::ensure_certificate(&dir)
@@ -370,8 +375,8 @@ pub async fn run_with(
         source,
     })?;
     let https = match &certificate {
-        Some(info) if player_enabled => {
-            let acceptor = https::tls_acceptor(info)?;
+        Some(info) => {
+            let acceptor = https::tls_acceptor(info, state.services.get::<Acme>())?;
             let target = SocketAddr::new(ip, https_port);
             let tls_listener =
                 TcpListener::bind(target)
@@ -391,8 +396,13 @@ pub async fn run_with(
             // `ConnectInfo<SocketAddr>` implementation.
             Some(https::TlsListener::new(tls_listener, acceptor).tap_io(|_| {}))
         }
-        _ => None,
+        None => None,
     };
+    if https.is_some()
+        && let Some(acme) = state.services.get::<Acme>()
+    {
+        acme.start();
+    }
     let https_addr = https.as_ref().and_then(|l| l.local_addr().ok());
     let admin_channel = admin_channel::start(&state, &data_root).await;
     log_started(

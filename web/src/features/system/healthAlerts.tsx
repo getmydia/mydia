@@ -66,6 +66,8 @@ export function alertTitle(t: T, alert: HealthAlert): string {
       return t("Every download client is unreachable");
     case "all_indexers_down":
       return t("Every indexer is failing");
+    case "https_certificate":
+      return t("Mydia could not get its HTTPS certificate");
     case "library_root_missing":
       return t("A library folder is missing");
     default:

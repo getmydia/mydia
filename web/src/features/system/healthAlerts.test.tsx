@@ -111,6 +111,7 @@ test("titles_translate_by_key_and_unknown_keys_keep_the_servers_title", () => {
   const at = (key: string, title = "Server title"): HealthAlert => ({ ...vpn, key, title });
   expect(alertTitle(t, at("library_root_missing:abc"))).toBe("A library folder is missing");
   expect(alertTitle(t, at("built_in_low_disk"))).toBe("Downloads paused: low disk space");
+  expect(alertTitle(t, at("https_certificate"))).toBe("Mydia could not get its HTTPS certificate");
   expect(alertTitle(t, at("something_new"))).toBe("Server title");
 });
 

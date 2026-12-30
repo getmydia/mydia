@@ -100,6 +100,14 @@ pub struct VpnObservations {
     pub config_moved: Option<VpnObservation>,
 }
 
+/// Why the HTTPS certificate `ACME_DOMAIN` asks for is missing or not being
+/// renewed. Implemented by `remote_access`; `None` means all is well, or
+/// nothing was asked for.
+#[async_trait]
+pub trait CertificateHealthSource: Send + Sync {
+    async fn observation(&self) -> Result<Option<Observation>, String>;
+}
+
 #[async_trait]
 pub trait VpnHealthSource: Send + Sync {
     async fn observations(&self) -> Result<VpnObservations, String>;

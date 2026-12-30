@@ -2,6 +2,8 @@
 
 This guide covers configuring Nginx, Traefik, or Caddy in front of Mydia, including the HTTPS and live-update settings a reverse proxy needs.
 
+If Mydia is the only service on your domain, it can [get its own HTTPS certificate](https-certificate.md) and needs no proxy.
+
 ## Reverse Proxy Configuration
 
 ### Nginx

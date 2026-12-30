@@ -9795,6 +9795,10 @@ msgstr ""
 msgid "Mydia cannot read this download's ratio or seed time right now."
 msgstr ""
 
+#: web/src/features/system/healthAlerts.tsx
+msgid "Mydia could not get its HTTPS certificate"
+msgstr ""
+
 #: web/src/features/downloads/DownloadsPage.tsx
 msgid "Mydia could not read this download's folder and has no recorded listing for it."
 msgstr ""
