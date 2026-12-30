@@ -78,7 +78,7 @@ This simplifies configuration by eliminating the need for separate port variable
 | `MOVIES_AUTO_ORGANIZE` | Rename and file movies into folders in the `MOVIES_PATH` library | `false` |
 | `TV_AUTO_ORGANIZE` | The same for the `TV_PATH` library | `false` |
 | `MONITOR_BY_DEFAULT` | Monitor movies and shows as they are added | `true` |
-| `DEFAULT_SEASON_MONITORING` | Which seasons of a new show are monitored: `all`, `first`, `future` or `none` | `all` |
+| `DEFAULT_SEASON_MONITORING` | Which seasons of a new show are monitored: `all`, `first` (first season), `first_episode`, `future` (only episodes that have not aired) or `none` | `all` |
 | `TRASH_RETENTION_DAYS` | Days a file stays in the trash before it is deleted | `30` |
 | `DATABASE_AUTO_REPAIR` | At startup, rescan the libraries when file records have lost their library | `true` |
 | `DATABASE_AUTO_REPAIR_THRESHOLD` | How many such records it takes to start that rescan | `10` |

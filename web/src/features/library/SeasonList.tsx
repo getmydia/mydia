@@ -30,7 +30,7 @@ import {
 type Season = components["schemas"]["LibrarySeason"];
 type Episode = components["schemas"]["LibraryEpisode"];
 type File = components["schemas"]["LibraryMediaFile"];
-type Preset = components["schemas"]["LibraryMonitoringPreset"];
+export type Preset = components["schemas"]["LibraryMonitoringPreset"];
 type T = ReturnType<typeof useT>;
 
 /** `Helpers.@chunk_threshold` and `@chunk_size`. */
@@ -77,7 +77,7 @@ export function formatDate(iso: string | null | undefined, t: T): string {
   }).format(d);
 }
 
-export const PRESETS: Preset[] = ["all", "missing", "existing", "future", "none"];
+export const PRESETS: Preset[] = ["all", "missing", "existing", "future", "first_episode", "none"];
 
 export function presetLabel(t: T, p: Preset | "custom"): string {
   switch (p) {
@@ -89,6 +89,8 @@ export function presetLabel(t: T, p: Preset | "custom"): string {
       return t("Existing Episodes");
     case "future":
       return t("Future Episodes");
+    case "first_episode":
+      return t("First Episode");
     case "none":
       return t("No Episodes");
     case "custom":
@@ -101,7 +103,9 @@ function emptyReason(t: T, p: Preset): string {
     all: t("No episodes"),
     missing: t("No missing episodes"),
     existing: t("No episodes with files"),
-    future: t("No upcoming episodes"),
+    first_episode: t("No episodes"),
+    // Always offered: they are about what is not monitored too.
+    future: "",
     none: "",
   }[p];
 }
@@ -132,12 +136,26 @@ function today(timeZone?: string | null): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-/** The episodes each preset would monitor (`Monitoring`): season 0 is never included. */
-function wanted(p: Preset, e: Episode, now: string): boolean {
-  if (e.season_number === 0) {
-    return false;
-  }
-  const future = !!e.air_date && e.air_date > now;
+/** Whether `a` comes after `b` in the show. */
+const isAfter = (a: Episode, b: Episode) =>
+  a.season_number > b.season_number ||
+  (a.season_number === b.season_number && a.episode_number > b.episode_number);
+
+/**
+ * The episodes each preset would monitor (`Monitoring`): season 0 is never
+ * included. An undated episode is a future one only after everything that
+ * aired, as in the server's `Aired::is_future`.
+ */
+function wantedEpisodes(p: Preset, all: Episode[], now: string): Set<string> {
+  const eps = all.filter((e) => e.season_number > 0);
+  const aired = eps.filter((e) => !!e.air_date && e.air_date <= now);
+  const last = aired.reduce<Episode | null>((a, e) => (a && !isAfter(e, a) ? a : e), null);
+  const first = eps.reduce<Episode | null>((a, e) => (a && !isAfter(a, e) ? a : e), null);
+  const isFuture = (e: Episode) => (e.air_date ? e.air_date > now : !last || isAfter(e, last));
+  return new Set(eps.filter((e) => wanted(p, e, isFuture(e), first)).map((e) => e.id));
+}
+
+function wanted(p: Preset, e: Episode, future: boolean, first: Episode | null): boolean {
   switch (p) {
     case "all":
       return true;
@@ -147,21 +165,35 @@ function wanted(p: Preset, e: Episode, now: string): boolean {
       return e.files.length > 0;
     case "future":
       return future;
+    case "first_episode":
+      return e.id === first?.id;
     case "none":
       return false;
   }
 }
 
-const count = (p: Preset, eps: Episode[], now: string) =>
-  eps.filter((e) => wanted(p, e, now)).length;
-
-/** What the episode rows read back as; `custom` once none of the presets match. */
-function derivedPreset(eps: Episode[], now: string): Preset | "custom" {
+/**
+ * What the episode rows read back as; `custom` once none of the presets match.
+ * `future` and `first_episode` are also stored on the show, which tells them
+ * apart from rows that happen to look the same.
+ */
+function derivedPreset(
+  eps: Episode[],
+  now: string,
+  newSeasons: string | null | undefined,
+): Preset | "custom" {
+  const matches = (p: Preset) => {
+    const on = wantedEpisodes(p, eps, now);
+    return eps.every((e) => e.monitored === on.has(e.id));
+  };
+  if ((newSeasons === "future" || newSeasons === "first_episode") && matches(newSeasons)) {
+    return newSeasons;
+  }
   if (eps.every((e) => !e.monitored)) {
     return "none";
   }
-  for (const p of ["all", "missing", "existing", "future"] as const) {
-    if (eps.every((e) => e.monitored === wanted(p, e, now))) {
+  for (const p of ["all", "missing", "existing", "future", "first_episode"] as const) {
+    if (matches(p)) {
       return p;
     }
   }
@@ -171,12 +203,15 @@ function derivedPreset(eps: Episode[], now: string): Preset | "custom" {
 /** The Seasons & Episodes header's one-shot preset menu. */
 export function EpisodeMonitoringMenu({
   episodes,
+  newSeasons,
   onApply,
   today: todayOverride,
   canEdit = true,
   smartSpace,
 }: {
   episodes: Episode[];
+  /** The show's `monitor_new_seasons`. */
+  newSeasons?: string | null;
   onApply: (p: Preset) => void;
   today?: string;
   /** Readonly users get the trigger and the disabled Smart Space line, not the presets. */
@@ -197,7 +232,11 @@ export function EpisodeMonitoringMenu({
         onClick={() => setOpen(!open)}
       >
         <Icon name="adjustments-horizontal" className="h-4 w-4" />
-        <span>{presetLabel(t, derivedPreset(episodes, now))}</span>
+        <span>
+          {t("Monitoring: %{preset}", {
+            preset: presetLabel(t, derivedPreset(episodes, now, newSeasons)),
+          })}
+        </span>
         <HeroIcon name="chevron-down" className="h-3 w-3 opacity-60" />
       </button>
       {open && (
@@ -208,8 +247,8 @@ export function EpisodeMonitoringMenu({
           className="menu absolute right-0 z-20 mt-1 w-60 rounded-box border border-base-300 bg-base-100 p-2 shadow-lg"
         >
           {(canEdit ? PRESETS : []).map((p) => {
-            const n = count(p, episodes, now);
-            const disabled = p !== "none" && n === 0;
+            const n = wantedEpisodes(p, episodes, now).size;
+            const disabled = p !== "none" && p !== "future" && n === 0;
             return (
               <li key={p} className={disabled ? "menu-disabled" : undefined}>
                 <button
@@ -229,6 +268,11 @@ export function EpisodeMonitoringMenu({
                       <span className="tabular-nums text-base-content/50"> ({n})</span>
                     )}
                   </span>
+                  {p === "future" && (
+                    <span className="text-xs text-base-content/50">
+                      {t("Includes episodes announced later")}
+                    </span>
+                  )}
                   {disabled && (
                     <span className="text-xs text-base-content/50">{emptyReason(t, p)}</span>
                   )}

@@ -777,6 +777,10 @@ async fn search_and_grab(
         }
         results = filtered;
     }
+    // The user asked for one episode of the show, not for a season.
+    if ctx.media.first_episode_only && ctx.episode.is_some() {
+        results.retain(|result| !crate::release_identity::is_season_pack(&result.title));
+    }
     let results = reject_blacklisted(state, results).await?;
     let results_count = results.len();
     let mut grab_failed = false;
@@ -1873,8 +1877,11 @@ impl TVShowSearchWorker {
                 .filter(|episode| episode.season_number == season_number)
                 .count()
                 .max(missing.len());
-            let prefer_pack =
-                force_season_pack || (missing.len() as f64 / total.max(1) as f64) * 100.0 >= 70.0;
+            // One episode of a season that lists no other yet is not the season
+            // when the user asked for that episode alone.
+            let single = show.first_episode_only && missing.len() == 1;
+            let prefer_pack = force_season_pack
+                || (!single && (missing.len() as f64 / total.max(1) as f64) * 100.0 >= 70.0);
             let mut fallback = !prefer_pack;
             if prefer_pack {
                 match self

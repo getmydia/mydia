@@ -45,6 +45,7 @@ pub mod match_media;
 pub(crate) mod metadata_changes;
 mod metrics;
 pub mod minimum_availability;
+mod new_episodes;
 pub mod nfo;
 pub mod pages;
 pub mod player_switch;

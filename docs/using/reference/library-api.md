@@ -192,12 +192,12 @@ What the contract guarantees:
 | Field | Does |
 | --- | --- |
 | `addMovie(input: {tmdbId, qualityProfileId, libraryPathId, monitored, searchNow})` | Adds a movie; `searchNow` queues an automatic search |
-| `addTvShow(input: {tvdbId \| tmdbId, qualityProfileId, libraryPathId, monitored, seasonMonitoring, searchNow})` | Adds a show; `tvdbId` wins when both ids are given |
+| `addTvShow(input: {tvdbId \| tmdbId, qualityProfileId, libraryPathId, monitored, seasonMonitoring, searchNow})` | Adds a show; `tvdbId` wins when both ids are given. `seasonMonitoring` is `ALL`, `FIRST`, `LATEST`, `FUTURE` or `NONE` |
 | `removeMediaItem(input: {id, deleteFiles})` | Removes an item, and its files when `deleteFiles` is true. `filesNotDeleted` counts files that could not be removed from disk |
 | `setMediaItemMonitored(id, monitored)` | Monitoring for a movie or show |
 | `setSeasonMonitored(mediaItemId, season, monitored)` | Monitoring for every episode of a season |
 | `setEpisodeMonitored(id, monitored)` | Monitoring for one episode |
-| `applyEpisodeMonitoring(mediaItemId, preset)` | `ALL`, `MISSING`, `EXISTING`, `FUTURE` or `NONE` |
+| `applyEpisodeMonitoring(mediaItemId, preset)` | `ALL`, `MISSING`, `EXISTING`, `FUTURE` (including episodes announced later) or `NONE` |
 | `searchMediaItem(id)` | Queues an automatic search for a movie or a whole show |
 | `searchSeason(mediaItemId, season)` | Queues a search for one season, preferring a season pack |
 | `searchEpisode(id)` | Queues a search for one episode |

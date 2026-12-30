@@ -928,6 +928,101 @@ fn exact_episode_metadata() -> ProviderMetadata {
     fetched
 }
 
+/// A show on `first_episode` or `future` picks episodes within a season, which
+/// a provider switch must not turn into the whole season.
+#[tokio::test]
+async fn show_adopt_keeps_episode_level_monitoring() {
+    use mydia_library::edits::MonitoringPreset;
+    /// What the show listed before the switch.
+    #[derive(PartialEq, Debug, Clone, Copy)]
+    enum Old {
+        Same,
+        NoPremiere,
+        Empty,
+    }
+    for backend in backends() {
+        for (preset, old, expected) in [
+            (MonitoringPreset::FirstEpisode, Old::Same, vec![(1, 1)]),
+            // S01E01 is new, and S01E02 may be the user's choice.
+            (
+                MonitoringPreset::FirstEpisode,
+                Old::NoPremiere,
+                vec![(1, 1), (1, 2)],
+            ),
+            // No episode to pick from before the switch.
+            (MonitoringPreset::FirstEpisode, Old::Empty, vec![(1, 1)]),
+            // The old rows are undated, so all count as upcoming.
+            (
+                MonitoringPreset::Future,
+                Old::Same,
+                vec![(1, 1), (1, 2), (2, 1), (3, 1)],
+            ),
+        ] {
+            let e = Env::new(backend).await;
+            let fx = Fixture::new(&e.db);
+            let rig = setup_show(&e, &fx).await;
+            let lib = show_lib(&e, rig.lp);
+            if old == Old::NoPremiere {
+                episodes::Entity::update_many()
+                    .col_expr(episodes::Column::EpisodeNumber, 9.into())
+                    .filter(episodes::Column::Id.eq(DbUuid(rig.old_episodes[0])))
+                    .exec(e.db.conn())
+                    .await
+                    .unwrap();
+            }
+            lib.apply_episode_monitoring(&admin(), rig.show, preset)
+                .await
+                .unwrap();
+            if old == Old::Empty {
+                media_files::Entity::delete_many()
+                    .filter(media_files::Column::Id.is_in(rig.files.iter().copied().map(DbUuid)))
+                    .exec(e.db.conn())
+                    .await
+                    .unwrap();
+                episodes::Entity::delete_many()
+                    .filter(episodes::Column::MediaItemId.eq(DbUuid(rig.show)))
+                    .exec(e.db.conn())
+                    .await
+                    .unwrap();
+            }
+            e.lookup
+                .with_fetch("tvdb", 81189, "tv_show", show_metadata());
+            e.lookup.with_season(
+                "tvdb",
+                81189,
+                1,
+                vec![episode(1, 1, "101"), episode(1, 2, "102")],
+            );
+            e.lookup
+                .with_season("tvdb", 81189, 2, vec![episode(2, 1, "201")]);
+            e.lookup
+                .with_season("tvdb", 81189, 3, vec![episode(3, 1, "301")]);
+            lib.fix_match_adopt(
+                &admin(),
+                &rig.show.to_string(),
+                &FixMatchAdoptInput {
+                    provider_id: "81189".into(),
+                    provider: Some("tvdb".into()),
+                    candidate_provider: Some("tvdb".into()),
+                },
+            )
+            .await
+            .unwrap();
+            let mut on: Vec<(i32, i32)> = episodes::Entity::find()
+                .filter(episodes::Column::MediaItemId.eq(DbUuid(rig.show)))
+                .filter(episodes::Column::Monitored.eq(true))
+                .all(e.db.conn())
+                .await
+                .unwrap()
+                .iter()
+                .map(|e| (e.season_number, e.episode_number))
+                .collect();
+            on.sort_unstable();
+            assert_eq!(on, expected, "{backend:?} {preset:?} {old:?}");
+        }
+    }
+}
+
 #[tokio::test]
 async fn show_adopt_switches_provider_rebuilds_episodes_and_demotes_files() {
     for backend in backends() {

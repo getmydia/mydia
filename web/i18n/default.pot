@@ -5731,8 +5731,7 @@ msgstr ""
 msgid "Doesn't match"
 msgstr ""
 
-#: web/src/features/metadata/AddConfigFields.tsx
-#: web/src/features/requests/AdminRequestsPage.tsx
+#: web/src/features/metadata/libraryApi.ts
 msgid "Don't Monitor Any Seasons"
 msgstr ""
 
@@ -6369,6 +6368,10 @@ msgstr ""
 
 #: web/src/features/quality/QualityProfileModal.tsx
 msgid "Episode File Sizes"
+msgstr ""
+
+#: web/src/features/library/ListingPage.tsx
+msgid "Episode Monitoring"
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
@@ -7381,6 +7384,14 @@ msgstr ""
 msgid "Fires a synthetic event so you can confirm the plugin works without waiting for real media. Watch the Activity tab for the resulting log lines."
 msgstr ""
 
+#: web/src/features/library/SeasonList.tsx
+msgid "First Episode"
+msgstr ""
+
+#: web/src/features/accounts/AddDefaultsCard.tsx
+msgid "First episode"
+msgstr ""
+
 #: web/src/features/accounts/AddDefaultsCard.tsx
 msgid "First season"
 msgstr ""
@@ -8156,6 +8167,10 @@ msgstr ""
 #: web/src/features/media_servers/MediaServersPage.tsx
 msgctxt "server status"
 msgid "Inactive"
+msgstr ""
+
+#: web/src/features/library/SeasonList.tsx
+msgid "Includes episodes announced later"
 msgstr ""
 
 #: web/src/features/subtitles/SubtitleManager.tsx
@@ -9480,19 +9495,20 @@ msgctxt "monitoring"
 msgid "Monitor"
 msgstr ""
 
-#: web/src/features/metadata/AddConfigFields.tsx
-#: web/src/features/requests/AdminRequestsPage.tsx
+#: web/src/features/metadata/libraryApi.ts
 msgid "Monitor All Seasons"
 msgstr ""
 
-#: web/src/features/metadata/AddConfigFields.tsx
-#: web/src/features/requests/AdminRequestsPage.tsx
+#: web/src/features/metadata/libraryApi.ts
+msgid "Monitor First Episode Only"
+msgstr ""
+
+#: web/src/features/metadata/libraryApi.ts
 msgid "Monitor First Season Only"
 msgstr ""
 
-#: web/src/features/metadata/AddConfigFields.tsx
-#: web/src/features/requests/AdminRequestsPage.tsx
-msgid "Monitor Future Seasons"
+#: web/src/features/metadata/libraryApi.ts
+msgid "Monitor Future Episodes Only"
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
@@ -9575,6 +9591,10 @@ msgid "Monitoring enabled for %{count} episode in Season %{season}"
 msgid_plural "Monitoring enabled for %{count} episodes in Season %{season}"
 msgstr[0] ""
 msgstr[1] ""
+
+#: web/src/features/library/SeasonList.tsx
+msgid "Monitoring: %{preset}"
+msgstr ""
 
 #: web/src/features/library/CalendarPage.tsx
 msgid "Month"
@@ -10646,10 +10666,6 @@ msgstr ""
 
 #: web/src/features/library/home/TrendingRail.tsx
 msgid "No trending movies available at the moment."
-msgstr ""
-
-#: web/src/features/library/SeasonList.tsx
-msgid "No upcoming episodes"
 msgstr ""
 
 #: web/src/features/accounts/AdminUsersPage.tsx
@@ -13213,6 +13229,10 @@ msgstr ""
 
 #: web/src/features/plugins/PluginRow.tsx
 msgid "Replace with v%{version} from %{source}"
+msgstr ""
+
+#: web/src/features/library/ListingPage.tsx
+msgid "Replaces which episodes of each selected show are monitored. Future Episodes includes episodes announced later."
 msgstr ""
 
 #: web/src/features/downloads/DetailDrawer.tsx
@@ -18773,6 +18793,10 @@ msgstr ""
 msgid "first compatible library"
 msgstr ""
 
+#: web/src/features/system/ActivityPage.tsx
+msgid "first episode only"
+msgstr ""
+
 #: web/src/features/library/detail/SeasonOrder.tsx
 msgid "five seasons of %{counts}"
 msgstr ""
@@ -18807,6 +18831,10 @@ msgstr ""
 
 #: web/src/features/library/detail/SeasonOrder.tsx
 msgid "four seasons of %{counts}"
+msgstr ""
+
+#: web/src/features/system/ActivityPage.tsx
+msgid "future episodes"
 msgstr ""
 
 #: web/src/features/collections/labels.ts

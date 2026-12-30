@@ -870,7 +870,7 @@ mod tests {
         );
         assert_eq!(
             options("media.default_season_monitoring"),
-            ["all", "first", "future", "none"]
+            ["all", "first", "first_episode", "future", "none"]
         );
         assert_eq!(
             options("auth.oidc_default_role"),

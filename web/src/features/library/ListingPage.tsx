@@ -57,6 +57,7 @@ import {
   type Row,
   resolvePosterFields,
 } from "./PosterCard";
+import { PRESETS, type Preset, presetLabel } from "./SeasonList";
 import { SelectionToolbar } from "./selection";
 import { usePageTitle } from "./usePageTitle";
 import { useSelection } from "./useSelection";
@@ -550,8 +551,9 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
     mutationFn: async (change: {
       monitored: boolean | null;
       quality_profile_id: string | null;
+      episode_monitoring: Preset | null;
     }) => {
-      const body: { ids: string[]; monitored?: boolean; quality_profile_id?: string } = {
+      const body: components["schemas"]["LibraryBatchEditBody"] = {
         ids: [...selected],
       };
       if (change.monitored !== null) {
@@ -559,6 +561,9 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
       }
       if (change.quality_profile_id) {
         body.quality_profile_id = change.quality_profile_id;
+      }
+      if (change.episode_monitoring) {
+        body.episode_monitoring = change.episode_monitoring;
       }
       const { data, error } = await api.POST("/api/v1/library/items/batch/edit", { body });
       if (error || !data) {
@@ -1225,6 +1230,7 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
         <BatchEditModal
           count={selected.size}
           profiles={qualityProfiles.data ?? []}
+          shows={kind !== "movies" || section !== undefined}
           busy={batchEdit.isPending}
           onClose={() => setBatchEditOpen(false)}
           onSubmit={(change) => batchEdit.mutate(change)}
@@ -1280,19 +1286,27 @@ function reclassifyFlash(
 function BatchEditModal({
   count,
   profiles,
+  shows,
   busy,
   onClose,
   onSubmit,
 }: {
   count: number;
+  /** Whether the listing can hold shows, which alone have episodes. */
+  shows: boolean;
   profiles: { id: string; name: string }[];
   busy: boolean;
   onClose: () => void;
-  onSubmit: (change: { monitored: boolean | null; quality_profile_id: string | null }) => void;
+  onSubmit: (change: {
+    monitored: boolean | null;
+    quality_profile_id: string | null;
+    episode_monitoring: Preset | null;
+  }) => void;
 }) {
   const t = useT();
   const [profileId, setProfileId] = useState("");
   const [monitored, setMonitored] = useState("no_change");
+  const [preset, setPreset] = useState<Preset | "">("");
   const title = useId();
   return (
     <div className="modal modal-open" role="dialog" aria-modal="true" aria-labelledby={title}>
@@ -1316,6 +1330,7 @@ function BatchEditModal({
             onSubmit({
               quality_profile_id: profileId || null,
               monitored: monitored === "no_change" ? null : monitored === "true",
+              episode_monitoring: preset || null,
             });
           }}
         >
@@ -1348,6 +1363,31 @@ function BatchEditModal({
             <option value="true">{t.pt("monitoring", "Monitored")}</option>
             <option value="false">{t.pt("monitoring", "Unmonitored")}</option>
           </select>
+          {shows && (
+            <>
+              <label className="label mt-4" htmlFor="batch-edit-episode-monitoring">
+                <span className="label-text">{t("Episode Monitoring")}</span>
+              </label>
+              <select
+                id="batch-edit-episode-monitoring"
+                className="select select-bordered w-full"
+                value={preset}
+                onChange={(e) => setPreset(e.target.value as Preset | "")}
+              >
+                <option value="">{t("— No change —")}</option>
+                {PRESETS.map((p) => (
+                  <option key={p} value={p}>
+                    {presetLabel(t, p)}
+                  </option>
+                ))}
+              </select>
+              <p className="mt-1 text-xs text-base-content/60">
+                {t(
+                  "Replaces which episodes of each selected show are monitored. Future Episodes includes episodes announced later.",
+                )}
+              </p>
+            </>
+          )}
         </form>
         <div className="modal-action">
           <button type="button" className="btn btn-ghost" onClick={onClose}>

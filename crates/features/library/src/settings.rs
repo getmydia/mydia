@@ -8,8 +8,9 @@ use mydia_config::{SettingDef, SettingKind};
 /// (`MinimumAvailabilityLabels.options/0`).
 pub const MINIMUM_AVAILABILITY_LEVELS: &[&str] = &["announced", "in_cinemas", "released"];
 
-/// `Mydia.Config.Schema.season_monitoring_values/0`, in order.
-pub const SEASON_MONITORING_VALUES: &[&str] = &["all", "first", "future", "none"];
+/// `Mydia.Config.Schema.season_monitoring_values/0`, in order, plus
+/// `first_episode`, which Elixir lacks.
+pub const SEASON_MONITORING_VALUES: &[&str] = &["all", "first", "first_episode", "future", "none"];
 
 pub const MOVIES_PATH: SettingDef = SettingDef::new(
     "media.movies_path",
@@ -174,7 +175,7 @@ mod tests {
         assert_eq!(season_mon.category, "media");
         assert_eq!(
             season_mon.kind,
-            SettingKind::Select(&["all", "first", "future", "none"])
+            SettingKind::Select(&["all", "first", "first_episode", "future", "none"])
         );
         assert_eq!(season_mon.env, &["DEFAULT_SEASON_MONITORING"]);
         assert_eq!(season_mon.default, Some("all"));

@@ -167,12 +167,9 @@ impl SeasonMonitoring {
         }
     }
 
-    /// `Media.Add`'s `monitor_new_seasons`: `none` for FIRST/NONE, else `all`.
+    /// `Media.Add`'s `monitor_new_seasons`.
     pub fn monitor_new_seasons(self) -> &'static str {
-        match self {
-            SeasonMonitoring::First | SeasonMonitoring::None => "none",
-            SeasonMonitoring::All | SeasonMonitoring::Future | SeasonMonitoring::Latest => "all",
-        }
+        mydia_library::add_defaults::monitor_new_seasons(self.as_str())
     }
 }
 

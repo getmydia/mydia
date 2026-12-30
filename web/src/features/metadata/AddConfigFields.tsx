@@ -5,11 +5,16 @@ import type { components } from "../../api/schema";
 import { useMe } from "../../app/auth";
 import { useT } from "../../i18n";
 import { HeroIcon } from "../collections/heroIcons";
-import type { AddMediaConfig, DiscoverMediaType } from "./libraryApi";
+import {
+  type AddMediaConfig,
+  type DiscoverMediaType,
+  SEASON_MONITORING,
+  type SeasonMonitoring,
+  seasonMonitoringChoice,
+} from "./libraryApi";
 
 type LibraryOption = components["schemas"]["LibraryPathOption"];
 type QualityProfile = components["schemas"]["QualityProfileView"];
-type SeasonMonitoring = "all" | "first" | "future" | "none";
 
 const NO_LIBRARIES: LibraryOption[] = [];
 
@@ -82,10 +87,9 @@ export function useAddConfig(
   const [monitored, setMonitored] = useState(() =>
     typeof prefs.add_monitored === "boolean" ? prefs.add_monitored : true,
   );
-  const [seasonMonitoring, setSeasonMonitoring] = useState<SeasonMonitoring>(() => {
-    const value = prefs.add_season_monitoring;
-    return value === "first" || value === "future" || value === "none" ? value : "all";
-  });
+  const [seasonMonitoring, setSeasonMonitoring] = useState<SeasonMonitoring>(() =>
+    seasonMonitoringChoice(prefs.add_season_monitoring),
+  );
   const [searchOnAdd, setSearchOnAdd] = useState(() =>
     typeof prefs.add_search_on_add === "boolean" ? prefs.add_search_on_add : true,
   );
@@ -225,10 +229,11 @@ export function AddConfigFields({
             value={form.seasonMonitoring}
             onChange={(e) => form.setSeasonMonitoring(e.target.value as SeasonMonitoring)}
           >
-            <option value="all">{t("Monitor All Seasons")}</option>
-            <option value="first">{t("Monitor First Season Only")}</option>
-            <option value="future">{t("Monitor Future Seasons")}</option>
-            <option value="none">{t("Don't Monitor Any Seasons")}</option>
+            {SEASON_MONITORING.map(([value, label]) => (
+              <option key={value} value={value}>
+                {t(label)}
+              </option>
+            ))}
           </select>
         </div>
       )}

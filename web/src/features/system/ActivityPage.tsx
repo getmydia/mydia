@@ -224,6 +224,12 @@ function changeValue(t: T, field: string, value: unknown): ChangeValue {
   if (field === "monitor_new_seasons" && value === "none") {
     return { text: t("no seasons"), none: false };
   }
+  if (field === "monitor_new_seasons" && value === "future") {
+    return { text: t("future episodes"), none: false };
+  }
+  if (field === "monitor_new_seasons" && value === "first_episode") {
+    return { text: t("first episode only"), none: false };
+  }
   if (field === "poster_override" && typeof value === "string") {
     return { text: t("custom poster"), none: false };
   }

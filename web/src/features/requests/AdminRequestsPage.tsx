@@ -7,6 +7,11 @@ import { useTimeDisplay } from "../../app/timeDisplay";
 import { showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { check, errorText } from "../accounts/adminUi";
+import {
+  SEASON_MONITORING,
+  type SeasonMonitoring,
+  seasonMonitoringChoice,
+} from "../metadata/libraryApi";
 import { useTitles } from "../metadata/titles";
 import { WebhookLine } from "../plugins/PluginSuggestion";
 import { libraryPathsQuery } from "../settings/LibraryPathsPage";
@@ -409,11 +414,8 @@ function ApproveRequestModal({
   const [monitored, setMonitored] = useState(() =>
     typeof prefs.add_monitored === "boolean" ? prefs.add_monitored : true,
   );
-  const [seasonMonitoring, setSeasonMonitoring] = useState<"all" | "first" | "future" | "none">(
-    () => {
-      const value = prefs.add_season_monitoring;
-      return value === "first" || value === "future" || value === "none" ? value : "all";
-    },
+  const [seasonMonitoring, setSeasonMonitoring] = useState(() =>
+    seasonMonitoringChoice(prefs.add_season_monitoring),
   );
   const [searchOnAdd, setSearchOnAdd] = useState(() =>
     typeof prefs.add_search_on_add === "boolean" ? prefs.add_search_on_add : true,
@@ -585,14 +587,13 @@ function ApproveRequestModal({
               id="approve-season-monitoring"
               className="select select-bordered"
               value={seasonMonitoring}
-              onChange={(e) =>
-                setSeasonMonitoring(e.target.value as "all" | "first" | "future" | "none")
-              }
+              onChange={(e) => setSeasonMonitoring(e.target.value as SeasonMonitoring)}
             >
-              <option value="all">{t("Monitor All Seasons")}</option>
-              <option value="first">{t("Monitor First Season Only")}</option>
-              <option value="future">{t("Monitor Future Seasons")}</option>
-              <option value="none">{t("Don't Monitor Any Seasons")}</option>
+              {SEASON_MONITORING.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {t(label)}
+                </option>
+              ))}
             </select>
           </div>
         )}

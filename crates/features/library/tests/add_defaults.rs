@@ -347,7 +347,7 @@ async fn instance_settings_supply_monitoring_and_search_defaults() {
                 search_on_add: true,
             }
             .monitor_new_seasons(),
-            "all"
+            "future"
         );
         assert_eq!(
             AddDefaults {

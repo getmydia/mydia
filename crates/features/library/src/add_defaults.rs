@@ -7,6 +7,7 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::Library;
+use crate::edits::NewSeasons;
 use crate::hooks::UserAddPreferences;
 use crate::settings::{AUTO_SEARCH_ON_ADD, DEFAULT_SEASON_MONITORING, MONITOR_BY_DEFAULT};
 
@@ -32,15 +33,26 @@ pub struct AddDefaultsOptions {
     pub franchise_library_id: Option<String>,
 }
 
+/// The `media_items.monitor_new_seasons` an add with `season_monitoring`
+/// stores (`Add.build_media_item_attrs/3`'s mapping): `first`/`none` mean new
+/// seasons arrive unmonitored. Unlike in Elixir, which stores `all` for it,
+/// `future` keeps its own mode, so episodes announced later follow it too.
+#[must_use]
+pub fn monitor_new_seasons(season_monitoring: &str) -> &'static str {
+    match season_monitoring {
+        "first" | "none" => NewSeasons::None,
+        "first_episode" => NewSeasons::FirstEpisode,
+        "future" => NewSeasons::Future,
+        _ => NewSeasons::All,
+    }
+    .as_str()
+}
+
 impl AddDefaults {
-    /// `Add.build_media_item_attrs/3`'s season-monitoring mapping:
-    /// `first`/`none` mean new seasons arrive unmonitored.
+    /// [`monitor_new_seasons`] for these settings.
     #[must_use]
     pub fn monitor_new_seasons(&self) -> &'static str {
-        match self.season_monitoring.as_str() {
-            "first" | "none" => "none",
-            _ => "all",
-        }
+        monitor_new_seasons(&self.season_monitoring)
     }
 }
 

@@ -127,6 +127,7 @@ export function AddDefaultsCard({ prefs, save }: { prefs: Prefs; save: Save }) {
             options={[
               ["all", t("All seasons")],
               ["first", t("First season")],
+              ["first_episode", t("First episode")],
               ["future", t("Future only")],
               ["none", t("None")],
             ]}

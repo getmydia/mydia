@@ -34,7 +34,7 @@ evidence = [
     "mydia-library::integration::add_defaults::instance_settings_supply_monitoring_and_search_defaults",
     "mydia-plugins::integration::hooks::default_hooks_media_add_uses_instance_and_user_add_defaults",
 ]
-notes = "SettingDef registered (`DEFAULT_SEASON_MONITORING`, select all/first/future/none, default all); read by `Library::resolve_add_defaults` (`Media.AddDefaults.resolve/3`) as the instance layer for an add's season monitoring (explicit option, then user preference, then this setting, then `all`); `AddDefaults::monitor_new_seasons` maps `first`/`none` to `none` and the rest to `all` for a show's `monitor_new_seasons`. Consumed by the plugin `media_add` path and library_api `addTvShow`."
+notes = "SettingDef registered (`DEFAULT_SEASON_MONITORING`, select all/first/future/none plus Rust's own first_episode, default all); read by `Library::resolve_add_defaults` (`Media.AddDefaults.resolve/3`) as the instance layer for an add's season monitoring (explicit option, then user preference, then this setting, then `all`); `add_defaults::monitor_new_seasons` maps `first`/`none` to `none` and `all`/`latest` to `all` for a show's `monitor_new_seasons`. Deliberate deviation: `future` and `first_episode` are stored as modes of their own (`src/new_episodes.rs`), so episodes listed later follow them; Elixir stores `all` for `future`. Consumed by the plugin `media_add` path and library_api `addTvShow`."
 
 [[entry]]
 id = "config:media.minimum_availability"
@@ -2955,7 +2955,7 @@ evidence = [
     "library.spec.ts::toggle_episode_monitoring_round_trip",
     "mydia-server::integration::library_api::library_detail_and_edit_routes",
     "mydia-library::integration::detail::detail_groups_seasons_desc_and_episode_status",
-    "mydia-library::integration::detail::apply_episode_monitoring_presets_match_elixir",
+    "mydia-library::integration::detail::apply_episode_monitoring_presets",
     "mydia-server::integration::library_api::delete_item_route_reports_the_disk_removal_outcome",
     "mydia-server::integration::library_api::delete_file_route_reports_a_file_that_stayed_on_disk",
     "mydia-library::integration::fix_match::movie_adopt_rewrites_identity_keeps_files_and_rewrites_nfos",
@@ -3082,7 +3082,7 @@ id = "table:episodes"
 status = "ported"
 evidence = [
     "mydia-library::integration::entities::entities_load_from_baseline",
-    "mydia-library::integration::detail::apply_episode_monitoring_presets_match_elixir",
+    "mydia-library::integration::detail::apply_episode_monitoring_presets",
 ]
 notes = "Read by detail/listing/calendar/player; written by monitoring edits and presets, scan relinks, file-ingest promotion and local-show creation, and metadata refresh upserts (`EpisodeFetch`/`AiringEpisodeRefresh`, title changes reported through `upsert_episodes_with_title_changes`)."
 

@@ -26,9 +26,11 @@ use serde_json::{Map, Value, json};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::add::aired_key;
 use crate::detail::episode_files;
 use crate::entities::{episodes, media_items};
 use crate::item_settings::normalize_audio_choice;
+use crate::new_episodes::Aired;
 use crate::{Library, LibraryError, scope};
 
 /// `MediaCategory.all/0`.
@@ -59,14 +61,20 @@ impl Event for ItemUpdated {
     }
 }
 
-/// Whether seasons that do not exist yet arrive monitored
-/// (`media_items.monitor_new_seasons`).
+/// What happens to episodes listed later (`media_items.monitor_new_seasons`).
+/// `Future` and `FirstEpisode` are not in Elixir.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "snake_case")]
 #[schema(as = LibraryNewSeasons)]
 pub enum NewSeasons {
+    /// New seasons are monitored; a new episode of a listed season follows it.
     All,
+    /// New seasons are not monitored; a new episode of a listed season follows it.
     None,
+    /// Every episode that airs from now on is monitored, whatever its season.
+    Future,
+    /// As `None`, and the first season takes no more episodes either.
+    FirstEpisode,
 }
 
 impl NewSeasons {
@@ -74,14 +82,35 @@ impl NewSeasons {
         match self {
             NewSeasons::All => "all",
             NewSeasons::None => "none",
+            NewSeasons::Future => "future",
+            NewSeasons::FirstEpisode => "first_episode",
         }
+    }
+
+    pub(crate) fn parse(value: &str) -> Option<NewSeasons> {
+        [
+            NewSeasons::All,
+            NewSeasons::None,
+            NewSeasons::Future,
+            NewSeasons::FirstEpisode,
+        ]
+        .into_iter()
+        .find(|mode| mode.as_str() == value)
+    }
+
+    /// The mode of a stored column: `NULL` is `all`, and an unknown value
+    /// monitors no new season, as in Elixir.
+    pub(crate) fn stored(value: Option<&str>) -> NewSeasons {
+        value.map_or(NewSeasons::All, |v| {
+            NewSeasons::parse(v).unwrap_or(NewSeasons::None)
+        })
     }
 }
 
 /// Elixir `Monitoring.@monitoring_presets`. Every preset but `none` leaves
-/// season 0 (specials) unmonitored.
+/// season 0 (specials) unmonitored. `FirstEpisode` is not in Elixir.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "snake_case")]
 #[schema(as = LibraryMonitoringPreset)]
 pub enum MonitoringPreset {
     /// Every episode.
@@ -90,8 +119,10 @@ pub enum MonitoringPreset {
     Missing,
     /// Episodes with files.
     Existing,
-    /// Episodes not aired yet.
+    /// Episodes not aired yet, and every episode announced later.
     Future,
+    /// The first episode alone.
+    FirstEpisode,
     /// Nothing.
     None,
 }
@@ -103,7 +134,24 @@ impl MonitoringPreset {
             MonitoringPreset::Missing => "missing",
             MonitoringPreset::Existing => "existing",
             MonitoringPreset::Future => "future",
+            MonitoringPreset::FirstEpisode => "first_episode",
             MonitoringPreset::None => "none",
+        }
+    }
+
+    /// What `current` becomes once this preset is applied. `Future` and
+    /// `FirstEpisode` bring their own mode, and the other presets leave it for
+    /// the plain one closest to what they ask; `all` and `none` are the user's
+    /// own choice and stay, as in Elixir.
+    fn new_seasons(self, current: NewSeasons) -> NewSeasons {
+        match (self, current) {
+            (MonitoringPreset::Future, _) => NewSeasons::Future,
+            (MonitoringPreset::FirstEpisode, _) => NewSeasons::FirstEpisode,
+            (MonitoringPreset::All | MonitoringPreset::Missing, NewSeasons::Future) => {
+                NewSeasons::All
+            }
+            (_, NewSeasons::Future | NewSeasons::FirstEpisode) => NewSeasons::None,
+            (_, current) => current,
         }
     }
 }
@@ -266,6 +314,61 @@ fn require_editor(p: &Principal) -> Result<(), LibraryError> {
     } else {
         Err(LibraryError::Forbidden)
     }
+}
+
+async fn write_new_seasons(
+    txn: &DatabaseTransaction,
+    id: Uuid,
+    mode: NewSeasons,
+    now: UtcSeconds,
+) -> Result<(), DbError> {
+    media_items::Entity::update_many()
+        .col_expr(
+            media_items::Column::MonitorNewSeasons,
+            Expr::value(Some(mode.as_str().to_owned())),
+        )
+        .col_expr(media_items::Column::UpdatedAt, Expr::value(now))
+        .filter(media_items::Column::Id.eq(DbUuid(id)))
+        .exec(txn)
+        .await?;
+    Ok(())
+}
+
+/// Lets a season set by hand decide over the `future` and `first_episode`
+/// modes, which otherwise overrule it for episodes listed later: turning the
+/// newest season off means its next episodes too, and turning the first one on
+/// means the rest of it.
+async fn follow_season_choice(
+    txn: &DatabaseTransaction,
+    id: Uuid,
+    season: i32,
+    monitored: bool,
+    now: UtcSeconds,
+) -> Result<(), DbError> {
+    let Some(show) = media_items::Entity::find_by_id(DbUuid(id)).one(txn).await? else {
+        return Ok(());
+    };
+    let current = NewSeasons::stored(show.monitor_new_seasons.as_deref());
+    let (edge, mode) = match (current, monitored) {
+        (NewSeasons::Future, false) => (episodes::Column::SeasonNumber.max(), NewSeasons::All),
+        (NewSeasons::FirstEpisode, true) => {
+            (episodes::Column::SeasonNumber.min(), NewSeasons::None)
+        }
+        _ => return Ok(()),
+    };
+    let edge: Option<i32> = episodes::Entity::find()
+        .select_only()
+        .column_as(edge, "edge")
+        .filter(episodes::Column::MediaItemId.eq(DbUuid(id)))
+        .filter(episodes::Column::SeasonNumber.gt(0))
+        .into_tuple::<Option<i32>>()
+        .one(txn)
+        .await?
+        .flatten();
+    if edge == Some(season) {
+        write_new_seasons(txn, id, mode, now).await?;
+    }
+    Ok(())
 }
 
 /// Writes `new` over `row`'s audited fields (and `updated_at`) when they
@@ -632,6 +735,7 @@ impl Library {
             .db
             .write_txn(move |txn| {
                 Box::pin(async move {
+                    follow_season_choice(txn, id, season, monitored, now).await?;
                     Ok(episodes::Entity::update_many()
                         .col_expr(episodes::Column::Monitored, Expr::value(monitored))
                         .col_expr(episodes::Column::UpdatedAt, Expr::value(now))
@@ -650,8 +754,10 @@ impl Library {
     /// Elixir `Monitoring.apply_episode_monitoring/2`: rewrites every
     /// episode's `monitored` flag from `preset`, returning how many were
     /// written (all of them). An episode "has files" when a file not in the
-    /// trash is linked to it, extras included; "future" is after `p`'s today.
-    /// TV shows only (`Invalid` otherwise).
+    /// trash is linked to it, extras included; "future" is after `p`'s today,
+    /// or undated and after everything that aired (Elixir leaves undated
+    /// episodes out). Also sets what later episodes do
+    /// (`MonitoringPreset::new_seasons`). TV shows only (`Invalid` otherwise).
     pub async fn apply_episode_monitoring(
         &self,
         p: &Principal,
@@ -678,14 +784,30 @@ impl Library {
                         .all(txn)
                         .await?;
                     let files = episode_files(txn, id).await?;
+                    if let Some(show) = media_items::Entity::find_by_id(DbUuid(id)).one(txn).await?
+                    {
+                        let current = NewSeasons::stored(show.monitor_new_seasons.as_deref());
+                        let mode = preset.new_seasons(current);
+                        if mode != current {
+                            write_new_seasons(txn, id, mode, now).await?;
+                        }
+                    }
+                    let aired = Aired::of(eps.iter().map(aired_key), today);
+                    let first = eps
+                        .iter()
+                        .filter(|e| e.season_number > 0)
+                        .min_by_key(|e| (e.season_number, e.episode_number))
+                        .map(|e| e.id);
                     let (on, off): (Vec<_>, Vec<_>) = eps.iter().partition(|e| {
                         let real = e.season_number > 0;
                         let has_files = files.contains_key(&e.id.0);
-                        let future = e.air_date.is_some_and(|d| d.0 > today);
+                        let (season, episode, date) = aired_key(e);
+                        let future = aired.is_future(season, episode, date, today);
                         match preset {
                             MonitoringPreset::All => real,
                             MonitoringPreset::None => false,
                             MonitoringPreset::Future => real && future,
+                            MonitoringPreset::FirstEpisode => Some(e.id) == first,
                             MonitoringPreset::Missing => real && (!has_files || future),
                             MonitoringPreset::Existing => real && has_files,
                         }
@@ -718,6 +840,49 @@ impl Library {
         );
         self.publish(ItemUpdated { id });
         Ok(written)
+    }
+
+    /// [`Library::apply_episode_monitoring`] on every show of `ids` that `p`
+    /// may see, skipping the rest and movies; returns how many shows it was
+    /// applied to.
+    pub async fn apply_episode_monitoring_batch(
+        &self,
+        p: &Principal,
+        ids: &[Uuid],
+        preset: MonitoringPreset,
+    ) -> Result<u64, LibraryError> {
+        require_editor(p)?;
+        let mut seen = HashSet::new();
+        let ids: Vec<DbUuid> = ids
+            .iter()
+            .filter(|id| seen.insert(**id))
+            .map(|id| DbUuid(*id))
+            .collect();
+        let mut shows: Vec<DbUuid> = Vec::new();
+        for chunk in ids.chunks(ID_CHUNK) {
+            let found: Vec<DbUuid> = scope::restrict(
+                media_items::Entity::find()
+                    .select_only()
+                    .column(media_items::Column::Id)
+                    .filter(media_items::Column::Id.is_in(chunk.to_vec()))
+                    .filter(media_items::Column::Type.eq("tv_show")),
+                p,
+            )
+            .into_tuple()
+            .all(self.db.conn())
+            .await?;
+            shows.extend(found);
+        }
+        let mut applied = 0;
+        for id in shows {
+            match self.apply_episode_monitoring(p, id.0, preset).await {
+                Ok(_) => applied += 1,
+                // Deleted since the selection was read.
+                Err(LibraryError::NotFound) => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(applied)
     }
 
     /// Sets `monitored` on the items of `ids` that `p` may see, skipping the
