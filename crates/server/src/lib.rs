@@ -6,6 +6,7 @@ mod database;
 pub mod error_tracker;
 mod features;
 pub mod graphql;
+mod https;
 pub mod logging;
 mod secret_keys;
 pub mod service;
@@ -23,7 +24,7 @@ use std::time::Duration;
 use axum::Router;
 use axum::http::{HeaderName, Method, header};
 use axum::routing::get;
-use axum::serve::{Listener, ListenerExt as _};
+use axum::serve::{Listener as _, ListenerExt as _};
 use mydia_config::{
     ConfigError, ConfigHandle, ConfigValidator, LoadOptions, SettingsRegistry, load_bootstrap,
     load_with_validators,
@@ -35,11 +36,9 @@ use mydia_graphql::GraphqlHandle;
 use mydia_http::metrics::HttpMetrics;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature, ProvideCtx, api_router};
-use rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject};
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::TcpListener;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
-use tokio_rustls::TlsAcceptor;
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::cors::{Any, CorsLayer};
 
@@ -372,7 +371,7 @@ pub async fn run_with(
     })?;
     let https = match &certificate {
         Some(info) if player_enabled => {
-            let acceptor = tls_acceptor(info)?;
+            let acceptor = https::tls_acceptor(info)?;
             let target = SocketAddr::new(ip, https_port);
             let tls_listener =
                 TcpListener::bind(target)
@@ -390,7 +389,7 @@ pub async fn run_with(
             tracing::info!(%https_addr, "mydia HTTPS listening");
             // `tap_io` gives the custom listener axum's generic
             // `ConnectInfo<SocketAddr>` implementation.
-            Some(TlsListener::new(tls_listener, acceptor).tap_io(|_| {}))
+            Some(https::TlsListener::new(tls_listener, acceptor).tap_io(|_| {}))
         }
         _ => None,
     };
@@ -437,7 +436,7 @@ pub async fn run_with(
             };
             let https = axum::serve(
                 tls_listener,
-                router.into_make_service_with_connect_info::<SocketAddr>(),
+                https::mark_secure(router).into_make_service_with_connect_info::<SocketAddr>(),
             )
             .with_graceful_shutdown(wait_for_shutdown(shutdown_rx));
             let http = http.into_future();
@@ -511,74 +510,6 @@ async fn watch_tool_config_reloads(
                 Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
             },
         }
-    }
-}
-
-#[expect(deprecated, reason = "ring is the TLS provider this build ships")]
-fn tls_acceptor(info: &mydia_remote_access::CertificateInfo) -> Result<TlsAcceptor, BootError> {
-    // The ring provider is already installed by mydia-net in normal runs;
-    // installing it again is a no-op.
-    #[expect(
-        deprecated,
-        reason = "the ring provider iroh's TLS uses; the post-quantum one needs aws-lc-rs"
-    )]
-    let _ = rustls::crypto::ring::default_provider().install_default();
-    let fail = |message: String| BootError::Tls(message);
-    let cert_bytes = std::fs::read(&info.cert_path)
-        .map_err(|e| fail(format!("cannot read {}: {e}", info.cert_path.display())))?;
-    let certs: Vec<CertificateDer<'static>> = CertificateDer::pem_slice_iter(&cert_bytes)
-        .collect::<Result<_, _>>()
-        .map_err(|e| fail(format!("invalid certificate: {e}")))?;
-    let key_bytes = std::fs::read(&info.key_path)
-        .map_err(|e| fail(format!("cannot read {}: {e}", info.key_path.display())))?;
-    let key = PrivateKeyDer::from_pem_slice(&key_bytes)
-        .map_err(|e| fail(format!("invalid private key: {e}")))?;
-    let mut config = rustls::ServerConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_safe_default_protocol_versions()
-    .map_err(|e| fail(format!("TLS protocol versions: {e}")))?
-    .with_no_client_auth()
-    .with_single_cert(certs, key)
-    .map_err(|e| fail(format!("invalid certificate and key: {e}")))?;
-    config.alpn_protocols = vec![b"http/1.1".to_vec()];
-    Ok(TlsAcceptor::from(Arc::new(config)))
-}
-
-/// A TCP listener that completes the TLS handshake before handing a
-/// connection to axum.
-struct TlsListener {
-    inner: TcpListener,
-    acceptor: TlsAcceptor,
-}
-
-impl TlsListener {
-    fn new(inner: TcpListener, acceptor: TlsAcceptor) -> Self {
-        Self { inner, acceptor }
-    }
-}
-
-impl Listener for TlsListener {
-    type Io = tokio_rustls::server::TlsStream<TcpStream>;
-    type Addr = SocketAddr;
-
-    async fn accept(&mut self) -> (Self::Io, Self::Addr) {
-        loop {
-            match self.inner.accept().await {
-                Ok((stream, addr)) => match self.acceptor.accept(stream).await {
-                    Ok(tls) => return (tls, addr),
-                    Err(error) => tracing::debug!(%error, "HTTPS handshake failed"),
-                },
-                Err(error) => {
-                    tracing::error!(%error, "HTTPS accept error");
-                    tokio::time::sleep(Duration::from_secs(1)).await;
-                }
-            }
-        }
-    }
-
-    fn local_addr(&self) -> io::Result<SocketAddr> {
-        self.inner.local_addr()
     }
 }
 

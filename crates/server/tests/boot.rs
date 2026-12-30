@@ -1226,28 +1226,96 @@ async fn https_listener_serves_the_self_signed_certificate() {
     assert!(dir.join("mydia-self-signed.pem").exists());
     assert!(dir.join("mydia-self-signed-key.pem").exists());
 
-    // Connect with rustls and accept the self-signed certificate.
-    let _ = rustls::crypto::ring::default_provider().install_default();
-    let verifier = Arc::new(NoVerifier);
-    let config = rustls::ClientConfig::builder()
-        .dangerous()
-        .with_custom_certificate_verifier(verifier)
-        .with_no_client_auth();
-    let connector = tokio_rustls::TlsConnector::from(Arc::new(config));
-    let stream = TcpStream::connect(https_addr).await.unwrap();
-    let name = rustls::pki_types::ServerName::try_from("localhost").unwrap();
-    let mut tls = connector.connect(name, stream).await.unwrap();
-    tls.write_all(b"GET /api/v1/health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
-        .await
-        .unwrap();
-    let mut response = Vec::new();
-    tls.read_to_end(&mut response).await.unwrap();
-    let response = String::from_utf8_lossy(&response);
+    let response = https_get(https_addr, "/api/v1/health", "localhost").await;
     assert_eq!(status(&response), 200, "{response}");
     assert!(response.contains("\"status\":\"ok\""), "{response}");
 
     let _ = stop.send(());
     server.handle.await.unwrap().unwrap();
+}
+
+/// A client that connects and never starts its handshake holds up nobody.
+#[tokio::test]
+async fn a_silent_https_client_does_not_block_the_others() {
+    let db = TestDb::empty(Backend::Sqlite).await;
+    let (server, stop) = start(&db).await;
+    let https_addr = server.https_addr.unwrap();
+
+    let silent = TcpStream::connect(https_addr).await.unwrap();
+    let response = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        https_get(https_addr, "/api/v1/health", "localhost"),
+    )
+    .await
+    .expect("a second client is served while the first says nothing");
+    assert_eq!(status(&response), 200, "{response}");
+    drop(silent);
+
+    let _ = stop.send(());
+    server.handle.await.unwrap().unwrap();
+}
+
+/// Links follow the scheme the client used: the HTTPS listener's are `https`,
+/// the HTTP one's stay `http`.
+#[tokio::test]
+async fn requests_over_https_have_an_https_origin() {
+    let db = TestDb::empty(Backend::Sqlite).await;
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let features: Vec<Arc<dyn Feature>> = vec![Arc::new(OriginFeature)];
+    let server = run_with(options(&db), features, async {
+        let _ = stopped.await;
+    })
+    .await
+    .unwrap();
+
+    let https_addr = server.https_addr.unwrap();
+    let response = https_get(https_addr, "/probe/origin", "mydia.lan:4443").await;
+    assert!(response.ends_with("https://mydia.lan:4443"), "{response}");
+    let response = https_get(https_addr, "/probe/origin", "mydia.lan").await;
+    assert!(response.ends_with("https://mydia.lan"), "{response}");
+    let response = fetch(server.addr, "/probe/origin").await;
+    assert!(response.ends_with("http://localhost"), "{response}");
+
+    let _ = stop.send(());
+    server.handle.await.unwrap().unwrap();
+}
+
+/// Answers with the origin links would use.
+struct OriginFeature;
+
+impl Feature for OriginFeature {
+    fn name(&self) -> &'static str {
+        "origin-probe"
+    }
+
+    fn browser_routes(&self) -> Router<AppState> {
+        Router::new().route(
+            "/probe/origin",
+            get(
+                |uri: axum::http::Uri, headers: axum::http::HeaderMap| async move {
+                    mydia_http::request_origin(&uri, &headers).unwrap_or_default()
+                },
+            ),
+        )
+    }
+}
+
+/// `GET path` over TLS, accepting the self-signed certificate.
+async fn https_get(addr: SocketAddr, path: &str, host: &str) -> String {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let config = rustls::ClientConfig::builder()
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(NoVerifier))
+        .with_no_client_auth();
+    let connector = tokio_rustls::TlsConnector::from(Arc::new(config));
+    let stream = TcpStream::connect(addr).await.unwrap();
+    let name = rustls::pki_types::ServerName::try_from("localhost").unwrap();
+    let mut tls = connector.connect(name, stream).await.unwrap();
+    let head = format!("GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n");
+    tls.write_all(head.as_bytes()).await.unwrap();
+    let mut response = Vec::new();
+    tls.read_to_end(&mut response).await.unwrap();
+    String::from_utf8_lossy(&response).into_owned()
 }
 
 #[derive(Debug)]
