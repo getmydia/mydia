@@ -379,13 +379,19 @@ fn player_paths_match_whole_segments() {
         "/api/v1/media/7/thumbnails.vtt",
         "/api/v1/media/7/thumbnails.jpg",
         "/api/player/v1/sync",
+        "/api/v1/streaming/dashboard",
+        "/api/v1/streaming/jobs/7",
+        "/api/v1/streaming/items/7/transcodes",
+        "/api/v1/streaming/files/7/transcodes",
+        "/api/v1/remote-access/claims",
     ] {
         assert!(player_switch::is_player_path(path), "{path}");
     }
     for path in [
         "/",
         "/players",
-        "/api/v1/streaming/x",
+        "/api/v1/streaming/stream-link",
+        "/stream/token/film.mkv",
         "/api/v1/downloads",
         "/api/v1/media/7",
         "/api/v1/media/7/files",

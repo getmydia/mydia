@@ -372,3 +372,18 @@ test("add_items_dialog_searches_and_adds", async () => {
     media_item_ids: [AKIRA],
   });
 });
+
+test("player_off_hides_play_all", async () => {
+  stubApi(
+    base("user", {
+      "GET /api/v1/shell/flags": { body: { player_enabled: false, import_lists_enabled: true } },
+      [`GET /api/v1/collections/${MANUAL}`]: { body: collection() },
+      [`GET /api/v1/collections/${MANUAL}/items`]: { body: ITEMS },
+    }),
+  );
+  renderApp(`/collections/${MANUAL}`);
+  await waitFor(() => expect(document.getElementById("collection-items")).not.toBeNull());
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: "Play All" })).not.toBeInTheDocument(),
+  );
+});

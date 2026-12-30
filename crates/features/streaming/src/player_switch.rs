@@ -61,15 +61,30 @@ pub fn set_for_test(on: bool) {
 
 /// Whether `path` belongs to a player surface: `/player`, `/api/graphql`
 /// (and `/api/graphiql`), `/api/v1/{stream,hls,playback,download}`,
-/// `/api/v1/media/:id/thumbnails*` and `/api/player/v1`. Prefixes match whole
+/// `/api/v1/media/:id/thumbnails*`, `/api/player/v1`, and what the player's
+/// own pages and the pre-transcode menu call: `/api/v1/remote-access` and
+/// `/api/v1/streaming/{dashboard,jobs,items,files}`. Prefixes match whole
 /// path segments, as `Plug.Router` scopes do.
+///
+/// Stream links (`/api/v1/streaming/stream-link` and `/stream/:token/:name`)
+/// are not among them: they are for VLC, mpv and the like, as in Elixir.
 pub fn is_player_path(path: &str) -> bool {
     let mut segments = path.split('/').filter(|s| !s.is_empty());
     match (segments.next(), segments.next(), segments.next()) {
         (Some("player"), ..)
         | (Some("api"), Some("graphql" | "graphiql"), _)
-        | (Some("api"), Some("v1"), Some("stream" | "hls" | "playback" | "download"))
+        | (
+            Some("api"),
+            Some("v1"),
+            Some("stream" | "hls" | "playback" | "download" | "remote-access"),
+        )
         | (Some("api"), Some("player"), Some("v1")) => true,
+        (Some("api"), Some("v1"), Some("streaming")) => {
+            matches!(
+                segments.next(),
+                Some("dashboard" | "jobs" | "items" | "files")
+            )
+        }
         (Some("api"), Some("v1"), Some("media")) => {
             let _id = segments.next();
             segments.next().is_some_and(|s| s.starts_with("thumbnails"))

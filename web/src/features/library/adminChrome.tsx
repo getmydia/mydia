@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useHubPages } from "../../app/player";
 import { useT } from "../../i18n";
 import { ApiFailure } from "../accounts/adminUi";
 import { errorMessage } from "../accounts/messages";
@@ -182,7 +183,7 @@ export function AdminPage({
 }) {
   const t = useT();
   const current = PAGES.find((p) => p.key === page) as Page;
-  const tabs = PAGES.filter((p) => p.hub === current.hub);
+  const tabs = useHubPages(PAGES, current.hub);
   const hub = hubLabel(t, current.hub);
   const aria = t("%{hub} pages", { hub });
   return (

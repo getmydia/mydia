@@ -192,3 +192,18 @@ test("preset_gallery_adds_a_preset", async () => {
   fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
   expect(await screen.findByText('Added "1980s"')).toBeInTheDocument();
 });
+
+test("player_off_hides_play_all", async () => {
+  stubApi(
+    base("admin", {
+      "GET /api/v1/shell/flags": { body: { player_enabled: false, import_lists_enabled: true } },
+      "GET /api/v1/collections": { body: [collection()] },
+    }),
+  );
+  renderApp("/collections");
+  expect(await screen.findByRole("heading", { level: 3, name: "Weekend" })).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByTitle("Play All")).not.toBeInTheDocument());
+  fireEvent.click(screen.getByRole("button", { name: "List" }));
+  await waitFor(() => expect(document.getElementById("collections-list")).not.toBeNull());
+  expect(screen.queryByTitle("Play All")).not.toBeInTheDocument();
+});
