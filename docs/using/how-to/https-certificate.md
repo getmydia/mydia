@@ -9,7 +9,7 @@ You need:
 - A domain name that points at your server's public IP address. A dynamic DNS name works too.
 - Port 443 reachable from the internet, and free on your router.
 
-Use a [reverse proxy](reverse-proxy.md) instead if you already run one, if you host other services on port 443, or if your domain goes through Cloudflare's proxy. If your provider blocks port 443 or puts you behind carrier-grade NAT, Let's Encrypt cannot reach your server this way.
+Use a [reverse proxy](reverse-proxy.md) instead if you already run one, if you host other services on port 443, or if your domain goes through Cloudflare's proxy. If your provider blocks port 443 or puts you behind carrier-grade NAT, Let's Encrypt cannot reach your server this way. To reach Mydia only from your own devices, use [Tailscale](tailscale.md), which needs no domain or open port.
 
 The mobile player does not need any of this: a [paired device](remote-access.md) already connects securely.
 

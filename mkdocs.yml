@@ -131,6 +131,7 @@ nav:
           - using/how-to/postgresql.md
           - using/how-to/reverse-proxy.md
           - using/how-to/https-certificate.md
+          - using/how-to/tailscale.md
           - using/how-to/backup-restore.md
           - using/how-to/update-mydia.md
           - using/how-to/monitor-and-logs.md
