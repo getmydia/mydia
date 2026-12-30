@@ -709,6 +709,8 @@
       
         
       
+        
+      
     
     
     
@@ -1369,6 +1371,34 @@
     
   
     Putting Mydia Behind a Reverse Proxy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/https-certificate/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTPS With Your Own Domain
   
 
     
@@ -4456,6 +4486,16 @@ Before 1.0 these were <code>SECRET_KEY_BASE</code> and <code>GUARDIAN_SECRET_KEY
 <td><code>HTTPS_PORT</code></td>
 <td>HTTPS server port (also used for URL generation)</td>
 <td><code>4443</code></td>
+</tr>
+<tr>
+<td><code>ACME_DOMAIN</code></td>
+<td>Domain name to get a trusted HTTPS certificate for, from Let's Encrypt. Public port 443 has to reach <code>HTTPS_PORT</code>. Setting it accepts the certificate authority's terms. See <a href="../../how-to/https-certificate/">HTTPS With Your Own Domain</a></td>
+<td>(unset)</td>
+</tr>
+<tr>
+<td><code>ACME_DIRECTORY_URL</code></td>
+<td>Another ACME certificate authority, or Let's Encrypt's staging service</td>
+<td>Let's Encrypt</td>
 </tr>
 <tr>
 <td><code>LISTEN_ADDRESS</code></td>

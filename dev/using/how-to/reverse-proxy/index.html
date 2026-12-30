@@ -16,7 +16,7 @@
         <link rel="prev" href="../postgresql/">
       
       
-        <link rel="next" href="../backup-restore/">
+        <link rel="next" href="../https-certificate/">
       
       
         
@@ -645,6 +645,8 @@
       
         
           
+        
+      
         
       
         
@@ -1559,6 +1561,34 @@
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../https-certificate/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTPS With Your Own Domain
+  
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -3818,6 +3848,7 @@
 
 <h1 id="putting-mydia-behind-a-reverse-proxy">Putting Mydia Behind a Reverse Proxy</h1>
 <p>This guide covers configuring Nginx, Traefik, or Caddy in front of Mydia, including the HTTPS and live-update settings a reverse proxy needs.</p>
+<p>If Mydia is the only service on your domain, it can <a href="../https-certificate/">get its own HTTPS certificate</a> and needs no proxy.</p>
 <h2 id="reverse-proxy-configuration">Reverse Proxy Configuration</h2>
 <h3 id="nginx">Nginx</h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="k">server</span><span class="w"> </span><span class="p">{</span>
@@ -3950,13 +3981,13 @@ would not reach pages served by a different instance. See
         
         
           
-          <a href="../backup-restore/" class="md-footer__link md-footer__link--next" aria-label="Next: Backing Up and Restoring Mydia">
+          <a href="../https-certificate/" class="md-footer__link md-footer__link--next" aria-label="Next: HTTPS With Your Own Domain">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
               </span>
               <div class="md-ellipsis">
-                Backing Up and Restoring Mydia
+                HTTPS With Your Own Domain
               </div>
             </div>
             <div class="md-footer__button md-icon">
