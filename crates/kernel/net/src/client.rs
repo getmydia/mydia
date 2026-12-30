@@ -3,7 +3,7 @@
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Once, PoisonError, RwLock};
+use std::sync::{Arc, LazyLock, Once, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
@@ -153,6 +153,35 @@ fn install_crypto_provider() {
     });
 }
 
+/// A client builder that trusts the machine's CA certificates, or Mozilla's,
+/// built into the binary, when the machine has none: a minimal Linux without
+/// the `ca-certificates` package, where every client would fail to build.
+fn client_builder() -> reqwest::ClientBuilder {
+    static SYSTEM_ROOTS: LazyLock<bool> = LazyLock::new(|| {
+        let built = reqwest::Client::builder().no_proxy().build();
+        if let Err(error) = &built {
+            tracing::warn!(
+                ?error,
+                "cannot use this system's CA certificates; using the built-in ones"
+            );
+        }
+        built.is_ok()
+    });
+    install_crypto_provider();
+    let builder = reqwest::Client::builder();
+    if *SYSTEM_ROOTS {
+        builder
+    } else {
+        builder.tls_certs_only(built_in_roots())
+    }
+}
+
+fn built_in_roots() -> impl Iterator<Item = reqwest::Certificate> {
+    webpki_root_certs::TLS_SERVER_ROOT_CERTS
+        .iter()
+        .filter_map(|der| reqwest::Certificate::from_der(der).ok())
+}
+
 fn build_clients(
     rule: Option<&ProxyRule>,
     category: Egress,
@@ -160,9 +189,8 @@ fn build_clients(
     vpn_auth: Option<&str>,
     resolve: Option<(&str, SocketAddr)>,
 ) -> Clients {
-    install_crypto_provider();
     let builder = || {
-        let mut builder = reqwest::Client::builder()
+        let mut builder = client_builder()
             .user_agent(user_agent())
             // Proxies come from the rule alone, never from the process
             // environment behind its back.
@@ -223,8 +251,7 @@ pub(crate) fn proxy_test_client(
     connect: Duration,
     answer: Duration,
 ) -> reqwest::Result<reqwest::Client> {
-    install_crypto_provider();
-    reqwest::Client::builder()
+    client_builder()
         .user_agent(user_agent())
         .no_proxy()
         .proxy(proxy)

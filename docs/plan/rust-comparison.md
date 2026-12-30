@@ -137,7 +137,7 @@ mydia service uninstall   # stop and remove it
 
 Service management is macOS/Windows only; Linux containers manage their own lifecycle. `tools.ffmpeg_path`, `tools.ffprobe_path` and `tools.fpcalc_path` override the provisioned copy and `PATH` (lookup order: setting, `<data root>/tools/`, `PATH`). Linux and Docker defaults are unchanged.
 
-The built-in VPN needs the Linux container image and reports `unsupported_platform` elsewhere. Hardware transcoding (VAAPI) is Linux only; other systems transcode in software. Without an `openssl` binary the server makes its self-signed HTTPS certificate itself.
+The built-in VPN needs the Linux container image and reports `unsupported_platform` elsewhere. Hardware transcoding (VAAPI) is Linux only; other systems transcode in software. The server makes its self-signed HTTPS certificate itself and needs no `openssl` binary.
 
 ### Native release binaries
 

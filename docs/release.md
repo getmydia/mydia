@@ -102,7 +102,7 @@ Wasmtime compiles plugins in-process under the hardened runtime. Exercise one on
     "$RELEASE_DIR/mydia" --data-dir "$DATA" serve
   ```
 - [ ] Finish setup and sign in at `http://localhost:4000/`, open `/plugins/release-check`. The page shows `{"error":"no route"}`, the fixture's own answer for `/`, which proves that its handler ran in Wasmtime. The plugin's logs under `/admin/plugins` show `on-http ok` and no runtime/JIT error. Stop the server with Ctrl-C.
-- [ ] Only if a plugin fails to start with a memory/JIT error under the hardened runtime, add `com.apple.security.cs.allow-unsigned-executable-memory` to `.github/macos-entitlements.plist` alongside `com.apple.security.cs.allow-jit`, merge it, and publish a new version.
+- [ ] If the server dies instead (`Killed: 9`, and a crash report with `Code Signature Invalid`), the binary lost an entitlement: `codesign -d --entitlements - mydia` must list both of `.github/macos-entitlements.plist`. `scripts/server-smoke.sh` runs a plugin on the signed binary in CI, so it fails there first.
 
 ### Windows
 

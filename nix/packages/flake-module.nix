@@ -124,7 +124,6 @@
               pkgs.chromaprint # fpcalc, for intro detection
               pkgs.coreutils
               pkgs.libva-utils # vainfo, which the hardware probe parses
-              pkgs.openssl # the self-signed certificate
               (import ./rqbit.nix { inherit pkgs; })
               pkgs.runtimeShellPackage # sh, for the torrent client's watchdog
             ];
