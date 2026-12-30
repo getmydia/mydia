@@ -313,6 +313,11 @@ impl Guest {
         store: &mut Store<State>,
         deadline: Instant,
     ) -> Result<bindings::Cardigann, CallError> {
+        // `timeout_at` runs the guest first, and a fast one can finish before
+        // it yields.
+        if Instant::now() >= deadline {
+            return Err(CallError::Deadline);
+        }
         match timeout_at(deadline, self.pre.instantiate_async(&mut *store)).await {
             Err(_) => Err(CallError::Deadline),
             Ok(Err(_)) if store.data().memory.refused => Err(CallError::MemoryLimit),
