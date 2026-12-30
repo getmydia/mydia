@@ -172,8 +172,8 @@ defmodule Mydia.Downloads.TorrentFetch do
   # Delimiters RFC 3986 allows in a path segment stay as they are: escaping one
   # changes the link. Some indexers put their parameters in the path, as in
   # "/getnzb/<id>.nzb&i=<user>&r=<key>", and answer an escaped "&" or "=" as if
-  # the credentials were missing. "%" stays too, so an escaped link is not
-  # escaped twice.
+  # the credentials were missing. An escape ("%20") stays too, so it is not
+  # escaped twice; a "%" that starts none is escaped itself.
   defp encode_url(url) when is_binary(url) do
     case URI.parse(url) do
       %URI{path: nil} = uri ->
@@ -187,7 +187,9 @@ defmodule Mydia.Downloads.TorrentFetch do
           path
           |> String.split("/")
           |> Enum.map_join("/", fn segment ->
-            URI.encode(segment, &path_char?/1)
+            segment
+            |> String.replace(~r/%(?![0-9A-Fa-f]{2})/, "%25")
+            |> URI.encode(&path_char?/1)
           end)
 
         URI.to_string(%{uri | path: encoded_path})

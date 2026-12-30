@@ -328,6 +328,30 @@ defmodule Mydia.DownloadsTest do
       assert download.download_client_id == "mock-file-id"
     end
 
+    test "escapes a literal percent sign and leaves an escaped character alone", %{
+      search_result: search_result
+    } do
+      bypass = Bypass.open()
+
+      Bypass.expect(bypass, fn conn ->
+        case conn.request_path do
+          "/dl/100%25%20Movie%20%5B2008%5D%25.nzb" ->
+            Plug.Conn.resp(conn, 200, "d8:announce0:4:infod6:lengthi42e4:name8:test.binee")
+
+          _ ->
+            Plug.Conn.resp(conn, 404, "not found")
+        end
+      end)
+
+      url_result = %{
+        search_result
+        | download_url: "http://localhost:#{bypass.port}/dl/100% Movie%20[2008]%.nzb"
+      }
+
+      assert {:ok, download} = Downloads.initiate_download(url_result)
+      assert download.download_client_id == "mock-file-id"
+    end
+
     test "a relative redirect to a login page fails the download without raising", %{
       search_result: search_result
     } do
