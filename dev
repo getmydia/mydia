@@ -404,7 +404,7 @@ case "$COMMAND" in
                 # mean the two replacing each other on every load and playback
                 # cycle. Flutter's own build prints that its service worker is
                 # deprecated and slated for removal.
-                in_shell_sh "cd player && flutter build web --release --base-href /player/ --tree-shake-icons --pwa-strategy=none"
+                in_shell_sh "cd player && flutter build web --release --base-href /player/ --tree-shake-icons --no-web-resources-cdn --pwa-strategy=none"
                 echo -e "${GREEN}Built player/build/web.${NC} './dev restart' serves it at /player."
                 ;;
             icons)

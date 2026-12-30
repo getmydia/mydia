@@ -69,11 +69,15 @@
       # service worker registration, and web/sw.js needs the app's own scope to
       # intercept media requests over p2p. With Flutter's worker on, the two would
       # replace each other on every load and playback cycle.
+      #
+      # --no-web-resources-cdn: by default the page loads CanvasKit from
+      # www.gstatic.com, so the player would not start without internet access.
       webPlayer = (ciPlayer.mkPlayerCheck {
         name = "mydia-web-player";
         script = ''
           flutter build web --release --base-href /player/ \
             --tree-shake-icons \
+            --no-web-resources-cdn \
             --pwa-strategy=none
           cp -r build/web/. $out/
           rm $out/log
