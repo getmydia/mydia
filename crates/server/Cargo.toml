@@ -82,10 +82,13 @@ mydia-library = { path = "../features/library", features = ["test-support"] }
 tokio = { workspace = true, features = ["rt-multi-thread", "net", "io-util", "time"] }
 tokio-stream.workspace = true
 sea-orm.workspace = true
+rcgen = { workspace = true, features = ["x509-parser"] }
 regex.workspace = true
+sha2.workspace = true
 tempfile.workspace = true
 tower.workspace = true
 uuid.workspace = true
+x509-parser.workspace = true
 
 [lints]
 workspace = true

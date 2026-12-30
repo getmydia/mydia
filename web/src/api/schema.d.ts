@@ -9823,8 +9823,8 @@ export interface components {
             fix_path: string;
             /**
              * @description The condition: `built_in_blocked`, `vpn_down`, `vpn_config_moved`,
-             *     `built_in_low_disk`, `all_download_clients_down`, `all_indexers_down`
-             *     or `library_root_missing:<id>`.
+             *     `built_in_low_disk`, `all_download_clients_down`, `all_indexers_down`,
+             *     `https_certificate` or `library_root_missing:<id>`.
              */
             key: string;
             /**

@@ -29,6 +29,7 @@ If you are starting from nothing, begin with a
 - [Plugin sources](plugin-sources.md) - add a third-party plugin catalog
 - [PostgreSQL support](postgresql.md) - run Mydia on PostgreSQL instead of SQLite
 - [Reverse proxy](reverse-proxy.md) - put Mydia behind Nginx, Traefik, or Caddy
+- [HTTPS with your own domain](https-certificate.md) - get a trusted certificate from Let's Encrypt without a reverse proxy
 - [Backup and restore](backup-restore.md) - back up and restore the database and configuration
 - [Updating Mydia](update-mydia.md) - update your installation or track a pre-release build
 - [Monitoring and logs](monitor-and-logs.md) - check health and view logs

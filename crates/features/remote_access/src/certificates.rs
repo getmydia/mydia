@@ -208,7 +208,7 @@ fn generate_in_process(cert_path: &Path, key_path: &Path) -> Result<(), String> 
 }
 
 /// Writes a file only its owner can read, from the moment it exists.
-fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write as _;
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create(true).truncate(true);
