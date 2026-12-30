@@ -606,7 +606,7 @@ async fn move_to_container(path: &str, root: &str, container: &str) -> Result<()
     if tokio::fs::rename(path, &dest).await.is_ok() {
         return Ok(());
     }
-    tokio::fs::copy(path, &dest)
+    crate::storage::copy_contents(Path::new(path), Path::new(&dest))
         .await
         .map_err(|e| e.to_string())?;
     match tokio::fs::remove_file(path).await {

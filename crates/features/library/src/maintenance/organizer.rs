@@ -362,7 +362,7 @@ async fn atomic_copy_local(source: &str, dest: &str) -> Result<(), String> {
     let tmp = partial_path(dest);
     let _ = tokio::fs::remove_file(&tmp).await;
     let result: Result<(), String> = async {
-        tokio::fs::copy(source, &tmp)
+        storage::copy_contents(Path::new(source), &tmp)
             .await
             .map_err(|e| format!("copy_failed:{e}"))?;
         let src_len = tokio::fs::metadata(source)
