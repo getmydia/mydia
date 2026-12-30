@@ -21,6 +21,11 @@ use crate::BootError;
 /// How long a client may take over its TLS handshake.
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// How many clients may be in their handshake at once, well under the 1024 open
+/// files a process often gets. One more is dropped: that turns some clients
+/// away during a flood, and keeps the database and media files usable.
+const MAX_HANDSHAKES: usize = 256;
+
 const FORWARDED_PROTO: &str = "x-forwarded-proto";
 
 #[expect(deprecated, reason = "ring is the TLS provider this build ships")]
@@ -121,6 +126,9 @@ impl Listener for TlsListener {
                     }
                 }
                 accepted = self.inner.accept() => match accepted {
+                    Ok(_) if self.handshakes.len() >= MAX_HANDSHAKES => {
+                        tracing::debug!("too many HTTPS handshakes; dropped a connection");
+                    }
                     Ok((stream, addr)) => {
                         self.handshakes
                             .spawn(handshake(self.acceptor.clone(), stream, addr));

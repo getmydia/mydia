@@ -1255,6 +1255,33 @@ async fn a_silent_https_client_does_not_block_the_others() {
     server.handle.await.unwrap().unwrap();
 }
 
+/// Silent clients can only hold so many connections: past the limit a new one
+/// is closed at once, and HTTPS works again when they leave.
+#[tokio::test]
+async fn silent_https_clients_are_limited() {
+    let db = TestDb::empty(Backend::Sqlite).await;
+    let (server, stop) = start(&db).await;
+    let https_addr = server.https_addr.unwrap();
+
+    let mut silent = Vec::new();
+    for _ in 0..256 {
+        silent.push(TcpStream::connect(https_addr).await.unwrap());
+    }
+    let mut extra = TcpStream::connect(https_addr).await.unwrap();
+    let read = tokio::time::timeout(std::time::Duration::from_secs(5), extra.read(&mut [0; 1]))
+        .await
+        .expect("the server closes a connection over the limit");
+    assert!(matches!(read, Ok(0) | Err(_)), "{read:?}");
+
+    drop(silent);
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    let response = https_get(https_addr, "/api/v1/health", "localhost").await;
+    assert_eq!(status(&response), 200, "{response}");
+
+    let _ = stop.send(());
+    server.handle.await.unwrap().unwrap();
+}
+
 /// Links follow the scheme the client used: the HTTPS listener's are `https`,
 /// the HTTP one's stay `http`.
 #[tokio::test]
