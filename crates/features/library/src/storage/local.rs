@@ -112,10 +112,56 @@ async fn mkdir_parent(path: &Path) -> Result<(), StorageError> {
 /// mode is copied when the filesystem allows it (`Local.copy_file/2`).
 pub(super) async fn copy_file(from: &Path, to: &Path) -> Result<(), StorageError> {
     mkdir_parent(to).await?;
-    tokio::fs::copy(from, to)
+    copy_contents(from, to).await.map_err(|e| err(&e, from))
+}
+
+/// Copies `from` over `to`, then gives `to` the source's mode when the
+/// filesystem allows it. Use it instead of `std::fs::copy` for media, which
+/// reports a refused chmod as a failed copy although every byte has landed:
+/// ZFS datasets with `NFSv4` ACLs, SMB/CIFS, some NFS exports and FUSE mounts
+/// refuse it with `EPERM`, and decide the mode themselves anyway.
+pub(crate) async fn copy_contents(from: &Path, to: &Path) -> std::io::Result<()> {
+    let (from, to) = (from.to_owned(), to.to_owned());
+    tokio::task::spawn_blocking(move || copy_contents_blocking(&from, &to))
         .await
-        .map(|_| ())
-        .map_err(|e| err(&e, from))
+        .map_err(std::io::Error::other)?
+}
+
+#[cfg(target_os = "linux")]
+fn copy_contents_blocking(from: &Path, to: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
+
+    let mut source = std::fs::File::open(from)?;
+    let meta = source.metadata()?;
+    if !meta.is_file() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "the source is not a regular file",
+        ));
+    }
+    let mut dest = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(meta.permissions().mode())
+        .open(to)?;
+    std::io::copy(&mut source, &mut dest)?;
+    if let Err(error) = dest.set_permissions(meta.permissions()) {
+        tracing::debug!(
+            from = %from.display(),
+            to = %to.display(),
+            %error,
+            "Copied the file but could not copy its mode"
+        );
+    }
+    Ok(())
+}
+
+/// The system copy calls of macOS (which clones on APFS) and Windows do not
+/// end in a chmod that can fail the copy.
+#[cfg(not(target_os = "linux"))]
+fn copy_contents_blocking(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::copy(from, to).map(|_| ())
 }
 
 /// `File.rename/2`, falling back to copy and delete across filesystems.
@@ -228,4 +274,56 @@ pub(super) async fn list(root: &str) -> Result<Vec<Entry>, StorageError> {
         }
     }
     Ok(out)
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn copy_contents_overwrites_and_copies_the_mode() {
+        let dir = tempfile::tempdir().unwrap();
+        let (from, to) = (dir.path().join("a.mkv"), dir.path().join("b.mkv"));
+        std::fs::write(&from, "new").unwrap();
+        std::fs::set_permissions(&from, std::fs::Permissions::from_mode(0o640)).unwrap();
+        std::fs::write(&to, "longer old content").unwrap();
+
+        copy_contents(&from, &to).await.unwrap();
+
+        assert_eq!(std::fs::read_to_string(&to).unwrap(), "new");
+        let mode = std::fs::metadata(&to).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o640);
+    }
+
+    #[tokio::test]
+    async fn copy_contents_reports_a_missing_source() {
+        let dir = tempfile::tempdir().unwrap();
+        let to = dir.path().join("b.mkv");
+        let error = copy_contents(&dir.path().join("a.mkv"), &to)
+            .await
+            .unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
+        assert!(!to.exists());
+    }
+
+    /// procfs takes writes to this file and refuses every chmod with `EPERM`,
+    /// root's too, as a ZFS dataset with `NFSv4` ACLs or an SMB mount does.
+    #[tokio::test]
+    async fn copy_contents_succeeds_when_the_chmod_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let from = dir.path().join("a.mkv");
+        std::fs::write(&from, "copied").unwrap();
+        let to = Path::new("/proc/self/comm");
+        let refused = std::fs::set_permissions(to, std::fs::Permissions::from_mode(0o644));
+        assert_eq!(
+            refused.unwrap_err().kind(),
+            std::io::ErrorKind::PermissionDenied
+        );
+
+        copy_contents(&from, to).await.unwrap();
+
+        assert_eq!(std::fs::read_to_string(to).unwrap().trim(), "copied");
+    }
 }

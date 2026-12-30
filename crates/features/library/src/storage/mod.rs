@@ -16,6 +16,8 @@ mod local;
 pub mod respond;
 mod s3;
 
+pub(crate) use local::copy_contents;
+
 use std::fmt;
 use std::path::PathBuf;
 use std::pin::Pin;
