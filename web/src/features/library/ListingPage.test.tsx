@@ -1,6 +1,8 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { BOOTSTRAP, type Call, lateReply, renderApp, stubApi, user } from "../../test/app";
+import { type MatchGroup, withoutShown } from "./OtherMatches";
+import type { Row } from "./PosterCard";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -998,4 +1000,163 @@ test("escape_closes_the_move_dialog_with_the_selection", async () => {
   expect(screen.queryByRole("dialog")).toBeNull();
   fireEvent.click(within(cards[0]!).getByRole("button", { name: "Select Akira" }));
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+const ANIME = "00000000-0000-4000-8000-00000000c001";
+const DOCS = "00000000-0000-4000-8000-00000000c002";
+const SPIRITED = "00000000-0000-4000-8000-00000000a003";
+const SPIRIT_SHOW = "00000000-0000-4000-8000-00000000a004";
+
+/** Movies, TV and two sections: Anime keeps its titles out of Movies and TV, Docs does not. */
+function otherPages(movies: unknown, extra: Record<string, unknown> = {}) {
+  const spirited = row({ id: SPIRITED, title: "Spirited Away", category: "anime_movie" });
+  const show = row({ id: SPIRIT_SHOW, title: "Spirit Show", category: "tv_show" });
+  return base({}, "admin", {
+    "GET /api/v1/collections/sections": {
+      body: [
+        { id: ANIME, name: "Anime", sidebar_icon: null, exclusive: true, count: 1 },
+        { id: DOCS, name: "Docs", sidebar_icon: null, exclusive: false, count: 1 },
+      ],
+    },
+    "GET /api/v1/library/items": (call: Call) => ({
+      body: call.path.includes("type=tv_show") ? page([show]) : movies,
+    }),
+    [`GET /api/v1/collections/sections/${ANIME}/items`]: { body: page([spirited]) },
+    ...extra,
+  });
+}
+
+test("search_shows_title_matches_from_other_pages", async () => {
+  const calls = stubApi(otherPages(page([row({ title: "The Spirit" })])));
+  renderApp("/movies?q=spirit&quality=1080p");
+  const other = await screen.findByRole("region", { name: "Also in your library" });
+  const anime = within(other).getByRole("list", { name: "Anime" });
+  expect(within(anime).getByRole("link", { name: "Spirited Away" })).toHaveAttribute(
+    "href",
+    `/movies/${SPIRITED}`,
+  );
+  const tv = within(other).getByRole("list", { name: "TV Shows" });
+  expect(within(tv).getByRole("link", { name: "Spirit Show" })).toHaveAttribute(
+    "href",
+    `/tv/${SPIRIT_SHOW}`,
+  );
+  // Neither this page nor a section whose titles are on it.
+  expect(within(other).queryByRole("list", { name: "Movies" })).toBeNull();
+  expect(calls.some((c) => c.path.includes(`/sections/${DOCS}/items`))).toBe(false);
+  // The search and filters go along.
+  expect(within(other).getByRole("link", { name: "See all matches in Anime" })).toHaveAttribute(
+    "href",
+    `/sections/${ANIME}?q=spirit&quality=1080p`,
+  );
+  const sent = calls.find((c) => c.path.includes(`/sections/${ANIME}/items`))!;
+  expect(sent.path).toContain("quality=1080p");
+  // The page's own figures stay its own, and selecting is about its rows only.
+  expect(document.querySelector("#library-item-count")).toHaveTextContent("1");
+  expect(within(other).queryByRole("button")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Select" }));
+  expect(screen.queryByRole("region", { name: "Also in your library" })).toBeNull();
+});
+
+test("other_pages_matches_stand_in_for_an_empty_result", async () => {
+  stubApi(otherPages(page([])));
+  renderApp("/movies?q=spirit");
+  expect(await screen.findByRole("link", { name: "Spirited Away" })).toBeInTheDocument();
+  expect(screen.getByText('No results for "spirit" in Movies.')).toBeInTheDocument();
+});
+
+test("other_pages_matches_come_before_description_matches_and_skip_their_own", async () => {
+  stubApi(
+    otherPages(
+      page([row({ title: "The Spirit" }), row({ id: AKIRA, title: "Akira" })], {
+        description_match_start: 1,
+      }),
+      {
+        [`GET /api/v1/collections/sections/${ANIME}/items`]: {
+          body: page([row({ id: SPIRITED, title: "Only its overview" })], {
+            description_match_start: 0,
+          }),
+        },
+      },
+    ),
+  );
+  renderApp("/movies?q=spirit");
+  const other = await screen.findByRole("region", { name: "Also in your library" });
+  expect(within(other).queryByText("Only its overview")).toBeNull();
+  const described = screen.getByRole("list", { name: "Matched in description" });
+  expect(within(described).getByRole("link", { name: "Akira" })).toBeInTheDocument();
+  expect(other.compareDocumentPosition(described)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(await findCards()).toHaveLength(1);
+});
+
+test("other_pages_are_not_asked_without_a_search", async () => {
+  const calls = stubApi(otherPages(page([row({})])));
+  renderApp("/movies");
+  await findCards();
+  expect(calls.some((c) => c.path.includes("type=tv_show"))).toBe(false);
+  expect(screen.queryByRole("region", { name: "Also in your library" })).toBeNull();
+});
+
+test("section_search_shows_matches_from_movies_and_tv", async () => {
+  stubApi(
+    otherPages(page([row({ title: "The Spirit" })]), {
+      [`GET /api/v1/collections/sections/${ANIME}`]: {
+        body: { collection: { id: ANIME, name: "Anime", owned: false }, rules_error: false },
+      },
+    }),
+  );
+  renderApp(`/sections/${ANIME}?q=spirit`);
+  const other = await screen.findByRole("region", { name: "Also in your library" });
+  expect(within(other).getByRole("list", { name: "Movies" })).toHaveTextContent("The Spirit");
+  expect(within(other).getByRole("list", { name: "TV Shows" })).toHaveTextContent("Spirit Show");
+  expect(within(other).queryByRole("list", { name: "Anime" })).toBeNull();
+});
+
+test("see_all_keeps_the_search_as_typed_and_skips_the_saved_filters", async () => {
+  const routes = otherPages(page([]));
+  stubApi({
+    ...routes,
+    "GET /api/v1/accounts/me": {
+      body: {
+        ...user("admin"),
+        preferences: {
+          ...user("admin").preferences,
+          library_listing: { tv_shows: { quality: "2160p" } },
+        },
+      },
+    },
+  });
+  const { router } = renderApp(`/movies?q=${encodeURIComponent('"1.0"')}`);
+  fireEvent.click(await screen.findByRole("link", { name: "See all matches in TV Shows" }));
+  expect(await screen.findByRole("heading", { name: "TV Shows", level: 1 })).toBeInTheDocument();
+  expect(router.state.location.pathname).toBe("/tv");
+  expect(router.state.location.search).toEqual({ q: "1.0" });
+  // Still so for the same entry after the page rewrote its URL.
+  fireEvent.change(screen.getByRole("textbox", { name: "Search media..." }), {
+    target: { value: "spirit" },
+  });
+  await waitFor(() => expect(router.state.location.search).toEqual({ q: "spirit" }));
+  expect(router.state.location.state).toMatchObject({ exactListing: true });
+});
+
+test("groups_drop_only_rows_on_screen_and_keep_matches_past_the_fetched_rows", () => {
+  const group = (key: string, ids: number[], total = ids.length): MatchGroup => ({
+    key,
+    name: key,
+    kind: "movies",
+    icon: "hero-film",
+    to: "/movies",
+    search: {},
+    rows: ids.map((id) => ({ id: String(id) }) as Row),
+    total,
+  });
+  const upTo = (n: number) => Array.from({ length: n }, (_, i) => i);
+  // The 13th match of the first group is not shown there, so the second keeps it.
+  const [first, second] = withoutShown([group("a", upTo(13)), group("b", [0, 12])], []);
+  expect(first).toMatchObject({ total: 13, rows: { length: 12 } });
+  expect(second).toMatchObject({ total: 1, rows: [{ id: "12" }] });
+  // Everything fetched is on screen: gone, unless more matches were not fetched.
+  expect(withoutShown([group("a", upTo(3))], ["0", "1", "2"])).toEqual([]);
+  expect(withoutShown([group("a", upTo(3), 4)], ["0", "1", "2"])).toMatchObject([
+    { total: 1, rows: [] },
+  ]);
 });

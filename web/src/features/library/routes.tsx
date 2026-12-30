@@ -11,12 +11,19 @@ import { DetailPage } from "./DetailPage";
 import { HomePage } from "./HomePage";
 import { ImportPage } from "./ImportPage";
 import { ListingPage } from "./ListingPage";
-import { type ListingKind, parseParams, restoreSearch, toSearch } from "./listingParams";
+import {
+  type EXACT_LISTING,
+  type ListingKind,
+  parseParams,
+  restoreSearch,
+  toSearch,
+} from "./listingParams";
 
 type Ctx = {
   context: { queryClient: QueryClient };
   search: Record<string, unknown>;
   cause: string;
+  location: { state: unknown };
 };
 
 /**
@@ -29,8 +36,9 @@ function listingRoute(parent: AnyRoute, kind: ListingKind, path: "/movies" | "/t
     getParentRoute: () => parent,
     path,
     validateSearch: (s: Record<string, unknown>) => toSearch(parseParams(s, kind)),
-    beforeLoad: async ({ context, search, cause }: Ctx) => {
-      if (cause !== "enter") {
+    beforeLoad: async ({ context, search, cause, location }: Ctx) => {
+      const { exactListing } = (location.state ?? {}) as Partial<typeof EXACT_LISTING>;
+      if (cause !== "enter" || exactListing) {
         return;
       }
       const me = await context.queryClient.fetchQuery(meQuery);
