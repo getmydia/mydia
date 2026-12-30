@@ -81,7 +81,9 @@ check() {
 # Read to the end: a closed pipe would fail curl.
 page_has() { curl -sfL -H 'Accept: text/html' "$url$1" | grep -e "$2" >/dev/null; }
 serves_wasm() {
-  [ "$(curl -sf -o /dev/null -w '%{content_type}' "$url$1")" = application/wasm ]
+  local type
+  type="$(curl -sf -o /dev/null -w '%{content_type}' "$url$1")" || return 1
+  [ "$type" = application/wasm ]
 }
 
 check "/health answers" curl -sf -o /dev/null "$url/health"
