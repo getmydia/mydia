@@ -4001,7 +4001,7 @@ instead of waiting for the next poll interval.</p>
 </tr>
 <tr>
 <td><code>addTvShow(input: {tvdbId \| tmdbId, qualityProfileId, libraryPathId, monitored, seasonMonitoring, searchNow})</code></td>
-<td>Adds a show; <code>tvdbId</code> wins when both ids are given</td>
+<td>Adds a show; <code>tvdbId</code> wins when both ids are given. <code>seasonMonitoring</code> is <code>ALL</code>, <code>FIRST</code>, <code>LATEST</code>, <code>FUTURE</code> or <code>NONE</code></td>
 </tr>
 <tr>
 <td><code>removeMediaItem(input: {id, deleteFiles})</code></td>
@@ -4021,7 +4021,7 @@ instead of waiting for the next poll interval.</p>
 </tr>
 <tr>
 <td><code>applyEpisodeMonitoring(mediaItemId, preset)</code></td>
-<td><code>ALL</code>, <code>MISSING</code>, <code>EXISTING</code>, <code>FUTURE</code> or <code>NONE</code></td>
+<td><code>ALL</code>, <code>MISSING</code>, <code>EXISTING</code>, <code>FUTURE</code> (including episodes announced later) or <code>NONE</code></td>
 </tr>
 <tr>
 <td><code>searchMediaItem(id)</code></td>
