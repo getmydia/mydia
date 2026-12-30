@@ -30,6 +30,14 @@ fn main() {
         );
         println!("cargo:rerun-if-changed={}", dir.display());
         collect(&dir, "", &mut files);
+        // The placeholder build of ci-docker.yml is an index.html alone.
+        let bootstrap =
+            std::fs::read_to_string(dir.join("flutter_bootstrap.js")).unwrap_or_default();
+        let built_for = |renderer: &str| bootstrap.contains(&format!(r#""renderer":"{renderer}""#));
+        // A WebAssembly build names both, and one that names neither keeps all.
+        if built_for("canvaskit") && !built_for("skwasm") {
+            files.retain(|(name, _)| !is_unused_engine(name));
+        }
         files.sort();
     }
 
@@ -41,6 +49,18 @@ fn main() {
     table.push_str("]\n");
     let out = PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
     std::fs::write(out.join("player_web_files.rs"), table).expect("write the player table");
+}
+
+/// Flutter copies every engine it has into a build, whichever one the app was
+/// compiled for. A JavaScript build can only load `canvaskit/canvaskit.*` and, in
+/// Chromium, `canvaskit/chromium/`: `skwasm*` and `wimp` run Dart compiled to
+/// WebAssembly, and `webparagraph/` needs `preferWebParagraph`, which the player
+/// does not set.
+fn is_unused_engine(name: &str) -> bool {
+    ["skwasm", "wimp", "webparagraph/"].iter().any(|engine| {
+        name.strip_prefix("canvaskit/")
+            .is_some_and(|file| file.starts_with(engine))
+    })
 }
 
 /// Every file under `dir` with its `/`-separated name. The engine's debug
