@@ -386,6 +386,12 @@ async fn link_parameters_in_the_path_reach_the_indexer_unescaped() {
         let indexer = spawn_site(MockSite::new(&[
             (PATH, 200, &[("content-type", "application/x-nzb")], NZB),
             (
+                "/files/100%25%20Movie%25.nzb",
+                200,
+                &[("content-type", "application/x-nzb")],
+                NZB,
+            ),
+            (
                 "/files/Some%20Movie%20%5B2008%5D.nzb",
                 200,
                 &[("content-type", "application/x-nzb")],
@@ -408,6 +414,8 @@ async fn link_parameters_in_the_path_reach_the_indexer_unescaped() {
             format!("{prowlarr}/1/download"),
             // Still escaped where a request needs it, and only once.
             format!("{indexer}/files/Some Movie%20[2008].nzb"),
+            // A "%" that starts no escape is a character of its own.
+            format!("{indexer}/files/100% Movie%.nzb"),
         ] {
             let prepared = ctx.service.prepare_torrent_input(&url, None).await.unwrap();
             assert_eq!(
