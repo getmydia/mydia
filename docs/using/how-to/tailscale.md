@@ -65,6 +65,8 @@ A player paired with a code or QR code connects peer-to-peer and does not need T
 
 To connect over Tailscale instead, choose **Direct Server** on the player's sign-in screen. Enter the same address as in the browser, such as `http://server-name.tail1234.ts.net:4000`, with your Mydia username and password. The player then talks only to that address, so Tailscale has to be connected whenever you watch away from home. This works with remote access turned off.
 
+If the player is already paired with this server, remove the server from the player first. Otherwise it keeps connecting peer-to-peer.
+
 You can also watch in the browser, at the same address as the web interface.
 
 ## Troubleshooting

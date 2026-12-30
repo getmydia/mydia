@@ -57,7 +57,8 @@ when it is closer than yours.
 A paired player always connects peer-to-peer, directly where the networks allow
 it. To use a fixed address instead, such as a [Tailscale](tailscale.md) or public
 one, choose **Direct Server** on the player's sign-in screen and sign in with your
-Mydia username and password.
+Mydia username and password. If the player is already paired with the server, remove
+the server from the player first.
 
 ## Pairing a Device
 

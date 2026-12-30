@@ -42,6 +42,10 @@ password, like a browser would. The player then uses only that address, so it
 works wherever the address does: your own network, a [VPN such as
 Tailscale](../how-to/tailscale.md), or a public domain.
 
+A server the player is already paired with stays peer-to-peer, even if you sign in
+to it again through Direct Server. To switch, remove the server from the player
+first.
+
 ## Identity is a keypair, not an address
 
 Every Mydia instance and every player generates an Ed25519 keypair on first run

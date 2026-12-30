@@ -17618,7 +17618,7 @@ msgid "Use \"Create Local User\" to manually create users with local authenticat
 msgstr ""
 
 #: web/src/features/remote_access/AdminRemoteAccessPage.tsx
-msgid "Use %{tailscale} for secure access from anywhere. Add your Tailscale address, for example %{example}."
+msgid "Use %{tailscale} to open Mydia in a browser from anywhere, for example at %{example}. It needs no settings here."
 msgstr ""
 
 #: web/src/features/library/AdminStorageBackendsPage.tsx

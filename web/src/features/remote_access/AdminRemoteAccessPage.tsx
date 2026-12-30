@@ -339,7 +339,7 @@ export function AdminRemoteAccessPage() {
                 <div className="text-xs">
                   <span className="font-semibold">{t("Tip:")}</span>{" "}
                   {t(
-                    "Use %{tailscale} for secure access from anywhere. Add your Tailscale address, for example %{example}.",
+                    "Use %{tailscale} to open Mydia in a browser from anywhere, for example at %{example}. It needs no settings here.",
                     {
                       tailscale: "Tailscale",
                       example: "http://mydia.tail1234.ts.net:4000",
