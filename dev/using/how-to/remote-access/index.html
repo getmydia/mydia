@@ -27,7 +27,7 @@
     
     
       
-        <title>Remote Access - Mydia Documentation</title>
+        <title>Player Access - Mydia Documentation</title>
       
     
     
@@ -58,7 +58,7 @@
     window.plausible=window.plausible||function(){(plausible.q=plausible.q||[]).push(arguments)},plausible.init=plausible.init||function(i){plausible.o=i||{}};
     plausible.init()
   </script>
-  <meta property="og:title" content="Remote Access">
+  <meta property="og:title" content="Player Access">
   <meta property="og:description" content="A modern, self-hosted media management platform for tracking, organizing, and monitoring your media library">
   
   <meta property="og:url" content="https://docs.mydia.dev/latest/using/how-to/remote-access/">
@@ -89,7 +89,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#remote-access" class="md-skip">
+        <a href="#player-access" class="md-skip">
           Skip to content
         </a>
       
@@ -127,7 +127,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              Remote Access
+              Player Access
             
           </span>
         </div>
@@ -1663,7 +1663,7 @@
   <span class="md-ellipsis">
     
   
-    Remote Access
+    Player Access
   
 
     
@@ -1681,7 +1681,7 @@
   <span class="md-ellipsis">
     
   
-    Remote Access
+    Player Access
   
 
     
@@ -1730,10 +1730,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#enable-remote-access" class="md-nav__link">
+  <a href="#enable-player-access" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Enable Remote Access
+        Enable Player Access
       
     </span>
   </a>
@@ -3758,10 +3758,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#enable-remote-access" class="md-nav__link">
+  <a href="#enable-player-access" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Enable Remote Access
+        Enable Player Access
       
     </span>
   </a>
@@ -3898,36 +3898,36 @@
   
 
 
-<h1 id="remote-access">Remote Access</h1>
-<p>Remote access allows the Mydia mobile app to connect to your Mydia instance from anywhere, even when your server is behind NAT or a firewall.</p>
+<h1 id="player-access">Player Access</h1>
+<p>Player access allows the Mydia mobile app to connect to your Mydia instance from anywhere, even when your server is behind NAT or a firewall.</p>
 <p>It does not make the web interface reachable in a browser. For that, see <a href="../tailscale/">Use Mydia over Tailscale</a> or <a href="../https-certificate/">HTTPS with your own domain</a>.</p>
 <h2 id="get-the-mobile-app">Get the Mobile App</h2>
 <p>The Mydia player is distributed through TestFlight. Install the <a href="https://apps.apple.com/app/testflight/id899247664">TestFlight app</a> on your iPhone or iPad, then use the link below. Each new release reaches you automatically.</p>
 <p><a class="md-button md-button--primary" href="https://testflight.apple.com/join/KFSYxaQP">Install on iOS</a></p>
 <p>Want betas and release candidates early? See <a href="../beta-builds/#ios">Try beta builds</a>.</p>
 <h2 id="configuration">Configuration</h2>
-<h3 id="enable-remote-access">Enable Remote Access</h3>
-<p>Remote access is on by default. Switch it off or back on under <strong>Admin ›
-System › Remote Access</strong>; the p2p node stops or starts right away, with no
+<h3 id="enable-player-access">Enable Player Access</h3>
+<p>Player access is on by default. Switch it off or back on under <strong>Admin ›
+System › Player Access</strong>; the p2p node stops or starts right away, with no
 restart.</p>
 <p>To pin it from the environment instead, set <code>ENABLE_REMOTE_ACCESS=true</code> or
 <code>ENABLE_REMOTE_ACCESS=false</code> on the container. The variable wins over the toggle,
 which then shows an <strong>ENV</strong> badge and cannot be changed.</p>
-<p><code>ENABLE_PLAYER=false</code> turns off the whole player, remote access included.</p>
+<p><code>ENABLE_PLAYER=false</code> turns off the whole player, player access included.</p>
 <p>Optionally set <code>P2P_BIND_PORT</code> to a fixed UDP port and forward it, which lets peers
 hole-punch a direct connection instead of falling back to a relay. See
 <a href="../../reference/environment-variables/">Environment Variables</a> for all three.</p>
 <h3 id="running-with-the-built-in-vpn">Running with the built-in VPN</h3>
 <p>The built-in VPN runs in its own network namespace inside the container, so it
 no longer forces Mydia into a separate network. Use <code>network_mode: host</code>
-together with the VPN and remote access keeps its direct paths (your host's
+together with the VPN and player access keeps its direct paths (your host's
 public IPv6 addresses and port mapping on your router). The VPN needs
 <code>cap_add: [NET_ADMIN, SYS_ADMIN]</code> and <code>/dev/net/tun</code>; see
 <a href="../../reference/download-clients/#set-it-up-with-environment-variables">Download Clients</a>
 for a compose example.</p>
 <h3 id="custom-relay">Custom Relay</h3>
 <p>If you run your own <a href="https://www.iroh.computer/docs/concepts/relay">iroh relay</a>,
-enter its URL under <strong>Admin › System › Remote Access › Custom relay</strong>. It
+enter its URL under <strong>Admin › System › Player Access › Custom relay</strong>. It
 replaces Mydia's relays, the p2p node reconnects right away, and paired devices
 follow without being re-paired. Clear the field to go back to Mydia's relays.</p>
 <p><code>IROH_RELAY_URL</code> does the same from the environment and locks the field. Either
@@ -3955,7 +3955,7 @@ why the window is so short.</p>
 <h2 id="troubleshooting">Troubleshooting</h2>
 <h3 id="app-wont-connect">App won't connect</h3>
 <ol>
-<li><strong>Check remote access is on</strong> - the toggle under Admin &gt; System &gt; Remote
+<li><strong>Check player access is on</strong> - the toggle under Admin &gt; System &gt; Player
    Access. If that page is missing from the sidebar, the whole player is off: <code>ENABLE_PLAYER=false</code></li>
 <li><strong>Verify p2p server is running</strong> - check logs for startup messages</li>
 <li><strong>Generate a fresh claim code</strong> - codes expire five minutes after you create
