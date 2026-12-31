@@ -110,7 +110,7 @@ impl RecordKeys {
                 .map_err(|e| e.to_string())?
         };
         #[cfg(target_arch = "wasm32")]
-        let keys = Self::derive(code, day);
+        let keys = std::future::ready(Self::derive(code, day)).await;
         keys.map_err(|e| e.to_string())
     }
 
