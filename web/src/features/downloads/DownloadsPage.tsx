@@ -41,8 +41,8 @@ import { ExternalTab } from "./ExternalTab";
 import {
   busyText,
   displayTitle,
+  importedInClient,
   isRemoving,
-  leftoverSummaryOf,
   matchesStatus,
   rowState,
   statusLabel,
@@ -644,7 +644,7 @@ export function DownloadsPage() {
   );
 
   const summary = useMemo(() => summaryOf(activeRows), [activeRows]);
-  const leftover = useMemo(() => leftoverSummaryOf(allRows), [allRows]);
+  const inClientCount = useMemo(() => allRows.filter(importedInClient).length, [allRows]);
   const clearableCount = useMemo(
     () =>
       allRows.filter((row) => row.imported_at != null && row.removal_requested_at == null).length,
@@ -975,11 +975,7 @@ export function DownloadsPage() {
         </div>
       </div>
 
-      <StatsBar
-        summary={summary}
-        leftover={leftover}
-        leftoverHref={queuePath(parseQueueSearch({ view: "imported", status: "in_client" }))}
-      />
+      <StatsBar summary={summary} />
 
       <TabBar state={state} tabs={tabs}>
         <div id="downloads-toolbar" className="flex flex-wrap items-center gap-2 mb-3">
@@ -998,6 +994,13 @@ export function DownloadsPage() {
                   value: "imported",
                   id: "downloads-view-imported",
                   label: t.pt("download", "Imported"),
+                  count: inClientCount,
+                  title: t.nt(
+                    "%{count} imported download is still in its client",
+                    "%{count} imported downloads are still in their client",
+                    inClientCount,
+                    { count: inClientCount },
+                  ),
                 },
                 { value: "all", id: "downloads-view-all", label: t("All") },
               ]}

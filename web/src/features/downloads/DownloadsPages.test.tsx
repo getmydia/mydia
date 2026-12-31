@@ -316,18 +316,14 @@ test("downloads_page_counts_imported_downloads_still_in_their_client", async () 
   renderApp("/downloads");
 
   // Shown with an empty queue too, where nothing else hints at them.
-  const stat = await screen.findByRole("link", { name: /Imported, still in client/ });
-  expect(stat.querySelector(".stat-value")).toHaveTextContent(/^2$/);
-  expect(stat).toHaveTextContent("4 GB, 1 seeding");
-  expect(document.getElementById("downloads-stats")).not.toHaveTextContent("Remaining");
-
-  fireEvent.click(stat);
+  const badge = await screen.findByTitle("2 imported downloads are still in their client");
+  expect(badge).toHaveTextContent(/^2$/);
+  fireEvent.click(badge);
+  expect(await screen.findByText("Gone.2024")).toBeInTheDocument();
+  fireEvent.click(document.getElementById("downloads-status-in_client")!);
+  await waitFor(() => expect(screen.queryByText("Gone.2024")).not.toBeInTheDocument());
   expect(await screen.findByText("Seeding.2024")).toBeInTheDocument();
   expect(screen.getByText("Usenet.2024")).toBeInTheDocument();
-  expect(screen.queryByText("Gone.2024")).not.toBeInTheDocument();
-  expect(document.getElementById("downloads-status-in_client")).toBeChecked();
-  fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
-  expect(await screen.findByText("Gone.2024")).toBeInTheDocument();
 });
 
 test("the_downloads_list_keeps_polling_while_imported_torrents_are_in_their_client", () => {

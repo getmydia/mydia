@@ -269,7 +269,7 @@ These fields appear when adding or editing a client in the Admin UI. Not every f
 
 ## Seeding After Import
 
-The Downloads page counts the imported downloads that are still in a client, with their total size and how many seed. Select the number to list them, for example to delete the ones you no longer need. The size can include files hardlinked to your library, which take no extra space.
+The number on the **Imported** button of the Downloads page is how many imported downloads are still in a client, seeding or not. The **Still in client** filter lists them, for example to delete the ones you no longer need.
 
 The **Imported** view labels each torrent still in its client **Seeding** or **Paused**, and can show only one of the two. **Pause seeding** stops the upload and keeps the torrent and its files, and **Resume seeding** starts it again.
 
