@@ -309,12 +309,19 @@ impl Engine {
     /// back to `available`, except those of jobs running in this process. Runs
     /// at boot and with the pruner: a row left behind just before a restart is
     /// too young for the boot's reset, and until it is reset it blocks every
-    /// job that is unique over executing ones.
+    /// job that is unique over executing ones. A row on its last attempt can
+    /// never be fetched again, so it is discarded.
     pub async fn reset_stale_executing(&self) -> Result<u64, JobsError> {
         let cutoff = self.inner.jobs.now() - STALE_EXECUTING_AFTER;
         // A job claimed after this read is younger than the cutoff.
         let running = self.inner.jobs.running_ids();
-        Ok(sql::reset_stale(self.inner.jobs.db().conn(), cutoff, running).await?)
+        let conn = self.inner.jobs.db().conn();
+        let reset = sql::reset_stale(conn, cutoff, running).await?;
+        let lost = sql::discard_exhausted(conn, self.inner.jobs.now()).await?;
+        if lost > 0 {
+            tracing::info!(count = lost, "discarded lost jobs without attempts left");
+        }
+        Ok(reset)
     }
 
     /// Promotes due `scheduled`/`retryable` jobs and wakes their queues;
@@ -376,11 +383,9 @@ impl Engine {
         }
         let running = live.iter().position(|job| job.state == JobState::Executing);
         let standing = live.remove(running.unwrap_or(0));
-        for extra in live {
-            if extra.state == JobState::Available && extra.meta["cron"] == json!(true) {
-                jobs.cancel(extra.id).await?;
-            }
-        }
+        live.retain(|job| job.meta["cron"] == json!(true));
+        let extra = live.iter().map(|job| job.id).collect();
+        sql::cancel_waiting(jobs.db().conn(), extra, jobs.now()).await?;
         Ok(Some(standing))
     }
 

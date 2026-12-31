@@ -179,15 +179,8 @@ pub(crate) async fn solve_until(
     let Some(deadline) = deadline else {
         return solve(net, settings, request, None).await;
     };
-    // FlareSolverr goes on after the caller has left, so it is told to stop too.
-    let left = deadline.saturating_duration_since(tokio::time::Instant::now());
-    let left = u64::try_from(left.as_millis()).unwrap_or(u64::MAX).max(1);
-    let settings = FlareSolverrSettings {
-        max_timeout_ms: settings.max_timeout_ms.min(left),
-        ..settings.clone()
-    };
     let asked = AtomicBool::new(false);
-    let solving = solve_noting_dispatch(net, &settings, request, None, || {
+    let solving = solve_with(net, settings, request, None, Some(deadline), || {
         asked.store(true, Ordering::Relaxed);
     });
     match tokio::time::timeout_at(deadline, solving).await {
@@ -207,6 +200,28 @@ pub(crate) async fn solve_noting_dispatch(
     cookies: Option<&[String]>,
     dispatched: impl FnOnce() + Send,
 ) -> Result<SolvedResponse, FlareSolverrFailure> {
+    solve_with(net, settings, request, cookies, None, dispatched).await
+}
+
+/// How long FlareSolverr may take for a request sent now. It goes on after a
+/// caller with a `deadline` has left, so it is told to stop by then too.
+fn solve_limit_ms(settings: &FlareSolverrSettings, deadline: Option<tokio::time::Instant>) -> u64 {
+    let Some(deadline) = deadline else {
+        return settings.max_timeout_ms;
+    };
+    let left = deadline.saturating_duration_since(tokio::time::Instant::now());
+    let left = u64::try_from(left.as_millis()).unwrap_or(u64::MAX);
+    settings.max_timeout_ms.min(left.max(1))
+}
+
+async fn solve_with(
+    net: &Client,
+    settings: &FlareSolverrSettings,
+    request: SolveRequest<'_>,
+    cookies: Option<&[String]>,
+    deadline: Option<tokio::time::Instant>,
+    dispatched: impl FnOnce() + Send,
+) -> Result<SolvedResponse, FlareSolverrFailure> {
     if !settings.configured() {
         return Err(FlareSolverrFailure::NotConfigured);
     }
@@ -222,7 +237,6 @@ pub(crate) async fn solve_noting_dispatch(
     let mut body = json!({
         "cmd": cmd,
         "url": url,
-        "maxTimeout": settings.max_timeout_ms,
     });
     if let Some(cookies) = cookies.filter(|cookies| !cookies.is_empty()) {
         body["cookies"] = json!(cookies);
@@ -240,7 +254,8 @@ pub(crate) async fn solve_noting_dispatch(
         .map_err(|_| FlareSolverrFailure::Busy)?
         .map_err(|_| FlareSolverrFailure::Busy)?;
     dispatched();
-    let result = request_with_retry(net, &endpoint, &body, receive_timeout).await;
+    let limit = || solve_limit_ms(settings, deadline);
+    let result = request_with_retry(net, &endpoint, body, limit, receive_timeout).await;
     drop(permit);
     result
 }
@@ -251,13 +266,16 @@ pub(crate) async fn solve_noting_dispatch(
 async fn request_with_retry(
     net: &Client,
     endpoint: &str,
-    body: &Value,
+    mut body: Value,
+    limit_ms: impl Fn() -> u64 + Send,
     receive_timeout: Duration,
 ) -> Result<SolvedResponse, FlareSolverrFailure> {
-    match post_to_flaresolverr(net, endpoint, body, receive_timeout).await {
+    body["maxTimeout"] = json!(limit_ms());
+    match post_to_flaresolverr(net, endpoint, &body, receive_timeout).await {
         Err(FlareSolverrFailure::TabCrashed | FlareSolverrFailure::ChallengeTimeout) => {
             tokio::time::sleep(Duration::from_secs(1)).await;
-            post_to_flaresolverr(net, endpoint, body, receive_timeout).await
+            body["maxTimeout"] = json!(limit_ms());
+            post_to_flaresolverr(net, endpoint, &body, receive_timeout).await
         }
         result => result,
     }

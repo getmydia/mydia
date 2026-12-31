@@ -572,6 +572,43 @@ pub(crate) async fn reset_stale<C: ConnectionTrait>(
     Ok(conn.execute(&update).await?.rows_affected())
 }
 
+/// Discards the `available` jobs that used up their attempts: a fetch never
+/// takes them, yet they count as waiting. [`reset_stale`] leaves them.
+pub(crate) async fn discard_exhausted<C: ConnectionTrait>(
+    conn: &C,
+    now: DateTime<Utc>,
+) -> Result<u64, DbErr> {
+    let mut update = Query::update();
+    update
+        .table(TABLE)
+        .value("state", JobState::Discarded.value())
+        .value("discarded_at", ts(now))
+        .and_where(state_col().eq(JobState::Available.value()))
+        .and_where(Expr::col("attempt").gte(Expr::col("max_attempts")));
+    Ok(conn.execute(&update).await?.rows_affected())
+}
+
+/// Cancels those of the jobs `ids` that still wait for their turn or a retry.
+/// One that a queue has taken since they were read keeps running.
+pub(crate) async fn cancel_waiting<C: ConnectionTrait>(
+    conn: &C,
+    ids: Vec<i64>,
+    now: DateTime<Utc>,
+) -> Result<(), DbErr> {
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let mut update = Query::update();
+    update
+        .table(TABLE)
+        .value("state", JobState::Cancelled.value())
+        .value("cancelled_at", ts(now))
+        .and_where(Expr::col("id").is_in(ids))
+        .and_where(state_in(&[JobState::Available, JobState::Retryable]));
+    conn.execute(&update).await?;
+    Ok(())
+}
+
 /// Cancels a job that is not finished (Oban's `cancel_job/1` without an
 /// error). Returns whether a row changed.
 pub(crate) async fn cancel<C: ConnectionTrait>(

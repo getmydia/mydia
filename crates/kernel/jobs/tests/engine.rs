@@ -796,6 +796,58 @@ async fn cron_skips_an_entry_whose_last_job_is_not_done() {
     }
 }
 
+/// A scheduler has one attempt. When a restart costs it that one, no fetch takes
+/// the row again, so it must not stand in for the jobs to come.
+#[tokio::test]
+async fn a_lost_last_attempt_does_not_stop_the_schedule() {
+    for backend in backends() {
+        let e = env(backend).await;
+        let once = WorkerDef::new("Mydia.Jobs.FixtureOnce").max_attempts(1);
+        let engine = Engine::builder(e.jobs.clone())
+            .worker(TestWorker::new(once, |_| Outcome::Ok))
+            .cron([CronEntry::new("*/15 * * * *", once)])
+            .manual()
+            .build()
+            .unwrap();
+        let lost = e.jobs.insert(once.new_job(json!({}))).await.unwrap();
+        claim(&e, &engine, lost.job.id).await;
+        e.clock.advance(TimeDelta::minutes(61));
+        assert_eq!(engine.reset_stale_executing().await.unwrap(), 1);
+        let row = e.jobs.get(lost.job.id).await.unwrap().unwrap();
+        assert_eq!(row.state, JobState::Discarded, "{backend:?}");
+        assert_eq!(row.discarded_at, Some(e.jobs.clock().now()));
+        let tick = engine.cron_tick(t0()).await.unwrap();
+        assert!(!tick[0].conflict, "{backend:?}");
+        let ran = engine.run_once("default").await.unwrap();
+        assert_eq!(ran, [(tick[0].job.id, JobState::Completed)]);
+    }
+}
+
+/// Copies that wait for a retry pile up as well.
+#[tokio::test]
+async fn cron_cancels_surplus_retries() {
+    for backend in backends() {
+        let e = env(backend).await;
+        let engine = Engine::builder(e.jobs.clone())
+            .worker(TestWorker::with_backoff(FAIL, 300, |_| {
+                Outcome::Error("boom".into())
+            }))
+            .cron([CronEntry::new("0 * * * *", FAIL)])
+            .manual()
+            .build()
+            .unwrap();
+        let job = || FAIL.new_job(json!({})).meta(json!({"cron": true}));
+        let first = e.jobs.insert(job()).await.unwrap().job.id;
+        let second = e.jobs.insert(job()).await.unwrap().job.id;
+        engine.run_once("default").await.unwrap();
+        let tick = engine.cron_tick(t0()).await.unwrap();
+        assert_eq!((tick[0].job.id, tick[0].conflict), (first, true));
+        let state = async |id| e.jobs.get(id).await.unwrap().unwrap().state;
+        assert_eq!(state(first).await, JobState::Retryable, "{backend:?}");
+        assert_eq!(state(second).await, JobState::Cancelled, "{backend:?}");
+    }
+}
+
 /// A row that a stopped server left executing holds nothing up.
 #[tokio::test]
 async fn cron_ignores_a_job_left_behind() {
