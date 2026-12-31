@@ -38,7 +38,16 @@ import {
 import { LowDiskAlert } from "./BuiltInPanel";
 import { DetailDrawer } from "./DetailDrawer";
 import { ExternalTab } from "./ExternalTab";
-import { busyText, displayTitle, isRemoving, rowState, statusLabel, summaryOf } from "./format";
+import {
+  busyText,
+  displayTitle,
+  isRemoving,
+  leftoverSummaryOf,
+  matchesStatus,
+  rowState,
+  statusLabel,
+  summaryOf,
+} from "./format";
 import { HeroIcon } from "./heroIcons";
 import {
   buildIssues,
@@ -604,7 +613,7 @@ export function DownloadsPage() {
       if (state.client && row.download_client !== state.client) {
         return false;
       }
-      if (state.status && rowState(row) !== state.status) {
+      if (state.status && !matchesStatus(row, state.status)) {
         return false;
       }
       return true;
@@ -635,6 +644,7 @@ export function DownloadsPage() {
   );
 
   const summary = useMemo(() => summaryOf(activeRows), [activeRows]);
+  const leftover = useMemo(() => leftoverSummaryOf(allRows), [allRows]);
   const clearableCount = useMemo(
     () =>
       allRows.filter((row) => row.imported_at != null && row.removal_requested_at == null).length,
@@ -965,7 +975,11 @@ export function DownloadsPage() {
         </div>
       </div>
 
-      <StatsBar summary={summary} />
+      <StatsBar
+        summary={summary}
+        leftover={leftover}
+        leftoverHref={queuePath(parseQueueSearch({ view: "imported", status: "in_client" }))}
+      />
 
       <TabBar state={state} tabs={tabs}>
         <div id="downloads-toolbar" className="flex flex-wrap items-center gap-2 mb-3">

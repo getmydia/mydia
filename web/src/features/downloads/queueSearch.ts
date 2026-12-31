@@ -4,7 +4,7 @@ import { type IssueKind, parseIssueKind } from "./issues";
 export type QueueTab = "downloads" | "issues" | "external";
 export type QueueView = "active" | "imported" | "all";
 export const STATUS_KEYS = ["downloading", "stalled", "paused", "queued", "importing"] as const;
-export const IMPORTED_STATUS_KEYS = ["seeding", "paused"] as const;
+export const IMPORTED_STATUS_KEYS = ["in_client", "seeding", "paused"] as const;
 export type StatusKey = (typeof STATUS_KEYS)[number] | (typeof IMPORTED_STATUS_KEYS)[number];
 
 /** The statuses a view of the Downloads tab can be filtered by. */

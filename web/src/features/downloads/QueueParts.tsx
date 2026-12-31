@@ -23,6 +23,7 @@ import {
   importIssue,
   importIssueLabel,
   isRemoving,
+  type leftoverSummaryOf,
   progressValue,
   rowStatusDotClass,
   softStalled,
@@ -169,10 +170,21 @@ export function ClientShortcut({ urls }: { urls: Record<string, string> }) {
   );
 }
 
-/** `ListComponents.stats_bar/1`. */
-export function StatsBar({ summary }: { summary: ReturnType<typeof summaryOf> }) {
+/**
+ * `ListComponents.stats_bar/1`, and what imported downloads still take up in
+ * their clients (not in Elixir), which links to the list of them.
+ */
+export function StatsBar({
+  summary,
+  leftover,
+  leftoverHref,
+}: {
+  summary: ReturnType<typeof summaryOf>;
+  leftover: ReturnType<typeof leftoverSummaryOf>;
+  leftoverHref: string;
+}) {
   const t = useT();
-  if (summary.active <= 0) {
+  if (summary.active <= 0 && leftover.count <= 0) {
     return null;
   }
   return (
@@ -180,50 +192,78 @@ export function StatsBar({ summary }: { summary: ReturnType<typeof summaryOf> })
       id="downloads-stats"
       className="stats stats-vertical sm:stats-horizontal w-full bg-base-100 shadow mb-4"
     >
-      <div className="stat py-3">
-        <div className="stat-figure text-primary">
-          <HeroIcon name="arrow-down-tray" className="size-6" />
-        </div>
-        <div className="stat-title">{t.pt("download", "Active")}</div>
-        <div className="stat-value text-2xl tabular-nums">{summary.active}</div>
-        {summary.stalled > 0 ? (
-          <div id="downloads-stats-stalled" className="stat-desc text-warning">
-            {t.nt("%{count} stalled", "%{count} stalled", summary.stalled, {
-              count: summary.stalled,
+      {summary.active > 0 && (
+        <>
+          <div className="stat py-3">
+            <div className="stat-figure text-primary">
+              <HeroIcon name="arrow-down-tray" className="size-6" />
+            </div>
+            <div className="stat-title">{t.pt("download", "Active")}</div>
+            <div className="stat-value text-2xl tabular-nums">{summary.active}</div>
+            {summary.stalled > 0 ? (
+              <div id="downloads-stats-stalled" className="stat-desc text-warning">
+                {t.nt("%{count} stalled", "%{count} stalled", summary.stalled, {
+                  count: summary.stalled,
+                })}
+              </div>
+            ) : (
+              <div className="stat-desc">{t("in the queue")}</div>
+            )}
+          </div>
+          <div className="stat py-3">
+            <div className="stat-figure text-info">
+              <HeroIcon name="arrow-down" className="size-6" />
+            </div>
+            <div className="stat-title">{t.pt("download speed", "Download")}</div>
+            <div className="stat-value text-2xl tabular-nums">
+              {formatSpeed(summary.downloadSpeed)}
+            </div>
+          </div>
+          <div className="stat py-3">
+            <div className="stat-figure text-success">
+              <HeroIcon name="arrow-up" className="size-6" />
+            </div>
+            <div className="stat-title">{t.pt("upload speed", "Upload")}</div>
+            <div className="stat-value text-2xl tabular-nums">
+              {formatSpeed(summary.uploadSpeed)}
+            </div>
+          </div>
+          <div className="stat py-3">
+            <div className="stat-figure text-secondary">
+              <HeroIcon name="circle-stack" className="size-6" />
+            </div>
+            <div className="stat-title">{t("Remaining")}</div>
+            <div className="stat-value text-2xl tabular-nums">
+              {formatFileSize(summary.remainingBytes)}
+            </div>
+            <div className="stat-desc">
+              {summary.etaSeconds !== null
+                ? t("done in %{eta}", { eta: formatEta(t, summary.etaSeconds) })
+                : t("no estimate")}
+            </div>
+          </div>
+        </>
+      )}
+      {leftover.count > 0 && (
+        <AdminLink
+          id="downloads-stats-in-client"
+          to={leftoverHref}
+          current={false}
+          className="stat py-3 hover:bg-base-200 transition-colors"
+        >
+          <div className="stat-figure text-warning">
+            <HeroIcon name="inbox-stack" className="size-6" />
+          </div>
+          <div className="stat-title">{t("Imported, still in client")}</div>
+          <div className="stat-value text-2xl tabular-nums">{leftover.count}</div>
+          <div className="stat-desc">
+            {t.nt("%{size}, %{count} seeding", "%{size}, %{count} seeding", leftover.seeding, {
+              size: formatFileSize(leftover.bytes),
+              count: leftover.seeding,
             })}
           </div>
-        ) : (
-          <div className="stat-desc">{t("in the queue")}</div>
-        )}
-      </div>
-      <div className="stat py-3">
-        <div className="stat-figure text-info">
-          <HeroIcon name="arrow-down" className="size-6" />
-        </div>
-        <div className="stat-title">{t.pt("download speed", "Download")}</div>
-        <div className="stat-value text-2xl tabular-nums">{formatSpeed(summary.downloadSpeed)}</div>
-      </div>
-      <div className="stat py-3">
-        <div className="stat-figure text-success">
-          <HeroIcon name="arrow-up" className="size-6" />
-        </div>
-        <div className="stat-title">{t.pt("upload speed", "Upload")}</div>
-        <div className="stat-value text-2xl tabular-nums">{formatSpeed(summary.uploadSpeed)}</div>
-      </div>
-      <div className="stat py-3">
-        <div className="stat-figure text-secondary">
-          <HeroIcon name="circle-stack" className="size-6" />
-        </div>
-        <div className="stat-title">{t("Remaining")}</div>
-        <div className="stat-value text-2xl tabular-nums">
-          {formatFileSize(summary.remainingBytes)}
-        </div>
-        <div className="stat-desc">
-          {summary.etaSeconds !== null
-            ? t("done in %{eta}", { eta: formatEta(t, summary.etaSeconds) })
-            : t("no estimate")}
-        </div>
-      </div>
+        </AdminLink>
+      )}
     </div>
   );
 }

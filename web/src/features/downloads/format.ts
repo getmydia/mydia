@@ -322,6 +322,8 @@ export function statusLabel(t: Translate, status: string): string {
       return t.pt("download", "Importing");
     case "seeding":
       return t.pt("download", "Seeding");
+    case "in_client":
+      return t.pt("download", "Still in client");
     case "checking":
       return t.pt("download", "Checking");
     case "completed":
@@ -558,6 +560,26 @@ export function summaryOf(rows: DownloadView[]) {
     }
   }
   return { active: rows.length, stalled, downloadSpeed, uploadSpeed, remainingBytes, etaSeconds };
+}
+
+/** An imported download that is still in its client, whether it seeds or not. */
+export function importedInClient(download: DownloadView): boolean {
+  return download.imported_at != null && download.in_client === true;
+}
+
+/** What imported downloads still take up in their clients. */
+export function leftoverSummaryOf(rows: DownloadView[]) {
+  const left = rows.filter(importedInClient);
+  return {
+    count: left.length,
+    bytes: left.reduce((sum, row) => sum + row.size, 0),
+    seeding: left.filter((row) => importedSeedingStatus(row) === "seeding").length,
+  };
+}
+
+/** Whether a row passes the status filter of its view. */
+export function matchesStatus(download: DownloadView, status: string): boolean {
+  return status === "in_client" ? importedInClient(download) : rowState(download) === status;
 }
 
 export function externalProviderLabel(provider: unknown): string {

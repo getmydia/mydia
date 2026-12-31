@@ -1126,6 +1126,12 @@ msgstr ""
 msgid "%{size} · Trashed %{age} · Purges %{due}"
 msgstr ""
 
+#: web/src/features/downloads/QueueParts.tsx
+msgid "%{size}, %{count} seeding"
+msgid_plural "%{size}, %{count} seeding"
+msgstr[0] ""
+msgstr[1] ""
+
 #: web/src/features/plugins/PluginLogsModal.tsx
 msgid "%{slug} has no enabled instance to test."
 msgstr ""
@@ -8072,6 +8078,10 @@ msgstr ""
 
 #: web/src/features/library/detail/fileMenu.tsx
 msgid "Imported from the download %{title}"
+msgstr ""
+
+#: web/src/features/downloads/QueueParts.tsx
+msgid "Imported, still in client"
 msgstr ""
 
 #: web/src/features/downloads/format.ts
@@ -15383,6 +15393,11 @@ msgstr ""
 
 #: web/src/features/onboarding/WelcomePage.tsx
 msgid "Step %{n} of %{total}"
+msgstr ""
+
+#: web/src/features/downloads/format.ts
+msgctxt "download"
+msgid "Still in client"
 msgstr ""
 
 #: web/src/features/library/ImportPage.tsx

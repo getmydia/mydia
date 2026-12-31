@@ -296,6 +296,40 @@ test("imported_downloads_show_filter_and_pause_seeding", async () => {
   expect(screen.queryByText("Seeding.2024")).not.toBeInTheDocument();
 });
 
+test("downloads_page_counts_imported_downloads_still_in_their_client", async () => {
+  const imported = { imported_at: "2026-12-15T12:00:00Z", progress: 100, size: 2 * 1024 ** 3 };
+  const seeding = download({
+    ...imported,
+    title: "Seeding.2024",
+    status: "seeding",
+    imported_seeding: { paused: false, can_pause: true },
+  });
+  const usenet = download({ ...imported, id: D2, title: "Usenet.2024", status: "completed" });
+  const gone = download({
+    ...imported,
+    id: D3,
+    title: "Gone.2024",
+    status: "imported",
+    in_client: false,
+  });
+  stubApi(baseRoutes({ "GET /api/v1/downloads/": { body: { data: [seeding, usenet, gone] } } }));
+  renderApp("/downloads");
+
+  // Shown with an empty queue too, where nothing else hints at them.
+  const stat = await screen.findByRole("link", { name: /Imported, still in client/ });
+  expect(stat.querySelector(".stat-value")).toHaveTextContent(/^2$/);
+  expect(stat).toHaveTextContent("4 GB, 1 seeding");
+  expect(document.getElementById("downloads-stats")).not.toHaveTextContent("Remaining");
+
+  fireEvent.click(stat);
+  expect(await screen.findByText("Seeding.2024")).toBeInTheDocument();
+  expect(screen.getByText("Usenet.2024")).toBeInTheDocument();
+  expect(screen.queryByText("Gone.2024")).not.toBeInTheDocument();
+  expect(document.getElementById("downloads-status-in_client")).toBeChecked();
+  fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+  expect(await screen.findByText("Gone.2024")).toBeInTheDocument();
+});
+
 test("the_downloads_list_keeps_polling_while_imported_torrents_are_in_their_client", () => {
   const interval = (rows: ReturnType<typeof download>[]) => {
     const { refetchInterval } = downloadsListQuery("all");
