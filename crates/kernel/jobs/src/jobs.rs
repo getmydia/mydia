@@ -259,6 +259,11 @@ impl Jobs {
         self.shared.lock_running().contains_key(&id)
     }
 
+    /// The jobs this process runs right now.
+    pub(crate) fn running_ids(&self) -> Vec<i64> {
+        self.shared.lock_running().keys().copied().collect()
+    }
+
     /// Inserts `job` inside the caller's transaction in place of the
     /// unfinished jobs of the same worker that `stands_for` accepts, which are
     /// cancelled in the same transaction: the waiting ones, and `executing`

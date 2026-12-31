@@ -49,6 +49,9 @@ use crate::settings::CARDIGANN_ENGINE;
 /// limits them.
 pub const CALL_TIMEOUT: Duration = Duration::from_mins(2);
 
+/// How long past its deadline a health check may take to report the failure.
+const PROBE_GRACE: Duration = Duration::from_secs(1);
+
 /// What the Elixir server called its variable for a different kind of file.
 const OLD_ENGINE_PATH_VAR: &str = "CARDIGANN_WASM_PATH";
 
@@ -139,9 +142,23 @@ impl BuiltinEngine {
     }
 
     /// Logs in first when no session is stored, and searches once: an answer
-    /// to a logged-out visitor is not tried again. Ignores the deadline, since
-    /// each of its requests has a limit of its own.
+    /// to a logged-out visitor is not tried again. Stops at `req.deadline`.
     pub(crate) async fn probe(
+        &self,
+        net: &Client,
+        req: &EngineRequest<'_>,
+        query: &str,
+        now: DateTime<Utc>,
+    ) -> EngineRun<Vec<SearchResult>> {
+        // FlareSolverr stops at the deadline itself and says what it was busy
+        // with, so it gets a moment to do so.
+        let limit = req.deadline + PROBE_GRACE;
+        timeout_at(limit, self.run_probe(net, req, query, now))
+            .await
+            .unwrap_or_else(|_| builtin_run(Err(IndexerError::Timeout("Timed out".to_owned()))))
+    }
+
+    async fn run_probe(
         &self,
         net: &Client,
         req: &EngineRequest<'_>,
@@ -159,7 +176,10 @@ impl BuiltinEngine {
                 return builtin_run(Err(IndexerError::AuthenticationFailed(error.to_string())));
             }
         };
-        let config = CardigannConfig::for_stored_definition(req.model, &self.config, cookies);
+        let config = CardigannConfig {
+            deadline: Some(req.deadline),
+            ..CardigannConfig::for_stored_definition(req.model, &self.config, cookies)
+        };
         let outcome = search_defined(net, req.parsed, &config, query, &probe_options()).await;
         builtin_run(outcome.map_err(|error| match error {
             IndexerError::AuthenticationFailed(text) => IndexerError::search_failed(text),

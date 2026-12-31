@@ -544,8 +544,8 @@ pub(crate) async fn prune<C: ConnectionTrait>(
     Ok(conn.execute(&delete).await?.rows_affected())
 }
 
-/// Sets `executing` jobs attempted before `cutoff` back to `available`,
-/// clearing `attempted_at` and `attempted_by` (Elixir's
+/// Sets `executing` jobs attempted before `cutoff`, except `running`, back to
+/// `available`, clearing `attempted_at` and `attempted_by` (Elixir's
 /// `Mydia.Jobs.reset_stale_executing_jobs/1`).
 ///
 /// Elixir writes `attempted_by = NULL`; SQLite's column is `NOT NULL`
@@ -553,6 +553,7 @@ pub(crate) async fn prune<C: ConnectionTrait>(
 pub(crate) async fn reset_stale<C: ConnectionTrait>(
     conn: &C,
     cutoff: DateTime<Utc>,
+    running: Vec<i64>,
 ) -> Result<u64, DbErr> {
     let backend = backend_of(conn);
     let attempted_by = match backend {
@@ -566,8 +567,46 @@ pub(crate) async fn reset_stale<C: ConnectionTrait>(
         .value("attempted_at", UtcMicros::null())
         .value("attempted_by", attempted_by)
         .and_where(state_col().eq(JobState::Executing.value()))
-        .and_where(ts_col(backend, "attempted_at").lt(ts_val(backend, cutoff)));
+        .and_where(ts_col(backend, "attempted_at").lt(ts_val(backend, cutoff)))
+        .and_where(Expr::col("id").is_not_in(running));
     Ok(conn.execute(&update).await?.rows_affected())
+}
+
+/// Discards the `available` jobs that used up their attempts: a fetch never
+/// takes them, yet they count as waiting. [`reset_stale`] leaves them.
+pub(crate) async fn discard_exhausted<C: ConnectionTrait>(
+    conn: &C,
+    now: DateTime<Utc>,
+) -> Result<u64, DbErr> {
+    let mut update = Query::update();
+    update
+        .table(TABLE)
+        .value("state", JobState::Discarded.value())
+        .value("discarded_at", ts(now))
+        .and_where(state_col().eq(JobState::Available.value()))
+        .and_where(Expr::col("attempt").gte(Expr::col("max_attempts")));
+    Ok(conn.execute(&update).await?.rows_affected())
+}
+
+/// Cancels those of the jobs `ids` that still wait for their turn or a retry.
+/// One that a queue has taken since they were read keeps running.
+pub(crate) async fn cancel_waiting<C: ConnectionTrait>(
+    conn: &C,
+    ids: Vec<i64>,
+    now: DateTime<Utc>,
+) -> Result<(), DbErr> {
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let mut update = Query::update();
+    update
+        .table(TABLE)
+        .value("state", JobState::Cancelled.value())
+        .value("cancelled_at", ts(now))
+        .and_where(Expr::col("id").is_in(ids))
+        .and_where(state_in(&[JobState::Available, JobState::Retryable]));
+    conn.execute(&update).await?;
+    Ok(())
 }
 
 /// Cancels a job that is not finished (Oban's `cancel_job/1` without an

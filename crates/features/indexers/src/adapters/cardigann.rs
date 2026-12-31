@@ -42,6 +42,8 @@ pub struct CardigannConfig {
     pub cookies: Vec<String>,
     /// FlareSolverr clearance options; absent when none are configured.
     pub flaresolverr: Option<FlareSolverrOptions>,
+    /// When to give up on FlareSolverr and on further mirrors, if ever.
+    pub deadline: Option<tokio::time::Instant>,
 }
 
 /// The receive timeout every Cardigann request is capped at
@@ -85,6 +87,7 @@ impl CardigannConfig {
             timeout_ms: DEFAULT_SEARCH_TIMEOUT_MS,
             cookies: Vec::new(),
             flaresolverr: None,
+            deadline: None,
         }
     }
 
@@ -109,7 +112,13 @@ impl CardigannConfig {
             timeout_ms: DEFAULT_SEARCH_TIMEOUT_MS,
             cookies,
             flaresolverr: Some(FlareSolverrOptions::for_definition(model, config)),
+            deadline: None,
         }
+    }
+
+    fn past_deadline(&self) -> bool {
+        self.deadline
+            .is_some_and(|deadline| tokio::time::Instant::now() >= deadline)
     }
 
     /// `SearchRequest.receive_timeout/1`: the receive timeout this config's
@@ -571,6 +580,7 @@ async fn earn_clearance(
     net: &Client,
     definition: &ParsedDefinition,
     settings: &FlareSolverrSettings,
+    deadline: Option<tokio::time::Instant>,
     url: &str,
     is_post: bool,
     inputs: &[(String, String)],
@@ -584,7 +594,7 @@ async fn earn_clearance(
         },
         None => SolveRequest::Get { url: &get_url },
     };
-    match flaresolverr::solve(net, settings, request, None).await {
+    match flaresolverr::solve_until(net, settings, request, deadline).await {
         Ok(solved) => {
             flaresolverr::clearance_put(
                 url,
@@ -642,7 +652,16 @@ async fn solve_and_repeat(
                 .to_owned(),
         ));
     };
-    let solved = earn_clearance(net, definition, &options.settings, url, is_post, inputs).await?;
+    let solved = earn_clearance(
+        net,
+        definition,
+        &options.settings,
+        config.deadline,
+        url,
+        is_post,
+        inputs,
+    )
+    .await?;
     let (reply, session_sent) = send_search_request(
         net,
         definition,
@@ -769,7 +788,10 @@ async fn execute_on_candidates(
     let mut last_error = None;
     let rendered_path = try_render_encoded_with_charset(&path.path, ctx, &definition.encoding)
         .ok_or_else(|| IndexerError::search_failed("Search path failed to render"))?;
-    for candidate in base_candidates {
+    for candidate in base_candidates
+        .iter()
+        .take_while(|_| !config.past_deadline())
+    {
         let url = join_url(candidate, &rendered_path);
         let inputs = build_inputs(definition, path, ctx);
         let inputs: Vec<(String, String)> = inputs.into_iter().collect();

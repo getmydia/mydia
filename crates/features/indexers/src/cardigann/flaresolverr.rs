@@ -2,6 +2,7 @@
 //! (`Mydia.Indexers.FlareSolverr`, `FlareSolverr.ClearanceCache`).
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -167,6 +168,28 @@ pub async fn solve(
     solve_noting_dispatch(net, settings, request, cookies, || ()).await
 }
 
+/// [`solve`], giving up at `deadline`. Without one, waiting for a free slot,
+/// solving and solving again can take over six minutes.
+pub(crate) async fn solve_until(
+    net: &Client,
+    settings: &FlareSolverrSettings,
+    request: SolveRequest<'_>,
+    deadline: Option<tokio::time::Instant>,
+) -> Result<SolvedResponse, FlareSolverrFailure> {
+    let Some(deadline) = deadline else {
+        return solve(net, settings, request, None).await;
+    };
+    let asked = AtomicBool::new(false);
+    let solving = solve_with(net, settings, request, None, Some(deadline), || {
+        asked.store(true, Ordering::Relaxed);
+    });
+    match tokio::time::timeout_at(deadline, solving).await {
+        Ok(result) => result,
+        Err(_) if asked.load(Ordering::Relaxed) => Err(FlareSolverrFailure::RequestTimeout),
+        Err(_) => Err(FlareSolverrFailure::Busy),
+    }
+}
+
 /// [`solve`], calling `dispatched` when the wait for a free slot is over and
 /// the request goes out. A caller that is cancelled after that still had a page
 /// fetched.
@@ -175,6 +198,32 @@ pub(crate) async fn solve_noting_dispatch(
     settings: &FlareSolverrSettings,
     request: SolveRequest<'_>,
     cookies: Option<&[String]>,
+    dispatched: impl FnOnce() + Send,
+) -> Result<SolvedResponse, FlareSolverrFailure> {
+    solve_with(net, settings, request, cookies, None, dispatched).await
+}
+
+/// How long FlareSolverr may take for a request sent now. It goes on after a
+/// caller with a `deadline` has left, so it is told to stop by then too. `None`
+/// when it is too late to ask.
+fn solve_limit_ms(
+    settings: &FlareSolverrSettings,
+    deadline: Option<tokio::time::Instant>,
+) -> Option<u64> {
+    let Some(deadline) = deadline else {
+        return Some(settings.max_timeout_ms);
+    };
+    let left = deadline.saturating_duration_since(tokio::time::Instant::now());
+    let left = u64::try_from(left.as_millis()).unwrap_or(u64::MAX);
+    (left > 0).then(|| settings.max_timeout_ms.min(left))
+}
+
+async fn solve_with(
+    net: &Client,
+    settings: &FlareSolverrSettings,
+    request: SolveRequest<'_>,
+    cookies: Option<&[String]>,
+    deadline: Option<tokio::time::Instant>,
     dispatched: impl FnOnce() + Send,
 ) -> Result<SolvedResponse, FlareSolverrFailure> {
     if !settings.configured() {
@@ -192,7 +241,6 @@ pub(crate) async fn solve_noting_dispatch(
     let mut body = json!({
         "cmd": cmd,
         "url": url,
-        "maxTimeout": settings.max_timeout_ms,
     });
     if let Some(cookies) = cookies.filter(|cookies| !cookies.is_empty()) {
         body["cookies"] = json!(cookies);
@@ -209,8 +257,10 @@ pub(crate) async fn solve_noting_dispatch(
         .await
         .map_err(|_| FlareSolverrFailure::Busy)?
         .map_err(|_| FlareSolverrFailure::Busy)?;
+    let limit = || solve_limit_ms(settings, deadline);
+    body["maxTimeout"] = json!(limit().ok_or(FlareSolverrFailure::Busy)?);
     dispatched();
-    let result = request_with_retry(net, &endpoint, &body, receive_timeout).await;
+    let result = request_with_retry(net, &endpoint, body, limit, receive_timeout).await;
     drop(permit);
     result
 }
@@ -221,13 +271,20 @@ pub(crate) async fn solve_noting_dispatch(
 async fn request_with_retry(
     net: &Client,
     endpoint: &str,
-    body: &Value,
+    mut body: Value,
+    limit_ms: impl Fn() -> Option<u64> + Send,
     receive_timeout: Duration,
 ) -> Result<SolvedResponse, FlareSolverrFailure> {
-    match post_to_flaresolverr(net, endpoint, body, receive_timeout).await {
-        Err(FlareSolverrFailure::TabCrashed | FlareSolverrFailure::ChallengeTimeout) => {
+    match post_to_flaresolverr(net, endpoint, &body, receive_timeout).await {
+        Err(
+            failure @ (FlareSolverrFailure::TabCrashed | FlareSolverrFailure::ChallengeTimeout),
+        ) => {
             tokio::time::sleep(Duration::from_secs(1)).await;
-            post_to_flaresolverr(net, endpoint, body, receive_timeout).await
+            let Some(limit) = limit_ms() else {
+                return Err(failure);
+            };
+            body["maxTimeout"] = json!(limit);
+            post_to_flaresolverr(net, endpoint, &body, receive_timeout).await
         }
         result => result,
     }
