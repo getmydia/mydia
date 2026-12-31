@@ -4375,6 +4375,10 @@ Mydia:</p>
 <p>Register the same value with your identity provider. Putting Mydia behind a
 proxy that terminates TLS is the better answer where you have the choice.</p>
 </div>
+<p>If Mydia is <a href="../tailscale/#connect-mydia-itself-experimental">connected to Tailscale itself</a>,
+a sign-in at its <code>https://</code> Tailscale address returns to that address, whatever the
+value here. A sign-in at its <code>http://</code> or IP address uses the value here.
+Register <code>https://&lt;Tailscale name&gt;/auth/oidc/callback</code> with your provider as well.</p>
 <p>Set it explicitly with:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="nv">OIDC_REDIRECT_URI</span><span class="o">=</span>https://mydia.example.com/auth/oidc/callback
 </code></pre></div>
