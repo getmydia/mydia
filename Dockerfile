@@ -44,6 +44,7 @@ COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
 COPY parity ./parity
 COPY bench/cardigann ./bench/cardigann
+COPY vendor/ts_tunnel ./vendor/ts_tunnel
 # Not `--bin mydia`: that prunes the recipe's Cargo.lock, and `cook --locked`
 # then refuses it.
 RUN cargo chef prepare --recipe-path /recipe.json
@@ -56,6 +57,8 @@ RUN cargo chef prepare --recipe-path /recipe.json
 FROM rust-toolchain AS server-deps
 COPY --from=server-recipe /root/.cargo/bin/cargo-chef /root/.cargo/bin/cargo-chef
 COPY --from=server-recipe /recipe.json /recipe.json
+# Third-party code we patch, so not in the recipe: it is built with the rest here.
+COPY vendor/ts_tunnel ./vendor/ts_tunnel
 # A Cargo profile: `release` for releases, `next` for the `:master` image.
 ARG SERVER_PROFILE=release
 ENV SERVER_PROFILE=${SERVER_PROFILE}

@@ -34,6 +34,7 @@ on:
       - 'web/package.json'
       - 'web/pnpm-lock.yaml'
       - '.dockerignore'
+      - 'vendor/ts_tunnel/**'
 
 # Pull requests cancel in progress, so a newer push supersedes the old build.
 # Publishing runs are keyed to the commit: a group holds at most one pending run

@@ -28,3 +28,6 @@ mod host;
 
 #[path = "p2p.rs"]
 mod p2p;
+
+#[path = "tailscale_tunnel.rs"]
+mod tailscale_tunnel;
