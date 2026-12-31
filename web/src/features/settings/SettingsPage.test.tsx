@@ -997,6 +997,24 @@ test("the_tailscale_switch_connects_and_offers_the_login_page", async () => {
   expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ enabled: true });
 });
 
+test("a_failed_tailscale_status_shows_an_error_with_retry", async () => {
+  let failing = true;
+  stubApi(
+    base({
+      "GET /api/v1/remote-access/tailscale": () =>
+        failing
+          ? { status: 500, body: { error: { code: "internal", message: "Internal server error" } } }
+          : { body: tailscale("off") },
+    }),
+  );
+  renderApp("/admin/settings");
+  const retry = await screen.findByRole("button", { name: "Retry" });
+  expect(screen.getByRole("heading", { name: "Tailscale" })).toBeInTheDocument();
+  failing = false;
+  fireEvent.click(retry);
+  expect(await screen.findByRole("checkbox", { name: "Connect Tailscale" })).toBeInTheDocument();
+});
+
 test("the_tailscale_row_links_to_the_address_and_explains_https", async () => {
   const url = "http://mydia.tail1234.ts.net";
   let view = tailscale("online", { url, addresses: ["100.64.0.7"] });

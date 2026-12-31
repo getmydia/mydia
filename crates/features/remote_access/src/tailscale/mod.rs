@@ -473,11 +473,6 @@ impl Wanted {
 
 #[cfg(test)]
 mod tests {
-    #![allow(
-        clippy::unwrap_used,
-        reason = "test: a setup failure must fail the test"
-    )]
-
     use super::*;
 
     #[test]

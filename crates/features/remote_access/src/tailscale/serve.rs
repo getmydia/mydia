@@ -212,11 +212,6 @@ fn secure_url(name: &str, headers: &HeaderMap, uri: &Uri) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    #![allow(
-        clippy::unwrap_used,
-        reason = "test: a setup failure must fail the test"
-    )]
-
     use super::*;
 
     #[test]

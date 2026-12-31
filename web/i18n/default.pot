@@ -13555,6 +13555,7 @@ msgstr[1] ""
 #: web/src/features/metadata/DiscoverParts.tsx
 #: web/src/features/metadata/regional.tsx
 #: web/src/features/plugins/PluginPage.tsx
+#: web/src/features/settings/TailscaleSection.tsx
 #: web/src/features/subtitles/SubtitleManager.tsx
 #: web/src/features/system/StatusPage.tsx
 msgid "Retry"

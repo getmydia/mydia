@@ -2,7 +2,7 @@ import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/r
 import { useEffect } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
-import { registerEventInvalidations } from "../../app/events";
+import { registerEventInvalidations, registerReconnectInvalidations } from "../../app/events";
 import type { Flash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { serverText } from "../../i18n/serverMessages";
@@ -15,6 +15,7 @@ type Status = components["schemas"]["TailscaleStatus"];
 const tailscaleKey = ["remote-access", "tailscale"] as const;
 registerEventInvalidations("tailscale.status_changed", [[...tailscaleKey]]);
 registerEventInvalidations("settings.config_reloaded", [[...tailscaleKey]]);
+registerReconnectInvalidations([[...tailscaleKey]]);
 
 /** The Remote Access page links here. */
 const SECTION_ID = "tailscale-settings";
@@ -65,7 +66,21 @@ export function TailscaleSection({ onFlash }: { onFlash: (flash: Flash) => void 
     }
   }, [loaded]);
   if (!view) {
-    return null;
+    return query.isError ? (
+      <AdminSection id={SECTION_ID} title="Tailscale" icon="globe-alt">
+        <div role="alert" className="alert alert-error">
+          <span>{errorText(query.error, t("An error occurred"))}</span>
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={query.isFetching}
+            onClick={() => void query.refetch()}
+          >
+            {t("Retry")}
+          </button>
+        </div>
+      </AdminSection>
+    ) : null;
   }
   const { enabled, enabled_source: source, status } = view;
   return (
