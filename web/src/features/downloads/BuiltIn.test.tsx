@@ -175,7 +175,7 @@ test("built_in_form_sends_only_changes_and_shows_the_refused_fields", async () =
   // Without a VPN there is nothing to route through.
   expect(el("built-in-through-vpn")).toBeNull();
   fireEvent.change(screen.getByLabelText("Priority"), { target: { value: "0" } });
-  click("built-in-seed_goal_action-remove");
+  fireEvent.click(screen.getByLabelText("Remove After Import"));
   click("built-in-settings-save");
   expect(await screen.findByText("must be greater than or equal to 1")).toBeVisible();
   fireEvent.change(screen.getByLabelText("Priority"), { target: { value: "1" } });
@@ -287,20 +287,6 @@ function downloadsPage(extra: Record<string, unknown> = {}) {
   renderApp("/downloads");
   return calls;
 }
-
-test("a_blank_seeding_field_says_what_it_does", async () => {
-  clientsPage(RUNNING);
-  await waitFor(() => expect(el("built-in-configure")).not.toBeNull());
-  click("built-in-configure");
-  const ratio = () => el("built-in-field-seed_ratio");
-  expect(ratio()).toHaveAttribute("placeholder", "Blank: seed forever");
-  expect(el("built-in-hint-seed_goal_action")).toBeNull();
-  click("built-in-seed_goal_action-remove");
-  expect(ratio()).toHaveAttribute("placeholder", "Blank: remove right after import");
-  expect(el("built-in-hint-seed_goal_action")).toHaveTextContent("Deletes the download");
-  fireEvent.change(el("built-in-field-seed_time")!, { target: { value: "60" } });
-  expect(ratio()).toHaveAttribute("placeholder", "No limit");
-});
 
 test("downloads_page_shows_low_disk_and_the_seeding_goal", async () => {
   downloadsPage({

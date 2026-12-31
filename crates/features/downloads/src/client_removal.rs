@@ -14,7 +14,7 @@ use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _, Set};
 use crate::built_in::config::SeedingTarget;
 use crate::entities::downloads;
 use crate::error::DownloadsError;
-use crate::model::{ClientConfig, DownloadState, DownloadStatus};
+use crate::model::{ClientConfig, ClientType, DownloadState, DownloadStatus};
 use crate::service::Downloads;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -203,6 +203,31 @@ impl Downloads {
         self.remove_when_ready(download, config, true).await
     }
 
+    /// Whether a torrent whose known goals are met (`guarded`) or absent may
+    /// go: its client stopped it, or never will.
+    async fn done_seeding(
+        &self,
+        download: &downloads::Model,
+        config: &ClientConfig,
+        client_id: &str,
+        status: &DownloadStatus,
+        guarded: bool,
+    ) -> bool {
+        if config.client_type == ClientType::Rqbit {
+            // rqbit has no limits of its own, so a stopped torrent says nothing.
+            // The target alone does not cover a private tracker's rules.
+            let metadata = crate::blacklist::download_metadata(download);
+            return crate::seeding_goal::goal_applies(&metadata)
+                || crate::clients::rqbit::is_private(&self.adapter_config(config), client_id)
+                    .await
+                    == Some(false);
+        }
+        matches!(
+            status.state,
+            DownloadState::Paused | DownloadState::Completed
+        ) || never_stops(download, status, guarded)
+    }
+
     async fn remove_when_ready(
         &self,
         download: &downloads::Model,
@@ -218,8 +243,7 @@ impl Downloads {
             self.built_in.seeding_target(),
         );
         let guarded = config.client_type.seeding_guard() && goal_applies(download, target.as_ref());
-        let read_status = guarded || config.client_type.seed_aware();
-        let status = if read_status {
+        let status = if config.client_type.seeding_guard() {
             match adapter
                 .get_status(&self.adapter_config(config), client_id)
                 .await
@@ -247,13 +271,10 @@ impl Downloads {
         if guarded && !terms_met(download, status.as_ref(), target.as_ref(), self.now()) {
             return Ok(RemovalResult::StillSeeding);
         }
-        if config.client_type.seed_aware()
-            && let Some(status) = status.as_ref()
-            && !matches!(
-                status.state,
-                DownloadState::Paused | DownloadState::Completed
-            )
-            && !never_stops(download, status, guarded)
+        if let Some(status) = status.as_ref()
+            && !self
+                .done_seeding(download, config, client_id, status, guarded)
+                .await
         {
             return Ok(if after_import {
                 RemovalResult::Deferred

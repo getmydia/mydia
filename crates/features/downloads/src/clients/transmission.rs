@@ -33,6 +33,9 @@ const FIELDS: &[&str] = &[
     "secondsSeeding",
     "labels",
     "files",
+    "isPrivate",
+    "seedRatioMode",
+    "seedIdleMode",
 ];
 
 fn rpc_url(config: &AdapterConfig) -> String {
@@ -95,6 +98,36 @@ async fn rpc_call(
     Err(ClientError::api_error(
         "Transmission session could not be established",
     ))
+}
+
+/// Whether the torrent is seeding on the global limits, rather than on its own
+/// limit or told to seed regardless of any (which is left to the user).
+fn seeds_on_global_limits(torrent: &Value) -> bool {
+    let global = |key: &str| torrent.get(key).and_then(Value::as_i64) == Some(0);
+    parse_state(torrent.get("status").and_then(Value::as_i64)) == DownloadState::Seeding
+        && global("seedRatioMode")
+        && global("seedIdleMode")
+}
+
+/// Whether neither global limit is on, so nothing stops a torrent that uses
+/// them. `false` when Transmission does not say.
+async fn no_global_limits(config: &AdapterConfig) -> bool {
+    match rpc_call(config, "session-get", json!({})).await {
+        Ok(reply) => {
+            let off = |key: &str| {
+                reply
+                    .pointer("/arguments")
+                    .and_then(|arguments| arguments.get(key))
+                    .and_then(Value::as_bool)
+                    == Some(false)
+            };
+            off("seedRatioLimited") && off("idle-seeding-limit-enabled")
+        }
+        Err(error) => {
+            tracing::warn!(%error, "Could not read Transmission's seeding limits");
+            false
+        }
+    }
 }
 
 fn result_error(result: &str, context: &str) -> ClientError {
@@ -203,6 +236,7 @@ fn parse_torrent(torrent: &Value) -> DownloadStatus {
     status.completed_at = parse_timestamp_unix(torrent.get("doneDate"));
     status.seeding_time = parse_non_negative_i64(torrent.get("secondsSeeding"));
     status.categories = parse_labels(torrent.get("labels"));
+    status.private = torrent.get("isPrivate").and_then(Value::as_bool);
     status
 }
 
@@ -325,7 +359,12 @@ impl DownloadClient for Transmission {
             .and_then(Value::as_array)
             .and_then(|torrents| torrents.first())
         {
-            Some(torrent) => Ok(parse_torrent(torrent)),
+            Some(torrent) => {
+                let mut status = parse_torrent(torrent);
+                status.seeds_without_limit =
+                    seeds_on_global_limits(torrent) && no_global_limits(config).await;
+                Ok(status)
+            }
             None => Err(ClientError::not_found("Torrent not found")),
         }
     }

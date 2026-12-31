@@ -824,3 +824,147 @@ async fn qbittorrent_torrent_without_share_limits_is_removed_after_import() {
         }
     }
 }
+
+// ── Transmission seeding limits ────────────────────────────────────────────
+
+#[derive(Clone)]
+struct TransmissionState {
+    torrent: Value,
+    session: Value,
+    removed: Arc<AtomicUsize>,
+}
+
+async fn transmission_rpc(
+    State(state): State<TransmissionState>,
+    Json(body): Json<Value>,
+) -> Json<Value> {
+    let arguments = match body["method"].as_str().unwrap() {
+        "torrent-get" => json!({"torrents": [state.torrent]}),
+        "session-get" => state.session,
+        "torrent-remove" => {
+            assert_eq!(body["arguments"]["delete-local-data"], json!(true));
+            state.removed.fetch_add(1, Ordering::SeqCst);
+            json!({})
+        }
+        _ => Value::Null,
+    };
+    Json(json!({"result": "success", "arguments": arguments}))
+}
+
+#[tokio::test]
+async fn transmission_torrent_without_seeding_limits_is_removed_after_import() {
+    let none = json!({});
+    let met = json!({"tracker_terms": {"private": true, "minimum_seed_time": 300}});
+    let unmet = json!({"tracker_terms": {"private": true, "minimum_seed_time": 900}});
+    let off = json!({"seedRatioLimited": false, "idle-seeding-limit-enabled": false});
+    let ratio = json!({"seedRatioLimited": true, "idle-seeding-limit-enabled": false});
+    let idle = json!({"seedRatioLimited": false, "idle-seeding-limit-enabled": true});
+    let private = json!({"isPrivate": true});
+    let cases = [
+        ("no limit", &none, &off, &none, true),
+        ("queued", &json!({"status": 5}), &off, &none, true),
+        ("global ratio", &none, &ratio, &none, false),
+        ("global idle", &none, &idle, &none, false),
+        ("unknown global limits", &none, &none, &none, false),
+        (
+            "own ratio",
+            &json!({"seedRatioMode": 1}),
+            &off,
+            &none,
+            false,
+        ),
+        ("own idle", &json!({"seedIdleMode": 1}), &off, &none, false),
+        (
+            "told to seed forever",
+            &json!({"seedRatioMode": 2}),
+            &off,
+            &none,
+            false,
+        ),
+        (
+            "unknown own limits",
+            &json!({"seedRatioMode": null}),
+            &off,
+            &none,
+            false,
+        ),
+        (
+            "added again after the import",
+            &json!({"addedDate": 4_000_000_000_i64}),
+            &off,
+            &none,
+            false,
+        ),
+        ("private, rules unknown", &private, &off, &none, false),
+        ("private, rules met", &private, &off, &met, true),
+        ("private, rules not met", &private, &off, &unmet, false),
+        (
+            "maybe private",
+            &json!({"isPrivate": null}),
+            &off,
+            &none,
+            false,
+        ),
+        (
+            "stopped at its limit",
+            &json!({"status": 0}),
+            &ratio,
+            &none,
+            true,
+        ),
+    ];
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        let service = &ctx.service;
+        for (index, (case, over, session, metadata, removed)) in cases.iter().enumerate() {
+            let mut torrent = json!({
+                "id": 1,
+                "hashString": HASH,
+                "name": "Movie",
+                "status": 6,
+                "percentDone": 1.0,
+                "uploadRatio": 0.1,
+                "downloadDir": "/downloads",
+                "addedDate": 1,
+                "doneDate": 2,
+                "secondsSeeding": 600,
+                "isPrivate": false,
+                "seedRatioMode": 0,
+                "seedIdleMode": 0,
+            });
+            for (key, value) in over.as_object().unwrap() {
+                torrent[key] = value.clone();
+            }
+            let state = TransmissionState {
+                torrent,
+                session: (*session).clone(),
+                removed: Arc::default(),
+            };
+            let app = Router::new()
+                .route("/transmission/rpc", post(transmission_rpc))
+                .with_state(state.clone());
+            let url = spawn_router(app).await;
+            let name = format!("transmission-{index}");
+            let client = add_client(&ctx, &name, "transmission", &url, true, None).await;
+            let row = create_download(
+                service,
+                &client,
+                &format!("{HASH}{index}"),
+                (*metadata).clone(),
+                Some(UtcSeconds::new(ctx.clock.now())),
+            )
+            .await;
+            let result = service.maybe_remove_after_import(&row).await.unwrap();
+            assert_eq!(
+                result == RemovalResult::Removed,
+                *removed,
+                "{case}, {backend:?}: {result:?}"
+            );
+            assert_eq!(
+                state.removed.load(Ordering::SeqCst),
+                usize::from(*removed),
+                "{case}, {backend:?}"
+            );
+        }
+    }
+}

@@ -191,15 +191,6 @@ function BuiltInSettingsForm({
       />
     );
 
-  const removes = value("seed_goal_action") === "remove";
-  /** What a blank seeding field does, which depends on the `other` one. */
-  const blankTarget = (other: Field) => {
-    if (value(other).trim() !== "") {
-      return t("No limit");
-    }
-    return removes ? t("Blank: remove right after import") : t("Blank: seed forever");
-  };
-
   return (
     <form id="built-in-settings-form" className="space-y-5" onSubmit={submit} noValidate>
       {failed && (
@@ -289,25 +280,32 @@ function BuiltInSettingsForm({
           <legend className="fieldset-legend">{t("Seeding")}</legend>
           {fieldRow(
             "seed_goal_action",
-            t("When seeding ends"),
-            choice("seed_goal_action", t("When seeding ends"), [
-              { value: "pause", label: t("Pause") },
-              { value: "remove", label: t("Remove from client") },
-            ]),
-            removes &&
-              t(
-                "Deletes the download and its files, also for torrents already imported. Your library keeps its copy.",
-              ),
+            t("Remove After Import"),
+            <label className="label cursor-pointer justify-start gap-3 whitespace-normal">
+              <input
+                id="built-in-field-seed_goal_action"
+                type="checkbox"
+                className="toggle toggle-primary"
+                checked={value("seed_goal_action") === "remove"}
+                disabled={locked("seed_goal_action")}
+                onChange={(e) => set("seed_goal_action", e.target.checked ? "remove" : "pause")}
+              />
+              <span>
+                {t(
+                  "Deletes the download when its seeding limit is reached, or right away if it has none. Your library keeps its copy.",
+                )}
+              </span>
+            </label>,
           )}
           {textField("seed_ratio", t("Seed ratio"), {
             inputMode: "decimal",
-            placeholder: blankTarget("seed_time"),
+            placeholder: t("No limit"),
           })}
           {textField("seed_time", t("Seed time (minutes)"), {
             type: "number",
-            placeholder: blankTarget("seed_ratio"),
+            placeholder: t("No limit"),
             hint: t(
-              "Seeding ends at whichever comes first, but never before the tracker allows it.",
+              "Torrents seed until one limit is reached, and for as long as the tracker requires.",
             ),
           })}
         </fieldset>

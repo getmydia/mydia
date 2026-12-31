@@ -1162,9 +1162,11 @@ function ClientForm({
             <span>
               <span className="block text-sm font-medium">{t("Remove After Import")}</span>
               <span className="block text-xs text-base-content/50">
-                {t(
-                  "Remove downloads from the client after importing. Torrent clients that support seeding wait until the torrent is stopped or paused (seed ratio/time), then remove. qBittorrent torrents without a seeding limit are removed right away, unless they are force-started, or may be private and the tracker's rules are unknown. Usenet and similar clients remove immediately.",
-                )}
+                {type === "rtorrent"
+                  ? t("Deletes the download when rTorrent stops it. Your library keeps its copy.")
+                  : t(
+                      "Deletes the download when its seeding limit is reached, or right away if it has none. Your library keeps its copy.",
+                    )}
               </span>
             </span>
           </span>

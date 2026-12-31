@@ -58,25 +58,19 @@ impl ClientType {
         matches!(self, Self::Qbittorrent | Self::Transmission)
     }
 
-    /// Seed-aware torrent clients (`ClientRemoval.@seed_aware`).
-    #[must_use]
-    pub const fn seed_aware(self) -> bool {
-        matches!(
-            self,
-            Self::Qbittorrent | Self::Transmission | Self::Rtorrent
-        )
-    }
-
     /// Clients that never seed, so import may consume their source.
     #[must_use]
     pub const fn non_seeding(self) -> bool {
         matches!(self, Self::Sabnzbd | Self::Nzbget | Self::Debrid)
     }
 
-    /// Clients the seeding guard applies to (`seed_aware` plus rqbit).
+    /// Torrent clients Mydia can watch seeding, so a removal can wait for it.
     #[must_use]
     pub const fn seeding_guard(self) -> bool {
-        self.seed_aware() || matches!(self, Self::Rqbit)
+        matches!(
+            self,
+            Self::Qbittorrent | Self::Transmission | Self::Rtorrent | Self::Rqbit
+        )
     }
 
     /// Clients that write one folder per job (Usenet).
@@ -289,7 +283,8 @@ pub struct DownloadStatus {
     pub observed_at: Option<DateTime<Utc>>,
     pub categories: Vec<String>,
     /// The torrent is seeding and the client has no limit that would ever stop
-    /// it. Only qBittorrent reports this.
+    /// it. Set by `get_status` of qBittorrent and Transmission; rTorrent does
+    /// not say whether its ratio handling is on, and rqbit has no limits.
     #[serde(default)]
     pub seeds_without_limit: bool,
     /// Whether the torrent is private, when the client says.

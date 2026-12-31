@@ -314,6 +314,8 @@ struct Torrent {
     /// Name, length and bytes had.
     files: Vec<(String, u64, u64)>,
     fail: bool,
+    /// What its `.torrent` file says; `None` when it cannot be read.
+    private: Option<bool>,
 }
 
 #[derive(Clone)]
@@ -399,6 +401,18 @@ async fn one_stats(
         .ok_or(StatusCode::NOT_FOUND)
 }
 
+async fn torrent_file(
+    State(rqbit): State<Rqbit>,
+    Path(id): Path<String>,
+) -> Result<&'static str, StatusCode> {
+    let torrents = rqbit.torrents.lock().unwrap();
+    match torrents.get(&id).and_then(|torrent| torrent.private) {
+        Some(true) => Ok("d4:infod4:name1:a7:privatei1eee"),
+        Some(false) => Ok("d4:infod4:name1:aee"),
+        None => Err(StatusCode::NOT_FOUND),
+    }
+}
+
 async fn action(
     State(rqbit): State<Rqbit>,
     Path((id, action)): Path<(String, String)>,
@@ -439,6 +453,7 @@ impl Rig {
             .route("/torrents", get(list))
             .route("/torrents/{id}", get(one))
             .route("/torrents/{id}/stats/v1", get(one_stats))
+            .route("/torrents/{id}/metadata", get(torrent_file))
             .route("/torrents/{id}/{action}", post(action))
             .with_state(rqbit.clone());
         let url = spawn_router(app).await;
@@ -541,6 +556,7 @@ fn downloading(files: &[(&str, u64, u64)]) -> Torrent {
             .map(|(name, length, had)| ((*name).to_owned(), *length, *had))
             .collect(),
         fail: false,
+        private: Some(false),
     }
 }
 
@@ -627,6 +643,7 @@ async fn a_choice_or_import_made_after_the_poll_is_never_overridden() {
         HASH,
         Torrent {
             fail: true,
+            private: Some(false),
             ..with_junk()
         },
     );
@@ -657,6 +674,7 @@ async fn the_selection_gives_up_after_three_failures() {
         HASH,
         Torrent {
             fail: true,
+            private: Some(false),
             ..with_junk()
         },
     );
@@ -848,6 +866,7 @@ async fn the_monitor_applies_the_policies() {
         "bad",
         Torrent {
             fail: true,
+            private: Some(false),
             ..seeding(9.0)
         },
     );
@@ -985,42 +1004,69 @@ async fn low_space_shows_on_the_pages_and_as_a_health_alert() {
 }
 
 #[tokio::test]
-async fn remove_without_a_target_removes_imported_torrents() {
+async fn remove_after_import_needs_known_rules_or_a_public_torrent() {
     let rig = Rig::new(ctx(mydia_db::Backend::Sqlite).await).await;
-    let terms = json!({ "tracker_terms": { "private": true, "minimum_ratio": 1.0 } });
-    let free = rig.download(HASH, json!({})).await;
-    let held = rig.download("held", terms).await;
-    for (hash, id) in [(HASH, free), ("held", held)] {
-        rig.put(hash, seeding(0.1));
-        rig.mark_imported(id).await;
-    }
-    assert!(
-        rig.service()
-            .pending_client_removals()
-            .await
-            .unwrap()
-            .is_empty(),
-        "seeds forever by default"
-    );
-
-    rig.target(&Section {
-        seed_goal_action: Some(SeedGoalAction::Remove),
-        ..Section::default()
-    });
-    let configs = rig.service().list_client_configs().await.unwrap();
-    let rows = rig.service().pending_client_removals().await.unwrap();
-    assert_eq!(rows.len(), 2);
-    for row in rows {
-        let result = rig
-            .service()
-            .finish_pending_client_removal(&row, &configs)
-            .await
-            .unwrap();
-        let expected = if row.id.0 == free {
-            RemovalResult::Removed
-        } else {
-            RemovalResult::StillSeeding
-        };
-        assert_eq!(result, expected);
+    let met = json!({ "tracker_terms": { "private": true, "minimum_ratio": 0.1 } });
+    let unmet = json!({ "tracker_terms": { "private": true, "minimum_ratio": 9.0 } });
+    let none = json!({});
+    let paused = Torrent {
+        state: "paused",
+        ..seeding(1.0)
+    };
+    // Whether it goes without a target, and with a ratio target of 2.0 (its own
+    // ratio is 1.0) and of 0.5.
+    let cases = [
+        (
+            "public",
+            Some(false),
+            &none,
+            seeding(1.0),
+            [true, false, true],
+        ),
+        ("private", Some(true), &none, seeding(1.0), [false; 3]),
+        ("stopped", Some(true), &none, paused, [false; 3]),
+        ("unreadable", None, &none, seeding(1.0), [false; 3]),
+        ("met", Some(true), &met, seeding(1.0), [true, false, true]),
+        ("unmet", Some(true), &unmet, seeding(1.0), [false; 3]),
+    ];
+    let targets = [None, Some("2.0"), Some("0.5")];
+    for (case, private, terms, torrent, expected) in cases {
+        for (target, removed) in targets.into_iter().zip(expected) {
+            let hash = format!("{case}-{}", target.unwrap_or("none"));
+            rig.put(
+                &hash,
+                Torrent {
+                    private,
+                    ..torrent.clone()
+                },
+            );
+            let id = rig.download(&hash, terms.clone()).await;
+            rig.mark_imported(id).await;
+            let section = |action| Section {
+                seed_ratio: target.map(|ratio| ratio.parse().unwrap()),
+                seed_goal_action: Some(action),
+                ..Section::default()
+            };
+            let pending = async || {
+                let rows = rig.service().pending_client_removals().await.unwrap();
+                rows.into_iter().find(|row| row.id.0 == id)
+            };
+            rig.target(&section(SeedGoalAction::Pause));
+            assert!(pending().await.is_none(), "{hash}: the switch is off");
+            rig.target(&section(SeedGoalAction::Remove));
+            let row = pending().await.unwrap();
+            let configs = rig.service().list_client_configs().await.unwrap();
+            let result = rig
+                .service()
+                .finish_pending_client_removal(&row, &configs)
+                .await
+                .unwrap();
+            let expected = if removed {
+                RemovalResult::Removed
+            } else {
+                RemovalResult::StillSeeding
+            };
+            assert_eq!(result, expected, "{hash}");
+        }
     }
 }

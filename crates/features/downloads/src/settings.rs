@@ -164,7 +164,7 @@ pub const BUILT_IN_SEED_RATIO: SettingDef = SettingDef::new(
     SettingKind::String,
 )
 .env(&["MYDIA_TORRENT_SEED_RATIO"])
-.placeholder("Blank: no target")
+.placeholder("No limit")
 .validate_with(built_in_rule);
 
 pub const BUILT_IN_SEED_TIME: SettingDef = SettingDef::new(
@@ -174,7 +174,7 @@ pub const BUILT_IN_SEED_TIME: SettingDef = SettingDef::new(
     SettingKind::Int,
 )
 .env(&["MYDIA_TORRENT_SEED_TIME"])
-.placeholder("Blank: no target")
+.placeholder("No limit")
 .validate_with(built_in_rule);
 
 pub const BUILT_IN_SEED_GOAL_ACTION: SettingDef = SettingDef::new(
