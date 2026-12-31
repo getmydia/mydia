@@ -695,11 +695,126 @@ async fn cron_inserts_matching_entries_once_per_minute() {
         let next = engine.cron_tick(at + TimeDelta::minutes(1)).await.unwrap();
         assert_eq!(next.len(), 1);
         assert!(next[0].conflict);
-        // 10:02: DownloadMonitor again, a new row.
+        // 10:02: DownloadMonitor's first job is done, so it gets a new row.
+        engine.drain("default").await.unwrap();
         e.clock.advance(TimeDelta::minutes(1));
         let later = engine.cron_tick(at + TimeDelta::minutes(2)).await.unwrap();
         assert_eq!(later.len(), 2);
         assert!(!later[0].conflict);
+    }
+}
+
+/// Runs until it is told to stop.
+struct Held {
+    started: tokio::sync::Notify,
+    finish: tokio::sync::Notify,
+}
+
+const HELD: WorkerDef = WorkerDef::new("Mydia.Jobs.FixtureHeld");
+
+#[mydia_jobs::async_trait]
+impl Worker for Held {
+    fn def(&self) -> &WorkerDef {
+        &HELD
+    }
+
+    async fn perform(&self, _job: &mydia_jobs::Job) -> Outcome {
+        self.started.notify_one();
+        self.finish.notified().await;
+        Outcome::Ok
+    }
+}
+
+/// An hourly job that takes hours (issue 1829): the next ones used to wait in
+/// line, so that cancelling the running one only started the next.
+#[tokio::test]
+async fn cron_skips_an_entry_whose_last_job_is_not_done() {
+    for backend in backends() {
+        let e = env(backend).await;
+        let slow = Arc::new(Held {
+            started: tokio::sync::Notify::new(),
+            finish: tokio::sync::Notify::new(),
+        });
+        let engine = Engine::builder(e.jobs.clone())
+            .worker(slow.clone())
+            .cron([CronEntry::new("0 * * * *", HELD).args(json!({"mode": "all"}))])
+            .manual()
+            .build()
+            .unwrap();
+        // Waiting jobs from before, one for other work, and one for later.
+        let cron = |args| HELD.new_job(args).meta(json!({"cron": true}));
+        let all = json!({"mode": "all"});
+        let old = [
+            cron(all.clone()),
+            cron(all.clone()),
+            cron(json!({"mode": "one"})),
+            HELD.new_job(all.clone()),
+        ];
+        let mut ids = Vec::new();
+        for job in old {
+            ids.push(e.jobs.insert(job).await.unwrap().job.id);
+        }
+        let later = HELD.new_job(all).schedule_in(86_400);
+        ids.push(e.jobs.insert(later).await.unwrap().job.id);
+
+        let tick = engine.cron_tick(t0()).await.unwrap();
+        assert!(tick[0].conflict, "{backend:?}");
+        assert_eq!(tick[0].job.id, ids[0]);
+        let mut states = Vec::new();
+        for id in &ids {
+            states.push(e.jobs.get(*id).await.unwrap().unwrap().state);
+        }
+        let expected = [
+            JobState::Available,
+            JobState::Cancelled,
+            JobState::Available,
+            JobState::Available,
+            JobState::Scheduled,
+        ];
+        assert_eq!(states, expected, "{backend:?}");
+        e.jobs.cancel(ids[2]).await.unwrap();
+        e.jobs.cancel(ids[3]).await.unwrap();
+
+        let running = {
+            let engine = engine.clone();
+            tokio::spawn(async move { engine.run_once("default").await })
+        };
+        slow.started.notified().await;
+        // However long it runs, nothing is queued behind it, and the reset of
+        // lost jobs leaves it alone.
+        e.clock.advance(TimeDelta::hours(3));
+        assert_eq!(engine.reset_stale_executing().await.unwrap(), 0);
+        let tick = engine.cron_tick(t0()).await.unwrap();
+        assert!(tick[0].conflict);
+        assert_eq!(tick[0].job.id, ids[0]);
+
+        slow.finish.notify_one();
+        let ran = running.await.unwrap().unwrap();
+        assert_eq!(ran, [(ids[0], JobState::Completed)]);
+        let tick = engine.cron_tick(t0()).await.unwrap();
+        assert!(!tick[0].conflict, "{backend:?}");
+    }
+}
+
+/// A row that a stopped server left executing holds nothing up.
+#[tokio::test]
+async fn cron_ignores_a_job_left_behind() {
+    for backend in backends() {
+        let e = env(backend).await;
+        let engine = Engine::builder(e.jobs.clone())
+            .worker(TestWorker::new(OK, |_| Outcome::Ok))
+            .cron([CronEntry::new("0 * * * *", OK)])
+            .manual()
+            .build()
+            .unwrap();
+        let lost = e.jobs.insert(OK.new_job(json!({}))).await.unwrap();
+        claim(&e, &engine, lost.job.id).await;
+        e.clock.advance(TimeDelta::minutes(5));
+        let tick = engine.cron_tick(t0()).await.unwrap();
+        assert!(!tick[0].conflict, "{backend:?}");
+        assert_eq!(engine.reset_stale_executing().await.unwrap(), 0);
+        e.clock.advance(TimeDelta::minutes(56));
+        assert_eq!(engine.reset_stale_executing().await.unwrap(), 1);
     }
 }
 

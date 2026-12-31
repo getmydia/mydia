@@ -2,6 +2,7 @@
 //! (`Mydia.Indexers.FlareSolverr`, `FlareSolverr.ClearanceCache`).
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -165,6 +166,35 @@ pub async fn solve(
     cookies: Option<&[String]>,
 ) -> Result<SolvedResponse, FlareSolverrFailure> {
     solve_noting_dispatch(net, settings, request, cookies, || ()).await
+}
+
+/// [`solve`], giving up at `deadline`. Without one, waiting for a free slot,
+/// solving and solving again can take over six minutes.
+pub(crate) async fn solve_until(
+    net: &Client,
+    settings: &FlareSolverrSettings,
+    request: SolveRequest<'_>,
+    deadline: Option<tokio::time::Instant>,
+) -> Result<SolvedResponse, FlareSolverrFailure> {
+    let Some(deadline) = deadline else {
+        return solve(net, settings, request, None).await;
+    };
+    // FlareSolverr goes on after the caller has left, so it is told to stop too.
+    let left = deadline.saturating_duration_since(tokio::time::Instant::now());
+    let left = u64::try_from(left.as_millis()).unwrap_or(u64::MAX).max(1);
+    let settings = FlareSolverrSettings {
+        max_timeout_ms: settings.max_timeout_ms.min(left),
+        ..settings.clone()
+    };
+    let asked = AtomicBool::new(false);
+    let solving = solve_noting_dispatch(net, &settings, request, None, || {
+        asked.store(true, Ordering::Relaxed);
+    });
+    match tokio::time::timeout_at(deadline, solving).await {
+        Ok(result) => result,
+        Err(_) if asked.load(Ordering::Relaxed) => Err(FlareSolverrFailure::RequestTimeout),
+        Err(_) => Err(FlareSolverrFailure::Busy),
+    }
 }
 
 /// [`solve`], calling `dispatched` when the wait for a free slot is over and

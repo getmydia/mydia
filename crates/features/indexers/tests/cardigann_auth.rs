@@ -1354,6 +1354,48 @@ async fn cardigann_search_marks_the_definition_as_requiring_flaresolverr() {
     assert_eq!(row.flaresolverr_enabled, Some(true));
 }
 
+/// FlareSolverr never answers. The check gives up after two minutes, without
+/// asking it for the next mirror, and blames FlareSolverr and not the tracker.
+#[tokio::test]
+async fn cardigann_health_check_stops_waiting_for_flaresolverr() {
+    let hour = std::time::Duration::from_hours(1);
+    let flare = FakeServer::start_delayed(hour, flare_server(RENDERED_PAGE)).await;
+    let env = common::test_env(
+        mydia_db::Backend::Sqlite,
+        &[
+            ("ENABLE_CARDIGANN", "true"),
+            ("FLARESOLVERR_ENABLED", "true"),
+            ("FLARESOLVERR_URL", &flare.base),
+        ],
+        "",
+    )
+    .await;
+    let base = "http://127.0.0.1:9";
+    let mirrors = format!("  - {base}/\n  - http://localhost:9/\n");
+    let yaml = definition_yaml(base, "").replace(&format!("  - {base}/\n"), &mirrors);
+    let model = insert_definition(&env.db, base, &yaml, json!({}), (true, true)).await;
+    let service = IndexersService::from_state(&app_state(&env));
+    let id = model.id.0.to_string();
+    let check = tokio::spawn(async move { service.test_cardigann_definition(&id).await });
+    while flare.requests.lock().unwrap().is_empty() {
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    tokio::time::pause();
+    tokio::time::advance(std::time::Duration::from_mins(2)).await;
+    tokio::time::resume();
+    let soon = std::time::Duration::from_secs(10);
+    let health = tokio::time::timeout(soon, check).await.unwrap();
+    let health = health.unwrap().unwrap();
+    assert_eq!(health.status, "degraded");
+    let expected = "FlareSolverr: request timed out";
+    assert_eq!(health.error.as_deref(), Some(expected));
+    assert_eq!(health_status(&env.db, &model).await, "degraded");
+    let asked = flare.requests.lock().unwrap().clone();
+    assert_eq!(asked.len(), 1);
+    let body: Value = serde_json::from_str(&asked[0].body).unwrap();
+    assert!(body["maxTimeout"].as_u64().unwrap() <= 120_000);
+}
+
 /// A person logs in to a parked definition: the captcha is shown, a wrong
 /// answer fails and spends the attempt, a right one stores the session.
 #[tokio::test]

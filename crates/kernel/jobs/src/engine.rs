@@ -36,8 +36,9 @@ use crate::{
     Worker,
 };
 
-/// How long an `executing` row must be untouched before the boot reset
-/// makes it `available` again (Elixir's `timeout_minutes: 60`).
+/// How long an `executing` row that this process does not run must be
+/// untouched before it is made `available` again (Elixir's
+/// `timeout_minutes: 60`).
 pub const STALE_EXECUTING_AFTER: TimeDelta = TimeDelta::minutes(60);
 
 /// How often the pruner runs (Oban Pruner's default `interval`).
@@ -262,6 +263,9 @@ impl Engine {
         if self.inner.manual {
             return Ok(());
         }
+        for (entry, _) in &self.inner.cron {
+            self.outstanding(entry).await?;
+        }
         let (stop, rx) = watch::channel(None);
         let mut tasks = Vec::new();
         for (queue, limit) in &self.inner.queues {
@@ -301,11 +305,16 @@ impl Engine {
         }
     }
 
-    /// Sets `executing` rows attempted more than
-    /// [`STALE_EXECUTING_AFTER`] ago back to `available`.
+    /// Sets `executing` rows attempted more than [`STALE_EXECUTING_AFTER`] ago
+    /// back to `available`, except those of jobs running in this process. Runs
+    /// at boot and with the pruner: a row left behind just before a restart is
+    /// too young for the boot's reset, and until it is reset it blocks every
+    /// job that is unique over executing ones.
     pub async fn reset_stale_executing(&self) -> Result<u64, JobsError> {
         let cutoff = self.inner.jobs.now() - STALE_EXECUTING_AFTER;
-        Ok(sql::reset_stale(self.inner.jobs.db().conn(), cutoff).await?)
+        // A job claimed after this read is younger than the cutoff.
+        let running = self.inner.jobs.running_ids();
+        Ok(sql::reset_stale(self.inner.jobs.db().conn(), cutoff, running).await?)
     }
 
     /// Promotes due `scheduled`/`retryable` jobs and wakes their queues;
@@ -326,15 +335,53 @@ impl Engine {
         Ok(sql::prune(self.inner.jobs.db().conn(), before, PRUNE_LIMIT).await?)
     }
 
-    /// Inserts a job for every cron entry matching the minute of `at`.
+    /// Inserts a job for every cron entry matching the minute of `at`. An entry
+    /// whose last job still waits or runs gets no other one: a job slower than
+    /// its schedule would pile up, fill its queue, and start again as soon as
+    /// it was cancelled. Oban inserts it.
     pub async fn cron_tick(&self, at: DateTime<Utc>) -> Result<Vec<Inserted>, JobsError> {
         let mut inserted = Vec::new();
         for (entry, expr) in &self.inner.cron {
-            if expr.matches(at) {
-                inserted.push(self.inner.jobs.insert(cron_job(entry)).await?);
+            if !expr.matches(at) {
+                continue;
             }
+            if let Some(job) = self.outstanding(entry).await? {
+                tracing::debug!(
+                    job_id = job.id,
+                    worker = %job.worker,
+                    state = job.state.as_str(),
+                    "skipped a scheduled job: the last one is not done"
+                );
+                inserted.push(Inserted {
+                    job,
+                    conflict: true,
+                });
+                continue;
+            }
+            inserted.push(self.inner.jobs.insert(cron_job(entry)).await?);
         }
         Ok(inserted)
+    }
+
+    /// The job that already does the work of `entry`: one with its arguments
+    /// that runs in this process, else the oldest that waits for its turn or a
+    /// retry. Cancels the entry's other waiting jobs, which an earlier version
+    /// let pile up. A job scheduled for later is a different piece of work.
+    async fn outstanding(&self, entry: &CronEntry) -> Result<Option<Job>, JobsError> {
+        let jobs = &self.inner.jobs;
+        let mut live = jobs.live_jobs(entry.worker.name).await?;
+        live.retain(|job| job.args == entry.args && job.state != JobState::Scheduled);
+        if live.is_empty() {
+            return Ok(None);
+        }
+        let running = live.iter().position(|job| job.state == JobState::Executing);
+        let standing = live.remove(running.unwrap_or(0));
+        for extra in live {
+            if extra.state == JobState::Available && extra.meta["cron"] == json!(true) {
+                jobs.cancel(extra.id).await?;
+            }
+        }
+        Ok(Some(standing))
     }
 
     /// Fetches as many available jobs of `queue` as its concurrency allows,
@@ -865,6 +912,11 @@ async fn pruner_loop(engine: Engine, mut stop: watch::Receiver<Option<Instant>>)
             Ok(0) => {}
             Ok(n) => tracing::debug!(count = n, "pruned finished jobs"),
             Err(err) => tracing::warn!(error = %err, "cannot prune jobs"),
+        }
+        match engine.reset_stale_executing().await {
+            Ok(0) => {}
+            Ok(n) => tracing::info!(count = n, "reset stale executing jobs to available"),
+            Err(err) => tracing::warn!(error = %err, "cannot reset stale executing jobs"),
         }
         tokio::select! {
             () = tokio::time::sleep(PRUNE_INTERVAL) => {}
