@@ -243,6 +243,11 @@ https://{URL_HOST}/auth/oidc/callback
     Register the same value with your identity provider. Putting Mydia behind a
     proxy that terminates TLS is the better answer where you have the choice.
 
+If Mydia is [connected to Tailscale itself](tailscale.md#connect-mydia-itself-experimental),
+a sign-in at its `https://` Tailscale address returns to that address, whatever the
+value here. A sign-in at its `http://` or IP address uses the value here.
+Register `https://<Tailscale name>/auth/oidc/callback` with your provider as well.
+
 Set it explicitly with:
 
 ```bash

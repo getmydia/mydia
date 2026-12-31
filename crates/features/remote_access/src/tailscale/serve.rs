@@ -13,6 +13,7 @@ use axum::http::{HeaderMap, Uri, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::serve::{Listener, ListenerExt as _};
+use mydia_http::ListenerOrigin;
 use rustls::server::{ClientHello, ResolvesServerCert};
 use rustls::sign::CertifiedKey;
 use tailscale::Device;
@@ -121,7 +122,7 @@ pub(super) async fn listen(
 ) -> Result<JoinSet<()>, String> {
     let acceptor = acceptor(site.clone())?;
     let plain = plain(router.clone(), site.clone());
-    let secure = mark_secure(router.clone());
+    let secure = secure(router.clone(), site.clone());
     let mut tasks = JoinSet::new();
     for &ip in addresses {
         let http = bind(device, ip, 80).await?;
@@ -183,6 +184,30 @@ impl Listener for TailnetListener {
     }
 }
 
+/// Port 443: the interface, whose requests know the address they came in on.
+fn secure(router: Router, site: Arc<Site>) -> Router {
+    mark_secure(router.layer(middleware::from_fn_with_state(site, with_origin)))
+}
+
+async fn with_origin(State(site): State<Arc<Site>>, mut request: Request, next: Next) -> Response {
+    let origin = site
+        .certificate()
+        .and_then(|(name, _)| own_origin(&name, request.headers()));
+    if let Some(origin) = origin {
+        request.extensions_mut().insert(origin);
+    }
+    next.run(request).await
+}
+
+/// `None` for a request by another name or by IP address: the browser would
+/// not send its cookies for that one to `name`.
+fn own_origin(name: &str, headers: &HeaderMap) -> Option<ListenerOrigin> {
+    let host: Authority = headers.get(header::HOST)?.to_str().ok()?.parse().ok()?;
+    host.host()
+        .eq_ignore_ascii_case(name)
+        .then(|| ListenerOrigin(format!("https://{name}")))
+}
+
 /// Port 80: the interface until there is a certificate, then a redirect to it.
 fn plain(router: Router, site: Arc<Site>) -> Router {
     router.layer(middleware::from_fn_with_state(site, to_https))
@@ -231,6 +256,21 @@ mod tests {
         }
         let nameless = secure_url("mydia.tail1.ts.net", &HeaderMap::new(), &Uri::default());
         assert_eq!(nameless, None);
+    }
+
+    #[test]
+    fn a_request_on_the_nodes_name_has_its_origin() {
+        let of = |host: &str| {
+            let headers = HeaderMap::from_iter([(header::HOST, host.parse().unwrap())]);
+            own_origin("mydia.tail1.ts.net", &headers)
+        };
+        let own = Some(ListenerOrigin("https://mydia.tail1.ts.net".to_owned()));
+        assert_eq!(of("mydia.tail1.ts.net"), own);
+        assert_eq!(of("Mydia.tail1.ts.net:443"), own);
+        for other in ["100.64.0.7", "[fd7a::7]", "evil.example", "mydia"] {
+            assert_eq!(of(other), None, "{other}");
+        }
+        assert_eq!(own_origin("mydia.tail1.ts.net", &HeaderMap::new()), None);
     }
 
     #[test]

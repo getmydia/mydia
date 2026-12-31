@@ -12,6 +12,7 @@ use mydia_config::{Config, ConfigHandle};
 use mydia_core::auth::Role;
 use mydia_db::DbError;
 use mydia_db::types::DbUuid;
+use mydia_http::ListenerOrigin;
 use mydia_net::{Client, Method as NetMethod, NetError, RawRequest};
 use rand::RngCore as _;
 use regex::Regex;
@@ -124,7 +125,7 @@ impl OidcConfig {
             tracing::info!(
                 issuer = %loggable(self.expected_issuer().as_deref().unwrap_or_default()),
                 client_id = self.client_id.as_deref().unwrap_or_default(),
-                redirect_uri = %loggable(&self.redirect_uri(server, "oidc")),
+                redirect_uri = %loggable(&self.redirect_uri(server, None, "oidc")),
                 "OIDC sign-in is configured"
             );
         }
@@ -158,7 +159,19 @@ impl OidcConfig {
     /// `OIDC_REDIRECT_URI`, else `https://{url_host}/auth/{provider}/callback`
     /// (`MydiaWeb.OidcRedirectUri.default/1`: always `https` and the
     /// configured host, never the public origin's scheme or port).
-    pub fn redirect_uri(&self, server: &mydia_config::ServerConfig, provider: &str) -> String {
+    ///
+    /// Both name one address. A sign-in that started on another one the server
+    /// has (`listener`) must come back there, where the browser keeps the
+    /// state cookie.
+    pub fn redirect_uri(
+        &self,
+        server: &mydia_config::ServerConfig,
+        listener: Option<&ListenerOrigin>,
+        provider: &str,
+    ) -> String {
+        if let Some(ListenerOrigin(origin)) = listener {
+            return format!("{origin}/auth/{provider}/callback");
+        }
         self.redirect_uri
             .clone()
             .unwrap_or_else(|| format!("https://{}/auth/{provider}/callback", server.url_host))

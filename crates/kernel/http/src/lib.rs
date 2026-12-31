@@ -20,7 +20,7 @@ pub use csrf::CSRF_HEADER;
 pub use error::{ApiError, InternalErrorDetail};
 pub use feature::{BoxedFuture, Feature, ProvideCtx};
 pub use openapi::merged_openapi;
-pub use origin::{ClientIp, public_origin, request_origin};
+pub use origin::{ClientIp, ListenerOrigin, public_origin, request_origin};
 pub use router::{api_router, build_commit, build_version, server_version};
 pub use settings::kernel_settings;
 pub use sse::UNBUFFERED;

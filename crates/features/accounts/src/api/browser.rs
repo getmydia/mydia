@@ -8,15 +8,15 @@ use std::collections::HashMap;
 
 use axum::Json;
 use axum::Router;
-use axum::extract::{Form, Path, Query, RawQuery, State};
+use axum::extract::{Extension, Form, Path, Query, RawQuery, State};
 use axum::http::{HeaderMap, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum_extra::extract::cookie::CookieJar;
 use chrono::{DateTime, Utc};
 use mydia_config::ServerConfig;
-use mydia_http::AppState;
 use mydia_http::auth::{AuthRejection, CurrentUser, SESSION_COOKIE};
+use mydia_http::{AppState, ListenerOrigin};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
@@ -599,6 +599,7 @@ async fn oidc_request(
     State(state): State<AppState>,
     Auth(auth): Auth,
     Path(provider): Path<String>,
+    listener: Option<Extension<ListenerOrigin>>,
     jar: CookieJar,
 ) -> Response {
     let cfg = auth.oidc().config();
@@ -617,7 +618,7 @@ async fn oidc_request(
         .current()
         .section::<ServerConfig>()
         .unwrap_or_default();
-    let redirect_uri = cfg.redirect_uri(&server, &provider);
+    let redirect_uri = cfg.redirect_uri(&server, listener.as_deref(), &provider);
     let now = auth.now();
     match auth
         .oidc()
@@ -650,6 +651,7 @@ async fn oidc_callback(
     State(state): State<AppState>,
     Auth(auth): Auth,
     Path(provider): Path<String>,
+    listener: Option<Extension<ListenerOrigin>>,
     jar: CookieJar,
     RawQuery(query): RawQuery,
 ) -> Response {
@@ -657,7 +659,7 @@ async fn oidc_callback(
         url::form_urlencoded::parse(query.as_deref().unwrap_or("").as_bytes())
             .into_owned()
             .collect();
-    handle_oidc_callback(&state, &auth, &provider, jar, params).await
+    handle_oidc_callback(&state, &auth, &provider, listener.as_deref(), jar, params).await
 }
 
 /// `POST /auth/:provider/callback`: the `form_post` response mode.
@@ -665,16 +667,18 @@ async fn oidc_callback_post(
     State(state): State<AppState>,
     Auth(auth): Auth,
     Path(provider): Path<String>,
+    listener: Option<Extension<ListenerOrigin>>,
     jar: CookieJar,
     Form(params): Form<HashMap<String, String>>,
 ) -> Response {
-    handle_oidc_callback(&state, &auth, &provider, jar, params).await
+    handle_oidc_callback(&state, &auth, &provider, listener.as_deref(), jar, params).await
 }
 
 async fn handle_oidc_callback(
     state: &AppState,
     auth: &crate::authn::AccountsAuthenticator,
     provider: &str,
+    listener: Option<&ListenerOrigin>,
     jar: CookieJar,
     params: HashMap<String, String>,
 ) -> Response {
@@ -717,7 +721,7 @@ async fn handle_oidc_callback(
     if params.get("state").map(String::as_str) != Some(oidc_state.state.as_str()) {
         return oidc_error_response(auth, &jar, secure, "oidc_invalid_state", None, target);
     }
-    let redirect_uri = cfg.redirect_uri(&server, provider);
+    let redirect_uri = cfg.redirect_uri(&server, listener, provider);
     if oidc_state.redirect_uri != redirect_uri || oidc_state.provider != provider {
         return oidc_error_response(auth, &jar, secure, "oidc_invalid_state", None, target);
     }
