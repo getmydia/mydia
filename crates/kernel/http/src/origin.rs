@@ -25,6 +25,13 @@ pub fn public_origin(server: &ServerConfig) -> String {
     }
 }
 
+/// Another origin the server itself has, such as its address on a tailnet, in
+/// the extensions of each request that came in on it. The listener that owns
+/// the address sets it, so unlike [`request_origin`] it never comes from
+/// what a client sent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListenerOrigin(pub String);
+
 /// The client's socket address from `ConnectInfo` (Elixir does not trust
 /// `X-Forwarded-For`), or `0.0.0.0` when the server was not started with
 /// connect info.

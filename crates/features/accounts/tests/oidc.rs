@@ -28,6 +28,7 @@ use mydia_core::auth::Role;
 use mydia_core::clock::{Clock, FixedClock};
 use mydia_db::harness::TestDb;
 use mydia_events::EventBus;
+use mydia_http::ListenerOrigin;
 use p256::ecdsa::signature::Signer as _;
 use p256::ecdsa::{SigningKey, VerifyingKey};
 use p256::elliptic_curve::Generate as _;
@@ -673,6 +674,28 @@ async fn callback_signs_in_creates_and_promotes_the_first_user() {
         assert_eq!(idp.token_calls(), 1);
         assert_eq!(idp.userinfo_calls(), 1);
     }
+}
+
+#[tokio::test]
+async fn a_sign_in_on_another_address_of_the_server_returns_there() {
+    let idp = FakeIdp::new("https://idp.example.test");
+    // `OIDC_REDIRECT_URI` is set and names the public address.
+    let mut app = oidc_app(mydia_db::Backend::Sqlite, idp.clone(), &[]).await;
+    let origin = ListenerOrigin("https://mydia.tail1.ts.net".to_owned());
+    app.router = app.router.clone().layer(axum::Extension(origin));
+    let there = "https://mydia.tail1.ts.net/auth/oidc/callback";
+
+    let started = start_oidc(&app).await;
+    assert_eq!(started.params["redirect_uri"], there);
+    idp.prepare(
+        &started.params["nonce"],
+        app.clock.now().timestamp(),
+        json!({"sub": "sub-tailnet", "email": "tailnet@example.test"}),
+    );
+    let res = callback(&app, &started, None, "code-1").await;
+    assert_eq!(res.location(), "/", "{}", res.body);
+    assert!(res.cookie("mydia_session").is_some());
+    assert_eq!(idp.token_forms()[0]["redirect_uri"], there);
 }
 
 #[tokio::test]

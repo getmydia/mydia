@@ -76,6 +76,7 @@ Good to know:
 - Mydia's proxy and VPN settings do not apply to this connection.
 - Mydia keeps its place in your tailnet in the `tailscale` folder of its data folder (`/config/tailscale` in Docker). To disconnect it for good, turn the setting off and remove the device in the Tailscale admin console.
 - In access rules, allow ports 80 and 443 of the device.
+- If you sign in with SSO, add `https://mydia.tail1234.ts.net/auth/oidc/callback`, with your own address, to the redirect URIs your identity provider allows. Keep `OIDC_REDIRECT_URI` as it is: Mydia uses the Tailscale one by itself when you sign in there.
 
 For Headscale, set `MYDIA_TAILSCALE_CONTROL_URL` to your server's address. Headscale has to give devices both an IPv4 and an IPv6 address, so set both `prefixes.v4` and `prefixes.v6` in its configuration.
 
