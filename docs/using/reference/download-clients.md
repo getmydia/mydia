@@ -206,7 +206,7 @@ the container permissions shown below either way.
 Both examples need `NET_ADMIN`, `SYS_ADMIN` and the tun device. The VPN runs
 in its own network namespace inside the container, so you can use
 `network_mode: host` with it and keep direct remote-access connections (see
-[Remote Access](../how-to/remote-access.md#running-with-the-built-in-vpn)).
+[Player Access](../how-to/remote-access.md#running-with-the-built-in-vpn)).
 Bridge networking works too. `init: true` adds an init process that reaps a VPN
 process left behind when gluetun restarts.
 

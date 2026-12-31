@@ -107,7 +107,7 @@ export function AdminRemoteAccessPage() {
   const status = useQuery(statusQuery);
 
   useEffect(() => {
-    document.title = `${t("Configuration - Remote Access")} · Mydia`;
+    document.title = `${t("Configuration - Player Access")} · Mydia`;
   }, [t]);
 
   const update = useMutation({
@@ -201,9 +201,9 @@ export function AdminRemoteAccessPage() {
                 onChange={(e) =>
                   run(
                     { enabled: e.target.checked },
-                    e.target.checked ? t("Remote access enabled") : t("Remote access disabled"),
-                    t("Failed to update remote access setting"),
-                    t("Remote access is set by ENABLE_REMOTE_ACCESS and cannot be changed here."),
+                    e.target.checked ? t("Player access enabled") : t("Player access disabled"),
+                    t("Failed to update player access setting"),
+                    t("Player access is set by ENABLE_REMOTE_ACCESS and cannot be changed here."),
                   )
                 }
               />
@@ -358,7 +358,7 @@ export function AdminRemoteAccessPage() {
                 <div className="font-medium">{t("Connect Players from Anywhere")}</div>
                 <div className="text-sm opacity-70">
                   {t(
-                    "Enable remote access so your phone and tablet can connect to this Mydia server.",
+                    "Enable player access so your phone and tablet can connect to this Mydia server.",
                   )}
                 </div>
               </div>

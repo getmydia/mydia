@@ -57,7 +57,7 @@ function Qr({ claim }: { claim: Claim }) {
 
 function errorText(t: ReturnType<typeof useT>, status: number): string {
   if (status === 403) {
-    return t("Remote access is turned off on this server. Ask an administrator to turn it on.");
+    return t("Player access is turned off on this server. Ask an administrator to turn it on.");
   }
   if (status === 503) {
     return t("P2P service is still starting up. Please try again in a moment.");

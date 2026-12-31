@@ -122,7 +122,7 @@ player's menu.
 
 ## What doesn't work yet
 
-- Mydia's [remote access](remote-access.md). The player connects to these
+- Mydia's [player access](remote-access.md). The player connects to these
   servers directly, trying the local address first, then remote ones, then
   Plex's relay for Plex. A server the player cannot reach directly will not
   work away from home.

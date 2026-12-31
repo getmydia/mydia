@@ -191,7 +191,7 @@ function PairingCard() {
                   t("Connecting to the relay. Try again in a moment.")
                 ) : (
                   <>
-                    {t("Remote access is turned off on this server.")}{" "}
+                    {t("Player access is turned off on this server.")}{" "}
                     {me.data?.role === "admin" ? (
                       <AppLink
                         id="pairing-enable-remote-access"

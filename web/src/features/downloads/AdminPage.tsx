@@ -149,7 +149,7 @@ export function AdminPage({
     settings: t("Settings"),
     users: t("Users"),
     api_keys: t("API Keys"),
-    remote_access: t("Remote Access"),
+    remote_access: t("Player Access"),
   };
 
   const descriptions: Record<string, string> = {

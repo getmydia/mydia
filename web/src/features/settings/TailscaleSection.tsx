@@ -17,7 +17,7 @@ registerEventInvalidations("tailscale.status_changed", [[...tailscaleKey]]);
 registerEventInvalidations("settings.config_reloaded", [[...tailscaleKey]]);
 registerReconnectInvalidations([[...tailscaleKey]]);
 
-/** The Remote Access page links here. */
+/** The Player Access page links here. */
 const SECTION_ID = "tailscale-settings";
 
 /** Where the tailnet's admin turns HTTPS certificates on. */

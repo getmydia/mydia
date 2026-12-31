@@ -183,7 +183,7 @@ export function pageLabel(key: AdminPageKey): string {
     case "api_keys":
       return t("API Keys");
     case "remote_access":
-      return t("Remote Access");
+      return t("Player Access");
     case "plugins":
       return t("Plugins");
   }

@@ -133,7 +133,7 @@ function pageLabel(t: Translate, key: AdminKey): string {
     settings: t("Settings"),
     users: t("Users"),
     api_keys: t("API Keys"),
-    remote_access: t("Remote Access"),
+    remote_access: t("Player Access"),
   };
   return labels[key];
 }
