@@ -3942,7 +3942,7 @@ Mydia username and password. If the player is already paired with the server, re
 the server from the player first.</p>
 <h2 id="pairing-a-device">Pairing a Device</h2>
 <p>Pairing uses a <strong>claim code</strong>: a short, single-use code (shown as a QR code or as
-six characters) that you generate on your instance and enter in the player. It
+eight characters) that you generate on your instance and enter in the player. It
 stands in for your instance's cryptographic node identity, which is far too long
 to type, and it is valid for <strong>five minutes</strong> and one use only. After pairing,
 the device holds a long-lived device token and the code is no longer involved.</p>
@@ -3950,6 +3950,14 @@ the device holds a long-lived device token and the code is no longer involved.</
 <strong>Pair a player</strong>.
 Your paired devices are listed on the same page, where you can revoke them
 individually or clear the inactive ones.</p>
+<p>The player finds your server by the code alone, on public lookup networks, so
+pairing doesn't depend on Mydia's own services. Both sides need an internet
+connection for that. Without one, scan the QR code on your own network, which
+needs the server to be directly reachable (in Docker, <code>network_mode: host</code>).</p>
+<p>Older players still work with a newer server, and newer players with an older one,
+as long as Mydia's pairing service is up. An older player on a TV has room for only
+six characters: enter the first six, and it connects by itself. A newer player on a
+TV accepts the six-character code of an older server: enter it and press <strong>Connect</strong>.</p>
 <p>See <a href="../../explanation/remote-access/#claim-codes">How Remote Access Works</a> for
 why the window is so short.</p>
 <h2 id="troubleshooting">Troubleshooting</h2>

@@ -3882,11 +3882,13 @@ symmetric NAT and some corporate firewalls, the relay keeps carrying the traffic
 for the life of the connection. The app reports which of these you are on.</p>
 <p>This is worth being precise about, because "decentralised, no central server" is
 a claim self-hosted projects like to make and it is rarely fully true. Mydia
-depends on infrastructure the project runs: a relay for introductions and
-fallback transport, a discovery service for resolving keys to addresses, and a
-pairing service that issues claim codes. If all of that vanished, players signed in
-through <strong>Direct Server</strong> would keep working and new peer-to-peer connections from
-outside would not.</p>
+depends on shared infrastructure: a relay for introductions and fallback
+transport, and a lookup service for resolving keys and claim codes to addresses.
+The project runs a relay, and iroh's public relays and lookup service, which the
+project does not run, are used too. If everything Mydia runs vanished, pairing and
+peer-to-peer connections would go on through those. If those vanished as well,
+players signed in through <strong>Direct Server</strong> would keep working and new peer-to-peer
+connections from outside would not.</p>
 <p>What the relay does <em>not</em> do is see your data. It forwards encrypted QUIC to a
 key it cannot decrypt for. It is a dumb pipe with a public IP, which is why
 Mydia can afford to run it, and why pointing your instance at a different one
@@ -3897,21 +3899,31 @@ direct. Anyone claiming a NAT-traversal system with none of these dependencies
 is either running a VPN or leaving something out.</p>
 <h2 id="claim-codes">Claim codes</h2>
 <p>A <strong>claim code</strong> is the short, single-use string you generate on the server and
-type into the player to pair a new device. It is six characters drawn from an
+type into the player to pair a new device. It is eight characters drawn from an
 alphabet with the ambiguous ones removed, so it can be read off a screen or
 dictated over a phone without confusing zero for O.</p>
 <p>Its job is to solve a bootstrapping problem: a node ID is a long, unreadable key,
-and nobody is typing one into a phone. So the instance hands its node address to
-the pairing service, which returns a short code standing in for it. The player
-sends the code back, learns where to connect, and the two sides complete the
-pairing.</p>
-<p>That indirection is why claim codes are aggressively short-lived. A code is valid
-for <strong>five minutes</strong>, works exactly once, and the server accepts only ten
-attempts in five minutes, from all devices together. The count starts over when
-you make a new code or a device pairs. A short code has very little entropy, so
-the only thing keeping it from being guessable is that the window to guess it is
-tiny. This is the same
-reasoning behind a bank's SMS code expiring in a few minutes rather than a day.</p>
+and nobody is typing one into a phone. So both sides turn the code into the same
+key. The instance publishes a small record under that key, holding its node address
+encrypted with a second key made from the code. The player looks the record up,
+opens it, learns where to connect, and the two sides complete the pairing. The code
+itself is never sent to anyone but your server.</p>
+<p>The record is stored in two public places, and either one is enough: iroh's lookup
+service, and the distributed hash table that BitTorrent clients share, which nobody
+operates. Both are the kind of network IPFS uses to find content by its key. Your
+instance also leaves the encrypted address with Mydia's own pairing service, for
+players released before this existed, and newer players ask it only when the public
+lookup does not find the code. Old players on a TV can enter six characters only, so
+the pairing service, which limits how often anyone may ask, also knows the address
+by the first six. As with any BitTorrent client, the machines that
+take part in the hash table see the IP address of whoever stores or looks up a
+record, but not what the record is for.</p>
+<p>Anybody may look things up on a public network as often as they like, so a code has
+to be too long to guess. Eight characters make about 850 billion codes, and each
+guess is deliberately slow to compute: trying them all would take thousands of
+years of processor time. A code is also valid for only <strong>five minutes</strong> and works
+exactly once, and the server accepts only ten attempts in five minutes, from all
+devices together. The count starts over when you make a new code or a device pairs.</p>
 <p>The pairing conversation is the only time a code matters. Once a device is
 paired, it holds a device token, and that token, not the code, is what
 authenticates it from then on. This is also why the five-minute expiry is a
