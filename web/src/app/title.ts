@@ -51,7 +51,7 @@ const ROUTE_TITLES: Record<string, () => string> = {
   "/admin/storage-backends": () => t("Configuration - Storage"),
   "/admin/plugins": () => t("Plugins"),
   "/admin/path-mappings": () => t("Configuration - Path Mappings"),
-  "/admin/remote-access": () => t("Configuration - Remote Access"),
+  "/admin/remote-access": () => t("Configuration - Player Access"),
   "/admin/api-keys": () => t("Configuration - API Keys"),
   "/admin/import-lists": () => t("Import Lists"),
   "/admin/jobs": () => t("Background Jobs"),

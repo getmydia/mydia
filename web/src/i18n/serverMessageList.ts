@@ -305,7 +305,7 @@ export const SERVER_TEXTS: readonly string[] = [
   "The built-in torrent client has not crashed, so it was not restarted",
   "The built-in torrent client is not running",
   "This mapping is configured via environment variables and is read-only in the UI.",
-  "This server has no instance ID yet. Restart it, or ask an administrator to check the remote access settings.",
+  "This server has no instance ID yet. Restart it, or ask an administrator to check the player access settings.",
   "This server is configured via environment variables and is read-only in the UI.",
   "This title is outside what your account is allowed to access.",
   "Two-factor authentication is already on.",

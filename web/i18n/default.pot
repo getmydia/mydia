@@ -4187,13 +4187,13 @@ msgid "Configuration - Path Mappings"
 msgstr ""
 
 #: web/src/app/title.ts
-#: web/src/features/quality/QualityProfilesPage.tsx
-msgid "Configuration - Quality Profiles"
+#: web/src/features/remote_access/AdminRemoteAccessPage.tsx
+msgid "Configuration - Player Access"
 msgstr ""
 
 #: web/src/app/title.ts
-#: web/src/features/remote_access/AdminRemoteAccessPage.tsx
-msgid "Configuration - Remote Access"
+#: web/src/features/quality/QualityProfilesPage.tsx
+msgid "Configuration - Quality Profiles"
 msgstr ""
 
 #: web/src/app/title.ts
@@ -6243,7 +6243,7 @@ msgid "Enable automatic syncing"
 msgstr ""
 
 #: web/src/features/remote_access/AdminRemoteAccessPage.tsx
-msgid "Enable remote access so your phone and tablet can connect to this Mydia server."
+msgid "Enable player access so your phone and tablet can connect to this Mydia server."
 msgstr ""
 
 #: web/src/features/plugins/PluginLogsModal.tsx
@@ -7048,16 +7048,16 @@ msgstr ""
 msgid "Failed to update monitoring status"
 msgstr ""
 
+#: web/src/features/remote_access/AdminRemoteAccessPage.tsx
+msgid "Failed to update player access setting"
+msgstr ""
+
 #: web/src/features/subtitles/SubtitleProvidersPage.tsx
 msgid "Failed to update provider"
 msgstr ""
 
 #: web/src/features/library/detail/Pickers.tsx
 msgid "Failed to update quality profile"
-msgstr ""
-
-#: web/src/features/remote_access/AdminRemoteAccessPage.tsx
-msgid "Failed to update remote access setting"
 msgstr ""
 
 #: web/src/features/library/DetailPage.tsx
@@ -11724,6 +11724,35 @@ msgstr ""
 msgid "Player API"
 msgstr ""
 
+#: web/src/app/adminNav.ts
+#: web/src/features/accounts/kit.tsx
+#: web/src/features/downloads/AdminPage.tsx
+#: web/src/features/library/adminChrome.tsx
+#: web/src/features/small_admin/AdminPage.tsx
+#: web/src/features/system/admin/AdminPage.tsx
+msgid "Player Access"
+msgstr ""
+
+#: web/src/features/remote_access/AdminRemoteAccessPage.tsx
+msgid "Player access disabled"
+msgstr ""
+
+#: web/src/features/remote_access/AdminRemoteAccessPage.tsx
+msgid "Player access enabled"
+msgstr ""
+
+#: web/src/features/remote_access/AdminRemoteAccessPage.tsx
+msgid "Player access is set by ENABLE_REMOTE_ACCESS and cannot be changed here."
+msgstr ""
+
+#: web/src/features/remote_access/DevicesPage.tsx
+msgid "Player access is turned off on this server."
+msgstr ""
+
+#: web/src/features/remote_access/PairingPanel.tsx
+msgid "Player access is turned off on this server. Ask an administrator to turn it on."
+msgstr ""
+
 #: web/src/features/remote_access/AdminRemoteAccessPage.tsx
 msgid "Players can connect via P2P"
 msgstr ""
@@ -12798,37 +12827,8 @@ msgstr ""
 msgid "Remaining"
 msgstr ""
 
-#: web/src/app/adminNav.ts
-#: web/src/features/accounts/kit.tsx
-#: web/src/features/downloads/AdminPage.tsx
-#: web/src/features/library/adminChrome.tsx
-#: web/src/features/small_admin/AdminPage.tsx
-#: web/src/features/system/admin/AdminPage.tsx
-msgid "Remote Access"
-msgstr ""
-
 #: web/src/features/downloads/SeedboxSection.tsx
 msgid "Remote Path Prefix Override"
-msgstr ""
-
-#: web/src/features/remote_access/AdminRemoteAccessPage.tsx
-msgid "Remote access disabled"
-msgstr ""
-
-#: web/src/features/remote_access/AdminRemoteAccessPage.tsx
-msgid "Remote access enabled"
-msgstr ""
-
-#: web/src/features/remote_access/AdminRemoteAccessPage.tsx
-msgid "Remote access is set by ENABLE_REMOTE_ACCESS and cannot be changed here."
-msgstr ""
-
-#: web/src/features/remote_access/DevicesPage.tsx
-msgid "Remote access is turned off on this server."
-msgstr ""
-
-#: web/src/features/remote_access/PairingPanel.tsx
-msgid "Remote access is turned off on this server. Ask an administrator to turn it on."
 msgstr ""
 
 #: web/src/features/media_servers/LinksModal.tsx
@@ -16648,7 +16648,7 @@ msgid "This server has no API token, so sync could not authenticate. Add one and
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
-msgid "This server has no instance ID yet. Restart it, or ask an administrator to check the remote access settings."
+msgid "This server has no instance ID yet. Restart it, or ask an administrator to check the player access settings."
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts

@@ -447,6 +447,6 @@ test("admin_toggles_and_saves_relay", async () => {
   });
 
   fireEvent.click(document.getElementById("remote-access-toggle")!);
-  expect(await screen.findByText("Remote access disabled")).toBeInTheDocument();
+  expect(await screen.findByText("Player access disabled")).toBeInTheDocument();
   expect(calls.filter((c) => c.method === "PUT").at(-1)?.body).toEqual({ enabled: false });
 });

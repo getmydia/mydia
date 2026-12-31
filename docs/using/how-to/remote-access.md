@@ -1,6 +1,6 @@
-# Remote Access
+# Player Access
 
-Remote access allows the Mydia mobile app to connect to your Mydia instance from anywhere, even when your server is behind NAT or a firewall.
+Player access allows the Mydia mobile app to connect to your Mydia instance from anywhere, even when your server is behind NAT or a firewall.
 
 It does not make the web interface reachable in a browser. For that, see [Use Mydia over Tailscale](tailscale.md) or [HTTPS with your own domain](https-certificate.md).
 
@@ -14,17 +14,17 @@ Want betas and release candidates early? See [Try beta builds](beta-builds.md#io
 
 ## Configuration
 
-### Enable Remote Access
+### Enable Player Access
 
-Remote access is on by default. Switch it off or back on under **Admin ›
-System › Remote Access**; the p2p node stops or starts right away, with no
+Player access is on by default. Switch it off or back on under **Admin ›
+System › Player Access**; the p2p node stops or starts right away, with no
 restart.
 
 To pin it from the environment instead, set `ENABLE_REMOTE_ACCESS=true` or
 `ENABLE_REMOTE_ACCESS=false` on the container. The variable wins over the toggle,
 which then shows an **ENV** badge and cannot be changed.
 
-`ENABLE_PLAYER=false` turns off the whole player, remote access included.
+`ENABLE_PLAYER=false` turns off the whole player, player access included.
 
 Optionally set `P2P_BIND_PORT` to a fixed UDP port and forward it, which lets peers
 hole-punch a direct connection instead of falling back to a relay. See
@@ -34,7 +34,7 @@ hole-punch a direct connection instead of falling back to a relay. See
 
 The built-in VPN runs in its own network namespace inside the container, so it
 no longer forces Mydia into a separate network. Use `network_mode: host`
-together with the VPN and remote access keeps its direct paths (your host's
+together with the VPN and player access keeps its direct paths (your host's
 public IPv6 addresses and port mapping on your router). The VPN needs
 `cap_add: [NET_ADMIN, SYS_ADMIN]` and `/dev/net/tun`; see
 [Download Clients](../reference/download-clients.md#set-it-up-with-environment-variables)
@@ -43,7 +43,7 @@ for a compose example.
 ### Custom Relay
 
 If you run your own [iroh relay](https://www.iroh.computer/docs/concepts/relay),
-enter its URL under **Admin › System › Remote Access › Custom relay**. It
+enter its URL under **Admin › System › Player Access › Custom relay**. It
 replaces Mydia's relays, the p2p node reconnects right away, and paired devices
 follow without being re-paired. Clear the field to go back to Mydia's relays.
 
@@ -80,7 +80,7 @@ why the window is so short.
 
 ### App won't connect
 
-1. **Check remote access is on** - the toggle under Admin > System > Remote
+1. **Check player access is on** - the toggle under Admin > System > Player
    Access. If that page is missing from the sidebar, the whole player is off: `ENABLE_PLAYER=false`
 2. **Verify p2p server is running** - check logs for startup messages
 3. **Generate a fresh claim code** - codes expire five minutes after you create
