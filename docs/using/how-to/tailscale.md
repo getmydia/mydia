@@ -70,6 +70,7 @@ Instead of installing Tailscale on the server, you can let Mydia join your tailn
 
 Good to know:
 
+- Mydia asks for the name `mydia`. If your tailnet already has a device with that name, Tailscale adds a number, such as `mydia-1`. The setting always shows the address your server got, and the certificate is for that name.
 - It is only for the web interface. Paired players keep their own connection.
 - A single download or video in the browser is slower than with Tailscale on the server, above all over long distances.
 - Mydia's proxy and VPN settings do not apply to this connection.
