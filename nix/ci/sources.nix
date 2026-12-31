@@ -53,6 +53,18 @@ let
   # also cover. Not bundled, so not part of `plugins`.
   pluginsExtra = at "plugins-extra";
 
+  # Third-party code the workspace builds a patched copy of
+  # (`[patch.crates-io]` in Cargo.toml).
+  patchedCrate = at "vendor/ts_tunnel";
+
+  # crane's dependency builds replace every crate in the source with an empty
+  # one. Crates from crates.io use the patched copy, so it has to stay whole:
+  # pass this as `extraDummyScript`.
+  keepPatchedCrate = ''
+    rm -rf $out/vendor/ts_tunnel
+    cp -r --no-preserve=mode ${patchedCrate} $out/vendor/ts_tunnel
+  '';
+
   # The root Cargo workspace as `cargo build` reads it, for the server and
   # relay binaries the player-e2e VM test boots (nix/ci/rust.nix). Its own
   # checks run outside Nix, so tests and fixtures are left out: an edit to one
@@ -67,6 +79,7 @@ let
       (at "parity/graphql")
       (at "bench/cardigann/Cargo.toml")
       (at "bench/cardigann/src")
+      patchedCrate
       # The relay compiles in the web app's fonts
       # (crates/relay/src/dashboard/assets.rs).
       (at "web/public/fonts/inter-latin-wght-normal.woff2")
@@ -171,7 +184,7 @@ let
 
 in
 {
-  inherit sharedCrate playerCrate plugins pluginsExtra workspace server web webDeps
+  inherit sharedCrate playerCrate plugins pluginsExtra workspace keepPatchedCrate server web webDeps
     playerApp playerAndroid
     playerOtherPlatforms playerCodegen playerTestReads toSource playerCrateNames;
 

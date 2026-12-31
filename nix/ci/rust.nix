@@ -173,6 +173,7 @@
         pname = "mydia-e2e-binaries";
         version = "0";
         src = sources.toSource sources.workspace;
+        extraDummyScript = sources.keepPatchedCrate;
         strictDeps = true;
         nativeBuildInputs = [ pkgs.cmake pkgs.perl ];
         dontUseCmakeConfigure = true;

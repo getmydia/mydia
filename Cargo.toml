@@ -52,6 +52,7 @@ exclude = [
     "player",
     "plugins",
     "plugins-extra",
+    "vendor/ts_tunnel",
 ]
 
 [workspace.package]
@@ -237,3 +238,7 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 debug = false
 opt-level = 1
+
+# Tailscale's WireGuard layer with a fix of ours: vendor/ts_tunnel/MYDIA.md.
+[patch.crates-io]
+ts_tunnel = { path = "vendor/ts_tunnel" }

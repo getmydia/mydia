@@ -66,6 +66,8 @@ mydia-library = { path = "../library", features = ["test-support"] }
 mydia_p2p_core = { path = "../../shared/mydia_p2p_core", features = ["test-introspection"] }
 tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "net"] }
+# Checks the patched copy the server builds (vendor/ts_tunnel).
+ts_tunnel = "=0.8.1"
 uuid.workspace = true
 
 [lints]

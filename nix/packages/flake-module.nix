@@ -90,6 +90,7 @@
             pname = "mydia-server";
             inherit version;
             src = sources.toSource sources.server;
+            extraDummyScript = sources.keepPatchedCrate;
             strictDeps = true;
             nativeBuildInputs = [ pkgs.cmake pkgs.perl ];
             dontUseCmakeConfigure = true;

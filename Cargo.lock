@@ -5202,6 +5202,7 @@ dependencies = [
  "ts_capabilityversion",
  "ts_control",
  "ts_http_util",
+ "ts_tunnel",
  "url",
  "utoipa",
  "uuid",
@@ -9840,8 +9841,6 @@ dependencies = [
 [[package]]
 name = "ts_tunnel"
 version = "0.8.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "79a6eb8014b0f844f8cbf701b1f6e2814830f3f13beb43204f2e01ac580705d9"
 dependencies = [
  "aead 0.6.1",
  "aws-lc-rs",
