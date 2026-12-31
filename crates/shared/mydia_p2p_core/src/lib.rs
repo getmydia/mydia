@@ -150,6 +150,7 @@ pub struct PairingResponse {
     pub access_token: Option<String>,
     pub device_token: Option<String>,
     pub error: Option<String>,
+    /// Always empty: no player uses it. Kept for the players already installed.
     #[serde(default)]
     pub direct_urls: Vec<String>,
 }

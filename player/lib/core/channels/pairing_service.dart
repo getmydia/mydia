@@ -69,6 +69,7 @@ abstract class _StorageKeys {
   static const mediaTokenExpiry = 'pairing_media_token_expiry';
   static const accessToken = 'pairing_access_token';
   static const deviceToken = 'pairing_device_token';
+  /// Written by older players; still deleted on sign-out.
   static const directUrls = 'pairing_direct_urls';
   static const certFingerprint = 'pairing_cert_fingerprint';
   static const instanceName = 'pairing_instance_name';
@@ -170,9 +171,6 @@ class PairingCredentials {
   /// The server's static public key (32 bytes).
   final Uint8List serverPublicKey;
 
-  /// Direct URLs for connecting to the instance.
-  final List<String> directUrls;
-
   /// Certificate fingerprint for TLS validation.
   final String? certFingerprint;
 
@@ -192,7 +190,6 @@ class PairingCredentials {
     required this.accessToken,
     this.deviceToken,
     required this.serverPublicKey,
-    required this.directUrls,
     this.certFingerprint,
     this.instanceName,
     this.instanceId,
@@ -301,7 +298,6 @@ class PairingService {
         accessToken: accessToken,
         deviceToken: deviceToken,
         serverPublicKey: Uint8List(0),
-        directUrls: [],
         instanceId: resolveResult.instanceId,
         serverNodeAddr: resolveResult.nodeAddr,
       );
@@ -393,7 +389,6 @@ class PairingService {
         accessToken: accessToken,
         deviceToken: deviceToken,
         serverPublicKey: Uint8List(0),
-        directUrls: [],
         instanceId: qrData.instanceId,
         serverNodeAddr: qrData.nodeAddr,
       );

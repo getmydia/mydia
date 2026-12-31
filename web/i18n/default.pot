@@ -1698,11 +1698,6 @@ msgctxt "add to library"
 msgid "Add"
 msgstr ""
 
-#: web/src/features/remote_access/AdminRemoteAccessPage.tsx
-msgctxt "direct url"
-msgid "Add"
-msgstr ""
-
 #: web/src/features/import_lists/AdminImportListsPage.tsx
 msgid "Add %{count} pending item to library"
 msgid_plural "Add %{count} pending items to library"
@@ -1791,10 +1786,6 @@ msgstr ""
 msgid "Add Tracker Override"
 msgstr ""
 
-#: web/src/features/remote_access/AdminRemoteAccessPage.tsx
-msgid "Add URL"
-msgstr ""
-
 #: web/src/features/onboarding/SetupChecklist.tsx
 msgid "Add a library"
 msgstr ""
@@ -1830,10 +1821,6 @@ msgstr ""
 
 #: web/src/features/requests/AdminRequestsPage.tsx
 msgid "Add any notes about this approval..."
-msgstr ""
-
-#: web/src/features/remote_access/AdminRemoteAccessPage.tsx
-msgid "Add direct URL"
 msgstr ""
 
 #: web/src/app/adminNav.ts
@@ -2775,7 +2762,6 @@ msgstr ""
 #: web/src/features/accounts/ProfilePage.tsx
 #: web/src/features/library/SeasonList.tsx
 #: web/src/features/library/detail/HeroColumn.tsx
-#: web/src/features/remote_access/AdminRemoteAccessPage.tsx
 #: web/src/features/streaming/PlayerControls.tsx
 msgid "Auto"
 msgstr ""
@@ -2826,10 +2812,6 @@ msgstr ""
 
 #: web/src/features/import_lists/ImportListFormModal.tsx
 msgid "Auto-add to library"
-msgstr ""
-
-#: web/src/features/remote_access/AdminRemoteAccessPage.tsx
-msgid "Auto-detected URLs"
 msgstr ""
 
 #: web/src/features/collections/CollectionDialog.tsx
@@ -3300,7 +3282,6 @@ msgstr ""
 #: web/src/features/quality/ProfileImport.tsx
 #: web/src/features/quality/QualityProfileModal.tsx
 #: web/src/features/quality/QualityProfilesPage.tsx
-#: web/src/features/remote_access/AdminRemoteAccessPage.tsx
 #: web/src/features/remote_access/DevicesPage.tsx
 #: web/src/features/requests/AdminRequestsPage.tsx
 #: web/src/features/settings/LibraryMaintenance.tsx
@@ -5582,22 +5563,6 @@ msgctxt "playback mode"
 msgid "Direct Play"
 msgstr ""
 
-#: web/src/features/remote_access/AdminRemoteAccessPage.tsx
-msgid "Direct URL added successfully"
-msgstr ""
-
-#: web/src/features/remote_access/AdminRemoteAccessPage.tsx
-msgid "Direct URL removed successfully"
-msgstr ""
-
-#: web/src/features/remote_access/AdminRemoteAccessPage.tsx
-msgid "Direct URLs"
-msgstr ""
-
-#: web/src/features/remote_access/AdminRemoteAccessPage.tsx
-msgid "Direct URLs allow the app to bypass the relay when on the same network for faster streaming."
-msgstr ""
-
 #: web/src/features/collections/RulesEditor.tsx
 #: web/src/features/media_servers/LinksModal.tsx
 msgid "Direction"
@@ -6741,10 +6706,6 @@ msgstr[1] ""
 msgid "Failed to add (reset to retry)"
 msgstr ""
 
-#: web/src/features/remote_access/AdminRemoteAccessPage.tsx
-msgid "Failed to add direct URL: %{reason}"
-msgstr ""
-
 #: web/src/features/collections/CollectionPage.tsx
 msgid "Failed to add item"
 msgstr ""
@@ -6933,10 +6894,6 @@ msgstr ""
 
 #: web/src/features/remote_access/DevicesPage.tsx
 msgid "Failed to remove device"
-msgstr ""
-
-#: web/src/features/remote_access/AdminRemoteAccessPage.tsx
-msgid "Failed to remove direct URL: %{reason}"
 msgstr ""
 
 #: web/src/features/library/detail/Pickers.tsx
@@ -10168,10 +10125,6 @@ msgstr ""
 msgid "No Results Found"
 msgstr ""
 
-#: web/src/features/remote_access/AdminRemoteAccessPage.tsx
-msgid "No URLs detected. Check the server's network configuration."
-msgstr ""
-
 #: web/src/features/media_servers/LinksModal.tsx
 msgid "No accounts are linked to %{name}."
 msgstr ""
@@ -10422,10 +10375,6 @@ msgstr ""
 
 #: web/src/features/media_servers/LinksModal.tsx
 msgid "No links yet"
-msgstr ""
-
-#: web/src/features/remote_access/AdminRemoteAccessPage.tsx
-msgid "No manual URLs yet. Add one so the player can skip the relay."
 msgstr ""
 
 #: web/src/features/library/importModel.ts
@@ -12933,10 +12882,6 @@ msgstr ""
 
 #: web/src/features/remote_access/DevicesPage.tsx
 msgid "Remove Device?"
-msgstr ""
-
-#: web/src/features/remote_access/AdminRemoteAccessPage.tsx
-msgid "Remove URL"
 msgstr ""
 
 #: web/src/features/media_servers/PluginServers.tsx
@@ -17673,7 +17618,7 @@ msgid "Use \"Create Local User\" to manually create users with local authenticat
 msgstr ""
 
 #: web/src/features/remote_access/AdminRemoteAccessPage.tsx
-msgid "Use %{tailscale} for secure access from anywhere. Add your Tailscale address, for example %{example}."
+msgid "Use %{tailscale} to open Mydia in a browser from anywhere, for example at %{example}. It needs no settings here."
 msgstr ""
 
 #: web/src/features/library/AdminStorageBackendsPage.tsx
@@ -18217,10 +18162,6 @@ msgstr ""
 #: web/src/features/small_admin/AdminPage.tsx
 #: web/src/features/system/admin/AdminPage.tsx
 msgid "Where subtitles are searched and downloaded"
-msgstr ""
-
-#: web/src/features/remote_access/AdminRemoteAccessPage.tsx
-msgid "Where this server can be reached directly, e.g. on the same network"
 msgstr ""
 
 #: web/src/features/library/DetailPage.tsx
@@ -19487,7 +19428,6 @@ msgid "unknown device"
 msgstr ""
 
 #: web/src/features/downloads/issues.ts
-#: web/src/features/remote_access/AdminRemoteAccessPage.tsx
 #: web/src/features/subtitles/SubtitleManager.tsx
 msgid "unknown error"
 msgstr ""

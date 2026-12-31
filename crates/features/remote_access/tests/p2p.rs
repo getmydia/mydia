@@ -35,7 +35,6 @@ use mydia_p2p_core::{
     GraphQLRequest, GraphQLResponse, HlsRequest, Host, HostConfig, MydiaRequest, MydiaResponse,
     PeerConnectionType, ReadMediaRequest,
 };
-use mydia_remote_access::direct_urls::DirectUrlSettings;
 use mydia_remote_access::p2p::{HlsBody, HlsReply, P2pReply};
 use mydia_remote_access::{P2pHost, Peer, RemoteAccessFeature, RequestHandler};
 use mydia_streaming::StreamingFeature;
@@ -779,18 +778,7 @@ async fn two_hosts_end_to_end_graphql() {
     let server = P2pHost::new();
     server.set_handler(Arc::new(env.handler()));
     let (core, server_id) = Host::new_offline(HostConfig::default());
-    server
-        .start_host(
-            core,
-            DirectUrlSettings {
-                http_port: 4000,
-                https_port: 4443,
-                public_ip_enabled: false,
-                external_url: None,
-                additional: vec![],
-            },
-        )
-        .await;
+    server.start_host(core, false).await;
     let server_core = server.core().await.unwrap();
     let server_addr = eventually(|| {
         let core = server_core.clone();
