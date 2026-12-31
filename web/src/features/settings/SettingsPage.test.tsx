@@ -997,6 +997,24 @@ test("the_tailscale_switch_connects_and_offers_the_login_page", async () => {
   expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ enabled: true });
 });
 
+test("a_tailscale_status_newer_than_the_save_is_kept", async () => {
+  let view = tailscale("off", {}, "default");
+  stubApi(
+    base({
+      "GET /api/v1/remote-access/tailscale": () => ({ body: view }),
+      "PUT /api/v1/remote-access/tailscale": () => {
+        view = tailscale("needs_login", { login_url: "https://login.tailscale.test/a/1" });
+        return { body: tailscale("connecting") };
+      },
+    }),
+  );
+  renderApp("/admin/settings");
+  fireEvent.click(await screen.findByRole("checkbox", { name: "Connect Tailscale" }));
+  expect(
+    await screen.findByRole("link", { name: "Approve this server in Tailscale" }),
+  ).toBeInTheDocument();
+});
+
 test("a_failed_tailscale_status_shows_an_error_with_retry", async () => {
   let failing = true;
   stubApi(

@@ -77,7 +77,7 @@ Good to know:
 - Mydia keeps its place in your tailnet in the `tailscale` folder of its data folder (`/config/tailscale` in Docker). To disconnect it for good, turn the setting off and remove the device in the Tailscale admin console.
 - In access rules, allow ports 80 and 443 of the device.
 
-For Headscale, set `MYDIA_TAILSCALE_CONTROL_URL` to your server's address.
+For Headscale, set `MYDIA_TAILSCALE_CONTROL_URL` to your server's address. Headscale has to give devices both an IPv4 and an IPv6 address, so set both `prefixes.v4` and `prefixes.v6` in its configuration.
 
 ## Use the player over Tailscale
 
@@ -94,6 +94,7 @@ You can also watch in the browser, at the same address as the web interface.
 | What happens | What to check |
 |---|---|
 | The page does not open | Tailscale is connected on both devices, and the address has `http://` and `:4000`. If other services on the same server open, check that Mydia's port is published and that your tailnet's access rules allow port 4000 |
+| The address from **Connect Tailscale** does not open | Use it without a port, as the setting shows it. The setting shows the server as connected, and your tailnet's access rules allow ports 80 and 443 of the device. The checks for port 4000 do not apply here |
 | The IP address works but the name does not | MagicDNS is on in the Tailscale admin console, and the device accepts Tailscale's DNS settings |
 | `https://…:4000` fails | Use `http://` with port 4000, or set up [HTTPS](#add-https) and leave the port out |
 | Pages open, but keep reconnecting or ignore clicks | On 0.21 and earlier, set `PHX_CHECK_ORIGIN` as above |

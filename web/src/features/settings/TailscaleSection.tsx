@@ -54,7 +54,11 @@ export function TailscaleSection({ onFlash }: { onFlash: (flash: Flash) => void 
   const query = useQuery(tailscaleQuery());
   const save = useMutation({
     mutationFn: setEnabled,
-    onSuccess: (data) => queryClient.setQueryData(tailscaleKey, data),
+    onSuccess: (data) => {
+      queryClient.setQueryData(tailscaleKey, data);
+      // The status may have moved on, with its event, before this answer arrived.
+      void queryClient.invalidateQueries({ queryKey: tailscaleKey });
+    },
     onError: (error) => onFlash({ kind: "error", text: errorText(error, t("An error occurred")) }),
   });
   const view = query.data;
