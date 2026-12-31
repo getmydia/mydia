@@ -342,6 +342,27 @@ test("the_downloads_list_keeps_polling_while_imported_torrents_are_in_their_clie
   expect(interval([inClient(false)])).toBe(15_000);
   expect(interval([download({ ...imported, imported_seeding: null })])).toBe(false);
   expect(interval([inClient(false), download()])).toBe(3000);
+  // A client that did not answer may answer again; one that is gone will not.
+  const unknown = { ...imported, status: "unknown", in_client: null };
+  expect(interval([download({ ...unknown, client_config_state: "present" })])).toBe(15_000);
+  expect(interval([download({ ...unknown, client_config_state: "removed" })])).toBe(false);
+});
+
+test("imported_view_names_the_clients_that_did_not_answer", async () => {
+  const silent = download({
+    title: "Unknown.2024",
+    status: "unknown",
+    imported_at: "2026-12-15T12:00:00Z",
+    download_client: "qbit",
+    in_client: null,
+    client_config_state: "present",
+  });
+  stubApi(baseRoutes({ "GET /api/v1/downloads/": { body: { data: [silent] } } }));
+  renderApp("/downloads?view=imported");
+  expect(
+    await screen.findByText("Could not read qbit. This list may be incomplete."),
+  ).toBeInTheDocument();
+  expect(screen.queryByText("Unknown.2024")).not.toBeInTheDocument();
 });
 
 test("downloads_page_shows_import_problems_and_detail", async () => {

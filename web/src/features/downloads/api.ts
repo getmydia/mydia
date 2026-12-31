@@ -4,6 +4,7 @@ import type { components } from "../../api/schema";
 import { registerEventInvalidations } from "../../app/events";
 import { ApiFailure, check } from "../accounts/adminUi";
 import { errorMessage } from "../accounts/messages";
+import { importedClientSilent } from "./format";
 
 export type DownloadView = components["schemas"]["DownloadView"];
 export type DownloadResponse = components["schemas"]["DownloadResponse"];
@@ -162,8 +163,11 @@ export function downloadsListQuery(view: DownloadViewFilter) {
       if (working) {
         return 3000;
       }
-      // An imported torrent stopped or started in its client sends no event.
-      return rows.some((row) => row.imported_seeding != null) ? 15_000 : false;
+      // An imported torrent stopped or started in its client sends no event, nor
+      // does a client that answers again.
+      return rows.some((row) => row.imported_seeding != null || importedClientSilent(row))
+        ? 15_000
+        : false;
     },
   });
 }

@@ -41,6 +41,7 @@ import { ExternalTab } from "./ExternalTab";
 import {
   busyText,
   displayTitle,
+  importedClientSilent,
   importedInClient,
   isRemoving,
   rowState,
@@ -577,6 +578,9 @@ export function DownloadsPage() {
   const counts = useMemo(() => issueCounts(issues), [issues]);
   const removedGroups = useMemo(() => removedClientGroups(allRows), [allRows]);
   const importedRows = useMemo(() => allRows.filter(importedInClient), [allRows]);
+  const silentClients = [
+    ...new Set(allRows.filter(importedClientSilent).map((row) => row.download_client)),
+  ].sort();
   const viewRows = view === "imported" ? importedRows : activeRows;
 
   const clientOptions = useMemo(() => {
@@ -1081,6 +1085,17 @@ export function DownloadsPage() {
             <button type="button" className="btn btn-sm" onClick={() => void query.refetch()}>
               {t("Retry")}
             </button>
+          </div>
+        )}
+
+        {state.tab === "downloads" && view === "imported" && silentClients.length > 0 && (
+          <div id="imported-failed-clients" className="alert alert-warning mb-4">
+            <HeroIcon name="exclamation-triangle" className="w-5 h-5" />
+            <span>
+              {t("Could not read %{clients}. This list may be incomplete.", {
+                clients: silentClients.join(", "),
+              })}
+            </span>
           </div>
         )}
 

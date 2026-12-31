@@ -565,6 +565,15 @@ export function importedInClient(download: DownloadView): boolean {
   return download.imported_at != null && download.in_client === true;
 }
 
+/** An imported download whose configured client did not answer, so whether it is still there is unknown. */
+export function importedClientSilent(download: DownloadView): boolean {
+  return (
+    download.imported_at != null &&
+    download.in_client == null &&
+    download.client_config_state === "present"
+  );
+}
+
 export function externalProviderLabel(provider: unknown): string {
   switch (provider) {
     case "real_debrid":

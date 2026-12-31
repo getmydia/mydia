@@ -4686,6 +4686,7 @@ msgstr ""
 msgid "Could not reach the server. Check your connection and try again."
 msgstr ""
 
+#: web/src/features/downloads/DownloadsPage.tsx
 #: web/src/features/downloads/ExternalTab.tsx
 msgid "Could not read %{clients}. This list may be incomplete."
 msgstr ""
