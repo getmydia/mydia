@@ -350,6 +350,10 @@ impl TorrentRemoval for FakeRemoval {
         }
         Ok(())
     }
+
+    async fn files_deleted(&self, _torrents: &[ClientTorrentRef]) -> Result<(), String> {
+        unreachable!("deleting an item enqueues its torrents itself")
+    }
 }
 
 async fn insert_file_row(

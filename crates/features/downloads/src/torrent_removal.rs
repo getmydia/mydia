@@ -1,11 +1,8 @@
 //! `TorrentRemoval`: the library's client-torrent cleanup hook over the
-//! `RemoveClientTorrent` job (`Mydia.Jobs.RemoveClientTorrent.new_for/3`).
-
-use std::sync::Arc;
+//! `RemoveClientTorrent` job (`Mydia.Jobs.RemoveClientTorrent.new_for/3`), and
+//! the release of a torrent whose library files were deleted.
 
 use async_trait::async_trait;
-use mydia_core::clock::Clock;
-use mydia_db::Db;
 use mydia_jobs::Jobs;
 use mydia_library::hooks::{ClientTorrentRef, TorrentRemoval};
 use sea_orm::DatabaseTransaction;
@@ -13,18 +10,19 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::jobs::REMOVE_CLIENT_TORRENT;
+use crate::service::Downloads;
 
 /// Enqueues one `RemoveClientTorrent` job per deleted item torrent in the
-/// caller's delete transaction.
+/// caller's delete transaction, and releases the built-in client's torrents
+/// whose library files are gone.
 #[derive(Clone)]
 pub struct DownloadsTorrentRemoval {
-    db: Db,
-    clock: Arc<dyn Clock>,
+    downloads: Downloads,
 }
 
 impl DownloadsTorrentRemoval {
-    pub fn new(db: Db, clock: Arc<dyn Clock>) -> Self {
-        Self { db, clock }
+    pub fn new(downloads: Downloads) -> Self {
+        Self { downloads }
     }
 }
 
@@ -38,7 +36,7 @@ impl TorrentRemoval for DownloadsTorrentRemoval {
         torrents: &[ClientTorrentRef],
         delete_files: bool,
     ) -> Result<(), String> {
-        let jobs = Jobs::new(self.db.clone(), self.clock.clone());
+        let jobs = Jobs::new(self.downloads.db.clone(), self.downloads.clock.clone());
         for torrent in torrents {
             jobs.insert_in(
                 txn,
@@ -50,6 +48,16 @@ impl TorrentRemoval for DownloadsTorrentRemoval {
             )
             .await
             .map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+
+    async fn files_deleted(&self, torrents: &[ClientTorrentRef]) -> Result<(), String> {
+        for torrent in torrents {
+            self.downloads
+                .release_torrent(torrent)
+                .await
+                .map_err(|e| e.to_string())?;
         }
         Ok(())
     }

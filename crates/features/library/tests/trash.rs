@@ -11,7 +11,7 @@ use crate::common;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use chrono::{DateTime, TimeDelta, Utc};
@@ -25,7 +25,9 @@ use mydia_events::EventBus;
 use mydia_http::Feature as _;
 use mydia_jobs::{Engine, Jobs};
 use mydia_library::entities::media_files;
-use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory};
+use mydia_library::hooks::{
+    ClientTorrentRef, LibraryPathData, LibraryPathDirectory, TorrentRemoval,
+};
 use mydia_library::test_support::FakeS3;
 use mydia_library::trash::jobs::{
     TRASH_ACTION, TRASH_CLEANUP, TrashActionWorker, TrashCleanupWorker,
@@ -699,5 +701,95 @@ async fn trash_cleanup_and_trash_action_jobs_run_on_engine() {
         let d2 = done_rx.try_recv().unwrap();
         assert_eq!(d2.action, BulkAction::Purge);
         assert_eq!(d2.result.ok, 2);
+    }
+}
+
+/// Records the torrents released, by client id.
+#[derive(Default)]
+struct Released(Mutex<Vec<String>>);
+
+#[async_trait]
+impl TorrentRemoval for Released {
+    async fn enqueue_removals_in(
+        &self,
+        _txn: &sea_orm::DatabaseTransaction,
+        _media_item_id: Uuid,
+        _episode_ids: &[Uuid],
+        _torrents: &[ClientTorrentRef],
+        _delete_files: bool,
+    ) -> Result<(), String> {
+        unreachable!("no item is deleted")
+    }
+
+    async fn files_deleted(&self, torrents: &[ClientTorrentRef]) -> Result<(), String> {
+        let mut released = self.0.lock().unwrap();
+        released.extend(torrents.iter().map(|torrent| torrent.client_id.clone()));
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn deleting_a_file_for_good_releases_its_torrent() {
+    for backend in backends() {
+        let db = TestDb::migrated(backend).await;
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("movies");
+        std::fs::create_dir(&root).unwrap();
+        let library = Fixture::new(db.db())
+            .insert_library_path(&root.to_string_lossy())
+            .await;
+        let e = env(
+            db.db(),
+            &[(library, mydia_core::paths::to_stored(&root))],
+            None,
+            None,
+        );
+        let hook = Arc::new(Released::default());
+        let lib = e.library.clone().with_torrent_removal(hook.clone());
+        let released = || std::mem::take(&mut *hook.0.lock().unwrap());
+        let file = async |client_id: &str| {
+            let id = movie_file(db.db(), library, 4).await;
+            write(&root, id, b"film");
+            let row = media_files::Entity::find_by_id(DbUuid(id))
+                .one(db.db().conn())
+                .await
+                .unwrap()
+                .unwrap();
+            let mut row: media_files::ActiveModel = row.into();
+            row.metadata = Set(Some(
+                serde_json::json!({ "download_client": "c", "download_client_id": client_id })
+                    .to_string(),
+            ));
+            row.update(db.db().conn()).await.unwrap();
+            id
+        };
+
+        let kept = file("library-only").await;
+        lib.delete_media_file(kept, false).await.unwrap();
+        let deleted = file("deleted").await;
+        lib.delete_media_file(deleted, true).await.unwrap();
+        assert_eq!(released(), ["deleted"], "{backend:?}");
+
+        let purged = file("purged").await;
+        lib.trash_media_file(purged, Some(TrashReason::Manual), true)
+            .await
+            .unwrap();
+        assert!(released().is_empty(), "the trash can still give it back");
+        lib.purge_media_file(purged).await.unwrap();
+        assert_eq!(released(), ["purged"], "{backend:?}");
+
+        // Its library may only have been unmounted.
+        let missing = file("missing").await;
+        std::fs::remove_file(root.join("f").join(format!("{missing}.mkv"))).unwrap();
+        lib.trash_media_file(missing, Some(TrashReason::Missing), false)
+            .await
+            .unwrap();
+        let expired = file("expired").await;
+        lib.trash_media_file(expired, Some(TrashReason::Upgraded), true)
+            .await
+            .unwrap();
+        e.clock.advance(TimeDelta::days(31));
+        assert_eq!(lib.purge_old_trashed_media_files(30).await.unwrap(), 2);
+        assert_eq!(released(), ["expired"], "{backend:?}");
     }
 }

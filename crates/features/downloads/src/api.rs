@@ -62,6 +62,11 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/built-in", get(built_in_panel).put(save_built_in))
         .route("/built-in/restart", post(restart_built_in))
         .route("/built-in/disk", get(built_in_disk))
+        .route("/built-in/leftovers", get(built_in_leftovers))
+        .route(
+            "/built-in/leftovers/delete",
+            post(delete_built_in_leftovers),
+        )
         .route("/{id}/files", get(list_files).put(save_files))
         .route(
             "/path-mappings",
@@ -102,6 +107,8 @@ pub(crate) fn legacy_routes() -> Router<AppState> {
         save_built_in,
         restart_built_in,
         built_in_disk,
+        built_in_leftovers,
+        delete_built_in_leftovers,
         list_files,
         save_files,
         create_client,
@@ -145,12 +152,18 @@ pub(crate) fn legacy_routes() -> Router<AppState> {
     components(schemas(
         ClientListResponse,
         BuiltInResponse,
+        crate::leftovers::Leftovers,
+        crate::leftovers::LeftoverTorrent,
+        crate::leftovers::LeftoverFile,
+        crate::leftovers::DeleteLeftovers,
+        crate::leftovers::DeletedLeftovers,
         crate::built_in::panel::BuiltInPanel,
         crate::built_in::panel::OffReason,
         crate::built_in::settings::DisruptiveChange,
         SaveBuiltInRequest,
         SaveBuiltInResponse,
         BuiltInDiskResponse,
+        LeftoversResponse,
         BuiltInDisk,
         TorrentFilesResponse,
         TorrentFilesData,
@@ -227,6 +240,11 @@ pub(crate) struct SaveBuiltInResponse {
     /// Messages by field.
     pub errors: std::collections::BTreeMap<String, String>,
     pub confirm: Option<crate::built_in::settings::DisruptiveChange>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub(crate) struct LeftoversResponse {
+    pub data: crate::leftovers::Leftovers,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -584,6 +602,50 @@ pub(crate) async fn built_in_disk(
             low_disk: service(&state).built_in_low_disk(),
         },
     })
+}
+
+/// What the built-in client's download folder holds that the library does not
+/// need (admin).
+#[utoipa::path(
+    get,
+    path = "/built-in/leftovers",
+    operation_id = "downloads_list_built_in_leftovers",
+    tag = "downloads",
+    responses(
+        (status = 200, description = "The leftovers", body = LeftoversResponse),
+        (status = 403, description = "Admin only"),
+        (status = 503, description = "The built-in client is not running")
+    )
+)]
+pub(crate) async fn built_in_leftovers(
+    State(state): State<AppState>,
+    AtLeast(_): AdminUser,
+) -> Result<Json<LeftoversResponse>, ApiError> {
+    Ok(Json(LeftoversResponse {
+        data: service(&state).leftovers().await?,
+    }))
+}
+
+/// Deletes the chosen leftovers (admin). One that is no longer a leftover is
+/// kept.
+#[utoipa::path(
+    post,
+    path = "/built-in/leftovers/delete",
+    operation_id = "downloads_delete_built_in_leftovers",
+    tag = "downloads",
+    request_body = crate::leftovers::DeleteLeftovers,
+    responses(
+        (status = 200, description = "What was deleted", body = crate::leftovers::DeletedLeftovers),
+        (status = 403, description = "Admin only"),
+        (status = 503, description = "The built-in client is not running")
+    )
+)]
+pub(crate) async fn delete_built_in_leftovers(
+    State(state): State<AppState>,
+    AtLeast(_): AdminUser,
+    Json(chosen): Json<crate::leftovers::DeleteLeftovers>,
+) -> Result<Json<crate::leftovers::DeletedLeftovers>, ApiError> {
+    Ok(Json(service(&state).delete_leftovers(&chosen).await?))
 }
 
 fn files_error(error: crate::torrent_files::TorrentFilesError) -> ApiError {

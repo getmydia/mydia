@@ -1301,6 +1301,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/downloads/built-in/leftovers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the built-in client's download folder holds that the library does not
+         *     need (admin).
+         */
+        get: operations["downloads_list_built_in_leftovers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/built-in/leftovers/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deletes the chosen leftovers (admin). One that is no longer a leftover is
+         *     kept.
+         */
+        post: operations["downloads_delete_built_in_leftovers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/downloads/built-in/restart": {
         parameters: {
             query?: never;
@@ -9049,8 +9089,22 @@ export interface components {
          * @enum {string}
          */
         DefaultKind: "movies" | "series";
+        DeleteLeftovers: {
+            /** @description Names of `files`. */
+            files?: string[];
+            /** @description Download ids of `torrents`. */
+            torrents?: string[];
+        };
         DeletePasskeyRequest: {
             password: string;
+        };
+        DeletedLeftovers: {
+            /** @description Titles and names that could not be deleted. */
+            failed: string[];
+            /** @description Files and folders deleted. */
+            files: number;
+            /** @description Torrents whose removal was queued. */
+            torrents: number;
         };
         /** @description A paired device. */
         DeviceView: {
@@ -10671,6 +10725,57 @@ export interface components {
             /** @description Whether the `LIBRARY_API_KEY` environment variable is set. */
             env_library_key: boolean;
             keys: components["schemas"]["ApiKey"][];
+        };
+        /** @description A file or folder in the download folder that no torrent owns. */
+        LeftoverFile: {
+            folder: boolean;
+            name: string;
+            /**
+             * Format: int64
+             * @description The part of `size` that deleting frees.
+             */
+            reclaimable: number;
+            /**
+             * Format: int64
+             * @description Bytes on disk.
+             */
+            size: number;
+        };
+        /** @description An imported torrent that no library file outside the trash comes from. */
+        LeftoverTorrent: {
+            /**
+             * Format: uuid
+             * @description The download's id.
+             */
+            id: string;
+            /** @description Its tracker still asks for seeding. */
+            must_seed: boolean;
+            /**
+             * Format: int64
+             * @description The part of `size` that deleting frees: a file hardlinked elsewhere
+             *     frees nothing.
+             */
+            reclaimable: number;
+            /**
+             * Format: int64
+             * @description Bytes on disk.
+             */
+            size: number;
+            title: string;
+        };
+        Leftovers: {
+            files: components["schemas"]["LeftoverFile"][];
+            /** @description The download folder. */
+            path: string;
+            /**
+             * @description The other download client or the folder of Mydia's that keeps files in
+             *     the same place, so `files` is empty: they may be its files.
+             */
+            shared_with?: string | null;
+            torrents: components["schemas"]["LeftoverTorrent"][];
+        };
+        LeftoversResponse: {
+            data: components["schemas"]["Leftovers"];
         };
         /** @description `PUT /api/v1/config/{key}` body. */
         LegacyUpdateRequest: {
@@ -18576,6 +18681,78 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["BuiltInDiskResponse"];
                 };
+            };
+        };
+    };
+    downloads_list_built_in_leftovers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The leftovers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeftoversResponse"];
+                };
+            };
+            /** @description Admin only */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The built-in client is not running */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_delete_built_in_leftovers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteLeftovers"];
+            };
+        };
+        responses: {
+            /** @description What was deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletedLeftovers"];
+                };
+            };
+            /** @description Admin only */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The built-in client is not running */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

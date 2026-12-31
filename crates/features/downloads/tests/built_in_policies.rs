@@ -23,7 +23,6 @@ use chrono::{Duration, Utc};
 use mydia_core::clock::Clock as _;
 use mydia_db::harness::backends;
 use mydia_db::types::UtcSeconds;
-use mydia_downloads::Downloads;
 use mydia_downloads::built_in::Runtime;
 use mydia_downloads::built_in::config::{
     BuiltInConfig, OtherClients, Section, SeedGoalAction, SystemProbe,
@@ -33,14 +32,18 @@ use mydia_downloads::built_in::file_selection_policy::SelectionOutcome;
 use mydia_downloads::built_in::seeding_policy::SeedingOutcome;
 use mydia_downloads::built_in::space_guard::{Ports, SpaceGuard, write_record_file};
 use mydia_downloads::built_in::status::{DiskState, EngineState, Status, StatusCell};
+use mydia_downloads::client_removal::RemovalResult;
 use mydia_downloads::history::NewDownload;
 use mydia_downloads::jobs::DownloadMonitor;
-use mydia_downloads::model::{DownloadView, FileProgress};
+use mydia_downloads::leftovers::DeleteLeftovers;
+use mydia_downloads::model::{ClientConfigInput, DownloadView, FileProgress};
 use mydia_downloads::torrent_files::TorrentFilesError;
+use mydia_downloads::{Downloads, DownloadsTorrentRemoval};
 use mydia_events::EventBus;
 use mydia_jobs::{Outcome, Worker as _};
+use mydia_library::hooks::{ClientTorrentRef, TorrentRemoval as _};
 use mydia_system::hooks::BuiltInHealthSource;
-use sea_orm::Set;
+use sea_orm::{ConnectionTrait as _, Set};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -981,4 +984,284 @@ async fn low_space_shows_on_the_pages_and_as_a_health_alert() {
         seen.low_disk.unwrap().detail.as_deref(),
         Some("Free space is 1.2 GB, below the 5 GB reserve. Downloads are paused.")
     );
+}
+
+// ── Leftovers ──────────────────────────────────────────────────────────────
+
+/// A library file imported from the built-in client's torrent `client_id`.
+async fn library_file(rig: &Rig, client_id: &str) -> Uuid {
+    let id = Uuid::new_v4();
+    let metadata = json!({ "download_client": "Built-in", "download_client_id": client_id });
+    let movie = format!(
+        "INSERT INTO media_items (id, type, title, monitored, inserted_at, updated_at) \
+         VALUES ('{id}', 'movie', 'Film', true, '2026-01-01T00:00:00', '2026-01-01T00:00:00')"
+    );
+    sql(rig, &movie).await;
+    let insert = format!(
+        "INSERT INTO media_files (id, media_item_id, relative_path, size, metadata, inserted_at, updated_at) \
+         VALUES ('{id}', '{id}', '{id}.mkv', 1, '{metadata}', '2026-01-01T00:00:00', '2026-01-01T00:00:00')"
+    );
+    sql(rig, &insert).await;
+    id
+}
+
+async fn sql(rig: &Rig, statement: &str) {
+    let conn = rig.ctx.db.db().conn();
+    conn.execute_unprepared(statement).await.unwrap();
+}
+
+/// Tells the slice that library files from these torrents were deleted.
+async fn files_deleted(rig: &Rig, client: &str, client_ids: &[&str]) {
+    let torrents: Vec<ClientTorrentRef> = client_ids
+        .iter()
+        .map(|id| ClientTorrentRef {
+            client: client.to_owned(),
+            client_id: (*id).to_owned(),
+        })
+        .collect();
+    DownloadsTorrentRemoval::new(rig.service().clone())
+        .files_deleted(&torrents)
+        .await
+        .unwrap();
+}
+
+/// What the monitor does with the pending removals.
+async fn sweep(rig: &Rig) -> Vec<(Uuid, RemovalResult)> {
+    let configs = rig.service().list_client_configs().await.unwrap();
+    let mut results = Vec::new();
+    for row in rig.service().pending_client_removals().await.unwrap() {
+        let result = rig
+            .service()
+            .finish_pending_client_removal(&row, &configs)
+            .await
+            .unwrap();
+        results.push((row.id.0, result));
+    }
+    results
+}
+
+#[tokio::test]
+async fn a_torrent_goes_once_its_last_library_file_is_deleted() {
+    for backend in backends() {
+        let rig = Rig::new(ctx(backend).await).await;
+        // The operator's target does not hold back what they deleted.
+        rig.target(&ratio_target(5.0, SeedGoalAction::Pause));
+        rig.put(HASH, seeding(0.1));
+        let id = rig.download(HASH, json!({})).await;
+        rig.mark_imported(id).await;
+        let first = library_file(&rig, HASH).await;
+        let second = library_file(&rig, HASH).await;
+        assert!(sweep(&rig).await.is_empty());
+
+        // The rest of a season still comes from it.
+        sql(
+            &rig,
+            &format!("DELETE FROM media_files WHERE id = '{first}'"),
+        )
+        .await;
+        files_deleted(&rig, "Built-in", &[HASH]).await;
+        assert!(sweep(&rig).await.is_empty());
+
+        sql(
+            &rig,
+            &format!("DELETE FROM media_files WHERE id = '{second}'"),
+        )
+        .await;
+        files_deleted(&rig, "Another client", &[HASH]).await;
+        assert!(sweep(&rig).await.is_empty());
+        files_deleted(&rig, "Built-in", &[HASH, "unknown"]).await;
+        rig.calls();
+        assert_eq!(sweep(&rig).await, [(id, RemovalResult::Removed)]);
+        assert!(rig.calls().contains(&"delete ".to_owned()));
+        assert!(sweep(&rig).await.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn a_released_torrent_waits_for_its_tracker_and_a_new_import_keeps_it() {
+    let rig = Rig::new(ctx(mydia_db::Backend::Sqlite).await).await;
+    rig.put(HASH, seeding(0.5));
+    let terms = json!({ "tracker_terms": { "private": true, "minimum_ratio": 1.0 } });
+    let id = rig.download(HASH, terms).await;
+    rig.mark_imported(id).await;
+    files_deleted(&rig, "Built-in", &[HASH]).await;
+    assert_eq!(sweep(&rig).await, [(id, RemovalResult::StillSeeding)]);
+
+    // Imported again: the mark goes, and deleting only the row leaves it be.
+    let file = library_file(&rig, HASH).await;
+    rig.put(HASH, seeding(1.0));
+    assert_eq!(sweep(&rig).await, [(id, RemovalResult::Skipped)]);
+    sql(
+        &rig,
+        &format!("DELETE FROM media_files WHERE id = '{file}'"),
+    )
+    .await;
+    assert!(sweep(&rig).await.is_empty());
+
+    files_deleted(&rig, "Built-in", &[HASH]).await;
+    assert_eq!(sweep(&rig).await, [(id, RemovalResult::Removed)]);
+}
+
+struct Folder {
+    dir: tempfile::TempDir,
+    rig: Rig,
+}
+
+impl Folder {
+    async fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = ctx(mydia_db::Backend::Sqlite).await;
+        let rqbit = Rqbit {
+            folder: dir.path().to_owned(),
+            torrents: Arc::default(),
+            calls: Arc::default(),
+        };
+        let rig = Rig::with(ctx, rqbit).await;
+        rig.target(&Section {
+            download_path: Some(mydia_core::paths::to_stored(dir.path())),
+            ..Section::default()
+        });
+        Self { dir, rig }
+    }
+
+    /// Writes `size` bytes, last changed a day before the test's clock.
+    fn write(&self, name: &str, size: usize) -> PathBuf {
+        let path = self.dir.path().join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, vec![0; size]).unwrap();
+        let day_ago = self.rig.ctx.clock.now() - Duration::days(1);
+        for changed in path.ancestors().take_while(|path| *path != self.dir.path()) {
+            #[cfg(windows)]
+            if changed.is_dir() {
+                continue;
+            }
+            std::fs::File::open(changed)
+                .unwrap()
+                .set_modified(day_ago.into())
+                .unwrap();
+        }
+        path
+    }
+
+    async fn files(&self) -> Vec<(String, u64, u64)> {
+        let leftovers = self.rig.service().leftovers().await.unwrap();
+        leftovers
+            .files
+            .into_iter()
+            .map(|file| (file.name, file.size, file.reclaimable))
+            .collect()
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn files_no_torrent_owns_are_listed_and_deleted_by_name() {
+    let folder = Folder::new().await;
+    let rig = &folder.rig;
+    rig.put(
+        HASH,
+        downloading(&[("Owned/a.mkv", 10, 10), ("b.mkv", 5, 0)]),
+    );
+    folder.write("Owned/a.mkv", 10);
+    folder.write("b.mkv", 5);
+    folder.write(".hidden", 5);
+    folder.write("Old/one.mkv", 30);
+    let linked = folder.write("Old/two.mkv", 20);
+    std::fs::hard_link(&linked, folder.dir.path().join(".library-copy")).unwrap();
+    let stray = folder.write("stray.mkv", 7);
+    // Still being written, and a download whose import is not done.
+    let fresh = folder.write("fresh.mkv", 9);
+    std::fs::File::open(&fresh)
+        .unwrap()
+        .set_modified(rig.ctx.clock.now().into())
+        .unwrap();
+    let waiting = folder.write("Waiting/x.mkv", 9);
+    rig.download(
+        "gone",
+        json!({ "save_path": waiting.parent().unwrap().to_string_lossy() }),
+    )
+    .await;
+
+    assert_eq!(
+        folder.files().await,
+        [("Old".to_owned(), 50, 30), ("stray.mkv".to_owned(), 7, 7)]
+    );
+
+    // Only what is a leftover goes, whatever is asked for.
+    let chosen = DeleteLeftovers {
+        torrents: Vec::new(),
+        files: ["Old", "Owned", "b.mkv", "../x", "fresh.mkv", ".hidden"]
+            .map(str::to_owned)
+            .to_vec(),
+    };
+    let deleted = rig.service().delete_leftovers(&chosen).await.unwrap();
+    assert_eq!((deleted.files, deleted.failed.len()), (1, 0));
+    assert!(!folder.dir.path().join("Old").exists());
+    assert!(stray.exists() && fresh.exists());
+    assert!(folder.dir.path().join("Owned/a.mkv").exists());
+}
+
+#[tokio::test]
+async fn an_imported_torrent_without_library_files_is_a_leftover() {
+    let folder = Folder::new().await;
+    let rig = &folder.rig;
+    rig.put(HASH, seeding(0.5));
+    folder.write("a.mkv", 1000);
+    let terms = json!({ "tracker_terms": { "minimum_ratio": 1.0 } });
+    let id = rig.download(HASH, terms).await;
+    let torrents = async || rig.service().leftovers().await.unwrap().torrents;
+    assert!(torrents().await.is_empty(), "not imported yet");
+    rig.mark_imported(id).await;
+    let file = library_file(rig, HASH).await;
+    assert!(torrents().await.is_empty(), "in the library");
+    sql(
+        rig,
+        &format!("UPDATE media_files SET trashed_at = '2026-01-01T00:00:00' WHERE id = '{file}'"),
+    )
+    .await;
+    let listed = torrents().await;
+    assert_eq!(listed.len(), 1);
+    assert_eq!((listed[0].id, listed[0].size), (id, 1000));
+    assert!(listed[0].must_seed);
+
+    let chosen = DeleteLeftovers {
+        torrents: vec![id, Uuid::new_v4()],
+        files: Vec::new(),
+    };
+    let deleted = rig.service().delete_leftovers(&chosen).await.unwrap();
+    assert_eq!(deleted.torrents, 1);
+    let row = rig.service().get_download(id).await.unwrap().unwrap();
+    assert!(row.removal_requested_at.is_some() && row.removal_delete_files);
+    assert!(torrents().await.is_empty(), "being removed");
+}
+
+#[tokio::test]
+async fn no_file_is_listed_when_the_folder_is_shared_or_the_client_is_silent() {
+    let folder = Folder::new().await;
+    let rig = &folder.rig;
+    folder.write("stray.mkv", 7);
+    assert_eq!(folder.files().await.len(), 1);
+    rig.service()
+        .create_client_config(ClientConfigInput {
+            name: Some("qbit".to_owned()),
+            client_type: Some("qbittorrent".to_owned()),
+            host: Some("qbit.test".to_owned()),
+            port: Some(1),
+            download_directory: Some(mydia_core::paths::to_stored(
+                folder.dir.path().parent().unwrap(),
+            )),
+            ..ClientConfigInput::default()
+        })
+        .await
+        .unwrap();
+    let leftovers = rig.service().leftovers().await.unwrap();
+    assert_eq!(leftovers.shared_with.as_deref(), Some("qbit"));
+    assert!(leftovers.files.is_empty());
+
+    rig.service().built_in().status_cell().update(|status| {
+        status.engine = EngineState::Starting;
+    });
+    assert!(rig.service().leftovers().await.is_err());
+    rig.service().built_in().put_runtime(None);
+    assert!(rig.service().leftovers().await.is_err());
 }

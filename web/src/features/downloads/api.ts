@@ -26,6 +26,7 @@ export type BuiltInPanelData = components["schemas"]["BuiltInPanel"];
 export type BuiltInField = components["schemas"]["BuiltInField"];
 export type SaveBuiltInResult = components["schemas"]["SaveBuiltInResponse"];
 export type BuiltInConfirm = NonNullable<SaveBuiltInResult["confirm"]>;
+export type Leftovers = components["schemas"]["Leftovers"];
 export type SeedingGoal = components["schemas"]["SeedingGoalView"];
 export type TorrentFile = components["schemas"]["TorrentFile"];
 
@@ -53,6 +54,7 @@ export const downloadsKeys = {
   pathMappingSuggestions: () => [...downloadsKeys.all, "path-mappings", "suggestions"] as const,
   builtIn: () => [...downloadsKeys.all, "built-in"] as const,
   builtInDisk: () => [...downloadsKeys.all, "built-in-disk"] as const,
+  leftovers: () => [...downloadsKeys.all, "leftovers"] as const,
   external: () => [...downloadsKeys.all, "external"] as const,
   files: (id: string) => [...downloadsKeys.all, "files", id] as const,
   blacklist: (failureReason: string, page: number) =>
@@ -228,6 +230,35 @@ export async function saveBuiltIn(
 export async function restartBuiltIn(): Promise<void> {
   const { error, response } = await api.POST("/api/v1/downloads/built-in/restart");
   check(response.ok, error);
+}
+
+/** What the built-in client's folder holds that the library does not need. */
+export function leftoversQuery() {
+  return queryOptions({
+    queryKey: downloadsKeys.leftovers(),
+    // A deletion must be chosen from what is there now.
+    gcTime: 0,
+    retry: false,
+    queryFn: async () => {
+      const { data, error, response } = await api.GET("/api/v1/downloads/built-in/leftovers");
+      check(response.ok, error);
+      if (!data) {
+        throw new Error("could not load the leftovers");
+      }
+      return data.data;
+    },
+  });
+}
+
+export async function deleteLeftovers(torrents: string[], files: string[]) {
+  const { data, error, response } = await api.POST("/api/v1/downloads/built-in/leftovers/delete", {
+    body: { torrents, files },
+  });
+  check(response.ok, error);
+  if (!data) {
+    throw new Error("could not delete the leftovers");
+  }
+  return data;
 }
 
 /** Why the built-in client's downloads are paused for lack of space, or null. */

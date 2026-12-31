@@ -1452,6 +1452,10 @@ msgstr ""
 msgid "A theme called %{label} already exists. Replace it with this one?"
 msgstr ""
 
+#: web/src/features/downloads/LeftoversModal.tsx
+msgid "A tracker still asks for seeding on some of these. Removing them now risks a hit-and-run."
+msgstr ""
+
 #: web/src/features/media_servers/presentation.ts
 msgid "A user mapping does not name an account on this server. Press Accounts to fix it."
 msgstr ""
@@ -3242,6 +3246,7 @@ msgstr ""
 #: web/src/features/downloads/AdminPathMappingsPage.tsx
 #: web/src/features/downloads/BuiltInForm.tsx
 #: web/src/features/downloads/DownloadsPage.tsx
+#: web/src/features/downloads/LeftoversModal.tsx
 #: web/src/features/downloads/MatchFilesModal.tsx
 #: web/src/features/downloads/RematchDialog.tsx
 #: web/src/features/import_lists/AdminImportListsPage.tsx
@@ -3747,6 +3752,10 @@ msgstr ""
 
 #: web/src/features/settings/SmartSpaceCard.tsx
 msgid "Clean up watched TV"
+msgstr ""
+
+#: web/src/features/downloads/BuiltInPanel.tsx
+msgid "Clean up…"
 msgstr ""
 
 #: web/src/features/settings/LibraryMaintenance.tsx
@@ -4608,6 +4617,10 @@ msgstr ""
 msgid "Could not delete the user link."
 msgstr ""
 
+#: web/src/features/downloads/LeftoversModal.tsx
+msgid "Could not delete: %{names}"
+msgstr ""
+
 #: web/src/features/library/detail/SeasonOrder.tsx
 msgid "Could not fetch that ordering from TVDB. Try again later."
 msgstr ""
@@ -5378,6 +5391,7 @@ msgstr ""
 msgid "Delete library %{name}?"
 msgstr ""
 
+#: web/src/features/downloads/LeftoversModal.tsx
 #: web/src/features/library/AdminTrashPage.tsx
 #: web/src/features/library/deleteUi.tsx
 msgid "Delete permanently"
@@ -5459,6 +5473,12 @@ msgstr ""
 #: web/src/features/library/ImportPage.tsx
 msgid "Deleting %{count} file in the background."
 msgid_plural "Deleting %{count} files in the background."
+msgstr[0] ""
+msgstr[1] ""
+
+#: web/src/features/downloads/LeftoversModal.tsx
+msgid "Deleting %{count} leftover"
+msgid_plural "Deleting %{count} leftovers"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -7254,8 +7274,16 @@ msgstr ""
 msgid "Files stay on disk, can be re-imported later"
 msgstr ""
 
+#: web/src/features/downloads/LeftoversModal.tsx
+msgid "Files the built-in client keeps that your library does not use. Deleting them never touches a file in your library."
+msgstr ""
+
 #: web/src/features/library/AdminDuplicatesPage.tsx
 msgid "Files whose names don't match their item start on %{review}."
+msgstr ""
+
+#: web/src/features/downloads/LeftoversModal.tsx
+msgid "Files without a torrent are not listed, because %{name} uses the download folder too."
 msgstr ""
 
 #: web/src/features/library/detail/model.ts
@@ -7498,6 +7526,10 @@ msgstr ""
 msgid "Freeleech: the download does not count toward your ratio"
 msgstr ""
 
+#: web/src/features/downloads/LeftoversModal.tsx
+msgid "Frees %{size}"
+msgstr ""
+
 #: web/src/features/library/dateNames.ts
 msgctxt "weekday abbreviation"
 msgid "Fri"
@@ -7738,6 +7770,10 @@ msgstr ""
 
 #: web/src/features/settings/ProxySection.tsx
 msgid "HTTP proxy"
+msgstr ""
+
+#: web/src/features/downloads/LeftoversModal.tsx
+msgid "Hardlinked elsewhere, frees %{size}"
 msgstr ""
 
 #: web/src/features/settings/SettingsPage.tsx
@@ -8081,6 +8117,10 @@ msgstr ""
 
 #: web/src/features/library/home/Regional.tsx
 msgid "In %{country}"
+msgstr ""
+
+#: web/src/features/downloads/LeftoversModal.tsx
+msgid "In %{path}, but not part of any torrent in the client."
 msgstr ""
 
 #: web/src/features/accounts/AdminApiKeysPage.tsx
@@ -8650,6 +8690,10 @@ msgstr ""
 msgid "Leechers"
 msgstr ""
 
+#: web/src/features/downloads/LeftoversModal.tsx
+msgid "Leftover downloads"
+msgstr ""
+
 #: web/src/features/plugins/PluginDescription.tsx
 msgid "Less"
 msgstr ""
@@ -8907,6 +8951,7 @@ msgid "Loading..."
 msgstr ""
 
 #: web/src/features/downloads/AdminClientsPage.tsx
+#: web/src/features/downloads/LeftoversModal.tsx
 msgid "Loading…"
 msgstr ""
 
@@ -9730,6 +9775,10 @@ msgstr ""
 
 #: web/src/features/downloads/AdminClientsPage.tsx
 msgid "Music"
+msgstr ""
+
+#: web/src/features/downloads/LeftoversModal.tsx
+msgid "Must seed"
 msgstr ""
 
 #: web/src/features/system/AdminErrorsPage.tsx
@@ -10862,6 +10911,10 @@ msgstr ""
 msgid "Nothing is kept. Keep a season from the Upcoming tab to exempt it."
 msgstr ""
 
+#: web/src/features/downloads/LeftoversModal.tsx
+msgid "Nothing is left over."
+msgstr ""
+
 #: web/src/features/library/autoSearch.ts
 msgid "Nothing is missing"
 msgstr ""
@@ -11308,6 +11361,7 @@ msgstr ""
 msgid "Other"
 msgstr ""
 
+#: web/src/features/downloads/LeftoversModal.tsx
 #: web/src/features/library/HomePage.tsx
 msgid "Other files"
 msgstr ""
@@ -15365,6 +15419,10 @@ msgstr ""
 msgid "Step %{n} of %{total}"
 msgstr ""
 
+#: web/src/features/downloads/LeftoversModal.tsx
+msgid "Still in the client, but no file in your library comes from them."
+msgstr ""
+
 #: web/src/features/library/ImportPage.tsx
 msgid "Stop and keep progress"
 msgstr ""
@@ -16169,6 +16227,10 @@ msgstr ""
 msgid "The download client cannot choose files for this release."
 msgstr ""
 
+#: web/src/features/downloads/LeftoversModal.tsx
+msgid "The download folder could not be read"
+msgstr ""
+
 #: web/src/features/library/CalendarPage.tsx
 msgid "The feed is off. Generate a link to turn it on."
 msgstr ""
@@ -16206,6 +16268,10 @@ msgid "The last scan imported %{count} file."
 msgid_plural "The last scan imported %{count} files."
 msgstr[0] ""
 msgstr[1] ""
+
+#: web/src/features/downloads/LeftoversModal.tsx
+msgid "The leftovers could not be deleted"
+msgstr ""
 
 #: web/src/features/settings/LibraryMaintenance.tsx
 msgid "The library is unavailable. Check that its storage is reachable."
@@ -16887,6 +16953,10 @@ msgstr ""
 #: web/src/features/small_admin/AdminPage.tsx
 #: web/src/features/system/admin/AdminPage.tsx
 msgid "Torrent, Usenet and debrid download clients"
+msgstr ""
+
+#: web/src/features/downloads/LeftoversModal.tsx
+msgid "Torrents"
 msgstr ""
 
 #: web/src/features/settings/VpnSection.tsx

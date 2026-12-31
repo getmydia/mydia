@@ -110,6 +110,24 @@ impl Library {
         &self,
         pairs: &[(String, String)],
     ) -> Result<HashSet<(String, String)>, LibraryError> {
+        self.torrent_pairs_among(pairs, Condition::all()).await
+    }
+
+    /// As [`imported_torrent_pairs`](Self::imported_torrent_pairs), counting
+    /// only files that are not in the trash.
+    pub async fn torrent_pairs_with_live_files(
+        &self,
+        pairs: &[(String, String)],
+    ) -> Result<HashSet<(String, String)>, LibraryError> {
+        let live = Condition::all().add(media_files::Column::TrashedAt.is_null());
+        self.torrent_pairs_among(pairs, live).await
+    }
+
+    async fn torrent_pairs_among(
+        &self,
+        pairs: &[(String, String)],
+        scope: Condition,
+    ) -> Result<HashSet<(String, String)>, LibraryError> {
         let backend = self.db.backend();
         let metadata = || Expr::col((media_files::Entity, media_files::Column::Metadata));
         let mut unique: Vec<&(String, String)> = Vec::with_capacity(pairs.len());
@@ -137,6 +155,7 @@ impl Library {
                 .select_only()
                 .column(media_files::Column::Metadata)
                 .filter(condition)
+                .filter(scope.clone())
                 .into_tuple()
                 .all(self.db.conn())
                 .await?;

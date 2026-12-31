@@ -33,7 +33,7 @@ fn sample_torrents() -> Vec<ClientTorrentRef> {
 async fn hook_enqueues_remove_client_torrent_jobs_inside_the_transaction() {
     for backend in backends() {
         let ctx = common::ctx(backend).await;
-        let hook = DownloadsTorrentRemoval::new(ctx.db.db().clone(), ctx.clock.clone());
+        let hook = DownloadsTorrentRemoval::new(ctx.service.clone());
         let torrents = sample_torrents();
         ctx.db
             .db()
@@ -70,7 +70,7 @@ async fn hook_enqueues_remove_client_torrent_jobs_inside_the_transaction() {
         }
 
         // A rolled-back caller transaction takes the enqueued jobs with it.
-        let hook = DownloadsTorrentRemoval::new(ctx.db.db().clone(), ctx.clock.clone());
+        let hook = DownloadsTorrentRemoval::new(ctx.service.clone());
         let torrents = sample_torrents();
         let result = ctx
             .db
