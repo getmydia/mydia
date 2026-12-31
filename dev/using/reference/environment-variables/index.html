@@ -4494,6 +4494,16 @@ Before 1.0 these were <code>SECRET_KEY_BASE</code> and <code>GUARDIAN_SECRET_KEY
 <td>Let's Encrypt</td>
 </tr>
 <tr>
+<td><code>MYDIA_TAILSCALE_ENABLED</code></td>
+<td>Experimental: connect the server to your Tailscale network, to open the web interface from anywhere. The same as <strong>Connect Tailscale</strong> under <strong>Admin › System › Settings</strong>, which also shows the link to approve the server. See <a href="../../how-to/tailscale/#connect-mydia-itself-experimental">Use Mydia Over Tailscale</a></td>
+<td><code>false</code></td>
+</tr>
+<tr>
+<td><code>MYDIA_TAILSCALE_CONTROL_URL</code></td>
+<td>Another control server for that connection, such as Headscale</td>
+<td>Tailscale's</td>
+</tr>
+<tr>
 <td><code>LISTEN_ADDRESS</code></td>
 <td>Address the HTTP and HTTPS servers listen on: <code>0.0.0.0</code> (every IPv4 address), <code>::</code> (IPv6 and IPv4) or one IPv4 address, such as <code>127.0.0.1</code>. Mydia refuses to start on anything else</td>
 <td><code>0.0.0.0</code></td>

@@ -1516,6 +1516,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#connect-mydia-itself-experimental" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Connect Mydia itself (experimental)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#use-the-player-over-tailscale" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3679,6 +3690,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#connect-mydia-itself-experimental" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Connect Mydia itself (experimental)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#use-the-player-over-tailscale" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3721,7 +3743,7 @@
 
 
 <h1 id="use-mydia-over-tailscale">Use Mydia Over Tailscale</h1>
-<p><a href="https://tailscale.com">Tailscale</a> puts your devices on a private network, so you can open Mydia away from home without exposing it to the internet. Mydia needs no settings for this.</p>
+<p><a href="https://tailscale.com">Tailscale</a> puts your devices on a private network, so you can open Mydia away from home without exposing it to the internet. Mydia needs no settings for this, or can <a href="#connect-mydia-itself-experimental">connect itself</a>.</p>
 <h2 id="which-one-do-you-need">Which one do you need?</h2>
 <p>Tailscale and Mydia's <a href="../remote-access/">remote access</a> both work away from home, but for different things:</p>
 <table>
@@ -3788,6 +3810,24 @@
 <p><code>http://…:4000</code> keeps working next to it. Leave <code>URL_SCHEME</code> at <code>http</code> if you use both, because <code>https</code> stops sign-in over plain http.</p>
 <p>Do not use <code>tailscale funnel</code> for this: it puts Mydia on the public internet.</p>
 <p>If you sign in with SSO, set <code>OIDC_REDIRECT_URI</code> to the address you use. See <a href="../sso-oidc/#redirect-uri">SSO / OIDC</a>.</p>
+<h2 id="connect-mydia-itself-experimental">Connect Mydia itself (experimental)</h2>
+<p>Instead of installing Tailscale on the server, you can let Mydia join your tailnet as a device of its own. It then has its own name, needs no published port, and gets its HTTPS certificate by itself.</p>
+<ol>
+<li>In Mydia, open <strong>Admin › System › Settings</strong> and turn on <strong>Connect Tailscale</strong>.</li>
+<li>Select <strong>Approve this server in Tailscale</strong> and sign in to your tailnet.</li>
+<li>For HTTPS, open <strong>DNS</strong> in the Tailscale admin console and enable MagicDNS and <strong>HTTPS Certificates</strong>. Mydia asks <a href="https://letsencrypt.org/repository/">Let's Encrypt</a> for the certificate, usually within a minute.</li>
+<li>Open the address that the setting shows, such as <code>https://mydia.tail1234.ts.net</code>, from a device with Tailscale.</li>
+</ol>
+<p>Good to know:</p>
+<ul>
+<li>Mydia asks for the name <code>mydia</code>. If your tailnet already has a device with that name, Tailscale adds a number, such as <code>mydia-1</code>. The setting always shows the address your server got, and the certificate is for that name.</li>
+<li>It is only for the web interface. Paired players keep their own connection.</li>
+<li>A single download or video in the browser is slower than with Tailscale on the server, above all over long distances.</li>
+<li>Mydia's proxy and VPN settings do not apply to this connection.</li>
+<li>Mydia keeps its place in your tailnet in the <code>tailscale</code> folder of its data folder (<code>/config/tailscale</code> in Docker). To disconnect it for good, turn the setting off and remove the device in the Tailscale admin console.</li>
+<li>In access rules, allow ports 80 and 443 of the device.</li>
+</ul>
+<p>For Headscale, set <code>MYDIA_TAILSCALE_CONTROL_URL</code> to your server's address. Headscale has to give devices both an IPv4 and an IPv6 address, so set both <code>prefixes.v4</code> and <code>prefixes.v6</code> in its configuration.</p>
 <h2 id="use-the-player-over-tailscale">Use the player over Tailscale</h2>
 <p>A player paired with a code or QR code connects peer-to-peer and does not need Tailscale. It finds the server by its identity, not by an address.</p>
 <p>To connect over Tailscale instead, choose <strong>Direct Server</strong> on the player's sign-in screen. Enter the same address as in the browser, such as <code>http://server-name.tail1234.ts.net:4000</code>, with your Mydia username and password. The player then talks only to that address, so Tailscale has to be connected whenever you watch away from home. This works with remote access turned off.</p>
@@ -3805,6 +3845,10 @@
 <tr>
 <td>The page does not open</td>
 <td>Tailscale is connected on both devices, and the address has <code>http://</code> and <code>:4000</code>. If other services on the same server open, check that Mydia's port is published and that your tailnet's access rules allow port 4000</td>
+</tr>
+<tr>
+<td>The address from <strong>Connect Tailscale</strong> does not open</td>
+<td>Use it without a port, as the setting shows it. The setting shows the server as connected, and your tailnet's access rules allow ports 80 and 443 of the device. The checks for port 4000 do not apply here</td>
 </tr>
 <tr>
 <td>The IP address works but the name does not</td>
