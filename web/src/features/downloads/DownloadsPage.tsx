@@ -428,25 +428,35 @@ export function DownloadsPage() {
 
   const clear = useMutation({
     mutationFn: clearCompleted,
-    onSuccess: (count, deleteFiles) => {
-      dirtyFlash(
-        "info",
-        deleteFiles
-          ? t.nt(
-              "Clearing %{count} completed download and deleting its files from disk",
-              "Clearing %{count} completed downloads and deleting their files from disk",
-              count,
-              { count },
-            )
-          : t.nt(
-              "Clearing %{count} completed download",
-              "Clearing %{count} completed downloads",
-              count,
-              {
-                count,
-              },
-            ),
-      );
+    onSuccess: ({ cleared, failed }, deleteFiles) => {
+      if (failed > 0) {
+        dirtyFlash(
+          "error",
+          t.nt(
+            "%{count} completed download could not be removed from its client",
+            "%{count} completed downloads could not be removed from their client",
+            failed,
+            { count: failed },
+          ),
+        );
+      } else {
+        dirtyFlash(
+          "info",
+          deleteFiles
+            ? t.nt(
+                "Removed %{count} completed download from its client and deleted its files from disk",
+                "Removed %{count} completed downloads from their client and deleted their files from disk",
+                cleared,
+                { count: cleared },
+              )
+            : t.nt(
+                "Removed %{count} completed download from its client",
+                "Removed %{count} completed downloads from their client",
+                cleared,
+                { count: cleared },
+              ),
+        );
+      }
       setClearOpen(false);
       setClearDeleteFiles(false);
       void refresh();
@@ -618,11 +628,7 @@ export function DownloadsPage() {
   );
 
   const summary = useMemo(() => summaryOf(activeRows), [activeRows]);
-  const clearableCount = useMemo(
-    () =>
-      allRows.filter((row) => row.imported_at != null && row.removal_requested_at == null).length,
-    [allRows],
-  );
+  const clearableCount = importedRows.filter((row) => row.removal_requested_at == null).length;
   const detailDownload = detailId ? (allRows.find((row) => row.id === detailId) ?? null) : null;
   const filtersActive = Boolean(state.q || state.client || state.status || state.kind);
 
@@ -1357,8 +1363,8 @@ export function DownloadsPage() {
         >
           <p className="text-base-content/80">
             {t.nt(
-              "This clears %{count} completed download from the queue and removes it from the download client.",
-              "This clears %{count} completed downloads from the queue and removes them from the download client.",
+              "This removes %{count} completed download from its download client.",
+              "This removes %{count} completed downloads from their download client.",
               clearableCount,
               { count: clearableCount },
             )}
@@ -1394,7 +1400,7 @@ export function DownloadsPage() {
               type="button"
               id="clear-completed-submit"
               className={`btn ${clearDeleteFiles ? "btn-error" : "btn-primary"}`}
-              disabled={clear.isPending}
+              disabled={clear.isPending || clearableCount === 0}
               onClick={() => clear.mutate(clearDeleteFiles)}
             >
               {clearDeleteFiles ? t("Clear and Delete Files") : t("Clear Completed")}

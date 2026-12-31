@@ -13,7 +13,7 @@
 
 use crate::common;
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration as StdDuration;
 
@@ -34,6 +34,7 @@ use mydia_downloads::entities::downloads;
 use mydia_downloads::history::{ListDownloads, NewDownload};
 use mydia_downloads::jobs::DownloadMonitor;
 use mydia_downloads::model::{ClientConfigInput, ImportedSeeding};
+use mydia_downloads::queue::ClearedCompleted;
 use mydia_jobs::{Outcome, Worker as _};
 use sea_orm::Set;
 use serde_json::{Value, json};
@@ -171,6 +172,7 @@ struct RqbitState {
     torrent: Arc<Mutex<Value>>,
     deleted: Arc<Mutex<Vec<String>>>,
     delay_ms: Arc<AtomicUsize>,
+    refuses_delete: Arc<AtomicBool>,
 }
 
 impl RqbitState {
@@ -179,6 +181,7 @@ impl RqbitState {
             torrent: Arc::new(Mutex::new(torrent)),
             deleted: Arc::default(),
             delay_ms: Arc::new(AtomicUsize::new(0)),
+            refuses_delete: Arc::default(),
         }
     }
 }
@@ -221,6 +224,9 @@ async fn rqbit_stats(State(state): State<RqbitState>) -> Json<Value> {
 }
 
 async fn rqbit_delete(Path(id): Path<String>, State(state): State<RqbitState>) -> StatusCode {
+    if state.refuses_delete.load(Ordering::SeqCst) {
+        return StatusCode::INTERNAL_SERVER_ERROR;
+    }
     state.deleted.lock().unwrap().push(id);
     StatusCode::OK
 }
@@ -897,5 +903,45 @@ async fn imported_torrents_say_whether_they_seed_and_can_be_paused() {
             assert_eq!(view(row.id.0).await, expected(true), "{backend:?}");
             assert_eq!(view(gone.id.0).await, None, "{backend:?}");
         }
+    }
+}
+
+#[tokio::test]
+async fn clear_completed_takes_only_imported_downloads_still_in_a_client() {
+    for backend in backends() {
+        let state = RqbitState::new(rqbit_torrent("live", true, 0, 1000));
+        let url = spawn_rqbit(state.clone()).await;
+        let ctx = ctx(backend).await;
+        let service = &ctx.service;
+        let client = add_client(&ctx, "rqbit", "rqbit", &url, false, None).await;
+        let row = create_download(service, &client, HASH, json!({}), None).await;
+        let imported = Some(UtcSeconds::new(ctx.clock.now()));
+        // Left its client: history that a clear does not touch.
+        let gone = create_download(service, &client, "gone", json!({}), imported).await;
+        let exists = async |id| service.get_download(id).await.unwrap().is_some();
+        let clear = async || {
+            service
+                .clear_all_completed(true, "user", "1")
+                .await
+                .unwrap()
+        };
+        let result = |cleared, failed| ClearedCompleted { cleared, failed };
+
+        assert_eq!(clear().await, result(0, 0), "not imported ({backend:?})");
+        service
+            .update_download(row.clone(), |active| active.imported_at = Set(imported))
+            .await
+            .unwrap();
+
+        // The client refuses: the torrent is still there, so the row stays.
+        state.refuses_delete.store(true, Ordering::SeqCst);
+        assert_eq!(clear().await, result(0, 1), "{backend:?}");
+        assert!(exists(row.id.0).await, "{backend:?}");
+
+        state.refuses_delete.store(false, Ordering::SeqCst);
+        assert_eq!(clear().await, result(1, 0), "{backend:?}");
+        assert_eq!(*state.deleted.lock().unwrap(), [HASH]);
+        assert!(!exists(row.id.0).await, "{backend:?}");
+        assert!(exists(gone.id.0).await, "{backend:?}");
     }
 }

@@ -66,6 +66,12 @@ msgid_plural "%{count} available"
 msgstr[0] ""
 msgstr[1] ""
 
+#: web/src/features/downloads/DownloadsPage.tsx
+msgid "%{count} completed download could not be removed from its client"
+msgid_plural "%{count} completed downloads could not be removed from their client"
+msgstr[0] ""
+msgstr[1] ""
+
 #: web/src/features/library/importModel.ts
 msgid "%{count} conflicting match"
 msgid_plural "%{count} conflicting matches"
@@ -3880,18 +3886,6 @@ msgstr[1] ""
 #: web/src/features/library/importModel.ts
 msgid "Cleared %{count} scan result. Dismissed decisions are preserved."
 msgid_plural "Cleared %{count} scan results. Dismissed decisions are preserved."
-msgstr[0] ""
-msgstr[1] ""
-
-#: web/src/features/downloads/DownloadsPage.tsx
-msgid "Clearing %{count} completed download"
-msgid_plural "Clearing %{count} completed downloads"
-msgstr[0] ""
-msgstr[1] ""
-
-#: web/src/features/downloads/DownloadsPage.tsx
-msgid "Clearing %{count} completed download and deleting its files from disk"
-msgid_plural "Clearing %{count} completed downloads and deleting their files from disk"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -13040,6 +13034,18 @@ msgstr ""
 msgid "Remove this source? Plugins installed from it keep running but stop receiving updates."
 msgstr ""
 
+#: web/src/features/downloads/DownloadsPage.tsx
+msgid "Removed %{count} completed download from its client"
+msgid_plural "Removed %{count} completed downloads from their client"
+msgstr[0] ""
+msgstr[1] ""
+
+#: web/src/features/downloads/DownloadsPage.tsx
+msgid "Removed %{count} completed download from its client and deleted its files from disk"
+msgid_plural "Removed %{count} completed downloads from their client and deleted their files from disk"
+msgstr[0] ""
+msgstr[1] ""
+
 #: web/src/features/library/DetailPage.tsx
 msgid "Removed %{count} file from the library, kept on disk"
 msgid_plural "Removed %{count} files from the library, kept on disk"
@@ -16475,12 +16481,6 @@ msgstr ""
 msgid "This address may be on your local network. Saving it lets the plugin reach that one host."
 msgstr ""
 
-#: web/src/features/downloads/DownloadsPage.tsx
-msgid "This clears %{count} completed download from the queue and removes it from the download client."
-msgid_plural "This clears %{count} completed downloads from the queue and removes them from the download client."
-msgstr[0] ""
-msgstr[1] ""
-
 #: web/src/features/downloads/AdminClientsPage.tsx
 msgid "This client uses the legacy single category %{category} for all content types. Saving will migrate it to per-content-type categories below."
 msgstr ""
@@ -16647,6 +16647,12 @@ msgstr ""
 #: web/src/features/library/AdminTrashPage.tsx
 msgid "This release did not deliver the quality it claimed"
 msgstr ""
+
+#: web/src/features/downloads/DownloadsPage.tsx
+msgid "This removes %{count} completed download from its download client."
+msgid_plural "This removes %{count} completed downloads from their download client."
+msgstr[0] ""
+msgstr[1] ""
 
 #: web/src/features/plugins/PluginInstallModal.tsx
 msgid "This replaces %{name} from %{source}. Future updates will come from %{publisher}."

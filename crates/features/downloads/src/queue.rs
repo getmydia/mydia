@@ -1,6 +1,8 @@
 //! Download queue lifecycle (`Mydia.Downloads.Queue.Lifecycle`): cancel,
 //! reject, pause/resume, clear, retry and re-grab.
 
+use std::collections::HashSet;
+
 use mydia_jobs::{NewJob, Unique, UniqueField};
 use mydia_library::Library;
 use mydia_library::imports::{MEDIA_IMPORT, MEDIA_REMATCH};
@@ -8,12 +10,22 @@ use sea_orm::Set;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::client_removal::RemoveTorrentError;
 use crate::clients::adapter_for;
 use crate::entities::downloads;
 use crate::error::DownloadsError;
+use crate::history::ListDownloads;
 use crate::import_jobs::{clear_import_failure, whole_import_args};
 use crate::model::{ClientConfig, RetryKind};
 use crate::service::Downloads;
+
+/// What `Downloads::clear_all_completed` did.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ClearedCompleted {
+    pub cleared: u64,
+    /// Rows kept because their client did not remove the torrent.
+    pub failed: u64,
+}
 
 /// The `:event` option of `Queue.reject_release/2`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -279,60 +291,80 @@ impl Downloads {
         Ok(download)
     }
 
-    /// `Queue.clear_completed/2`: removes from the client best-effort, always
-    /// deletes the row, emits `download.cleared`.
-    pub async fn clear_completed(
+    /// Removes a finished download's torrent from its client, then the row, and
+    /// emits `download.cleared`. Unlike `Queue.clear_completed/2`, a row whose
+    /// client refuses stays: its torrent still takes up space there.
+    async fn clear_completed(
         &self,
-        download: downloads::Model,
+        download: &downloads::Model,
         delete_files: bool,
         actor_type: &str,
         actor_id: &str,
-    ) -> Result<downloads::Model, DownloadsError> {
-        if let (Some(name), Some(client_id)) = (
-            download.download_client.as_deref(),
-            download.download_client_id.as_deref(),
-        ) && let Some((config, adapter)) = self.client_for_name(name).await?
-        {
-            let _ = adapter
-                .remove_torrent(
-                    &self.adapter_config(&config),
-                    client_id,
-                    crate::model::RemoveOptions { delete_files },
-                )
-                .await;
-        }
+    ) -> Result<(), DownloadsError> {
+        self.remove_client_torrent(
+            download.download_client.as_deref().unwrap_or_default(),
+            download.download_client_id.as_deref().unwrap_or_default(),
+            delete_files,
+        )
+        .await
+        .map_err(|error| match error {
+            RemoveTorrentError::Downloads(error) => error,
+            error => DownloadsError::unavailable(error.to_string()),
+        })?;
         self.delete_download(download.id.0).await?;
         self.emit_download_event(
             "download.cleared",
-            &download,
+            download,
             actor_type,
             actor_id,
             mydia_events::activity::Severity::Info,
             json!({}),
         )
         .await;
-        Ok(download)
+        Ok(())
     }
 
-    /// `Queue.clear_all_completed/1`.
+    /// Clears the imported downloads that are still in a client, the ones the
+    /// page's Imported view lists. `Queue.clear_all_completed/1` also deletes
+    /// the rows of imports that left their client; those are history here.
     pub async fn clear_all_completed(
         &self,
         delete_files: bool,
         actor_type: &str,
         actor_id: &str,
-    ) -> Result<u64, DownloadsError> {
-        let rows = self.list_downloads().await?;
-        let mut cleared = 0u64;
-        for row in rows.into_iter().filter(|row| row.imported_at.is_some()) {
-            if self
-                .clear_completed(row, delete_files, actor_type, actor_id)
+    ) -> Result<ClearedCompleted, DownloadsError> {
+        let options = ListDownloads {
+            bounded: true,
+            ..ListDownloads::default()
+        };
+        let in_client: HashSet<Uuid> = self
+            .list_downloads_with_status(&options)
+            .await?
+            .into_iter()
+            .filter(|view| {
+                view.imported_at.is_some()
+                    && view.in_client == Some(true)
+                    && view.removal_requested_at.is_none()
+            })
+            .map(|view| view.id)
+            .collect();
+        let mut result = ClearedCompleted::default();
+        for row in self.list_downloads().await? {
+            if !in_client.contains(&row.id.0) {
+                continue;
+            }
+            match self
+                .clear_completed(&row, delete_files, actor_type, actor_id)
                 .await
-                .is_ok()
             {
-                cleared += 1;
+                Ok(()) => result.cleared += 1,
+                Err(error) => {
+                    tracing::warn!(download_id = %row.id.0, %error, "Could not clear a completed download");
+                    result.failed += 1;
+                }
             }
         }
-        Ok(cleared)
+        Ok(result)
     }
 
     /// `Queue.dismiss_download/1`: delete the row only.

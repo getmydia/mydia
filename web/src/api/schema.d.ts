@@ -1327,7 +1327,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Clears all imported downloads (removing them from their clients first). */
+        /**
+         * Removes the imported downloads that are still in a client from it. Imports
+         *     that already left their client are not touched.
+         */
         post: operations["downloads_clear_completed"];
         delete?: never;
         options?: never;
@@ -8623,10 +8626,19 @@ export interface components {
         ClearCompletedResponse: {
             /** Format: int64 */
             cleared: number;
+            /**
+             * Format: int64
+             * @description Downloads their client did not remove. They stay listed.
+             */
+            failed: number;
         };
         ClearRemovedClientRequest: {
             /** @description The name the orphaned downloads reference. */
             client: string;
+        };
+        ClearRemovedClientResponse: {
+            /** Format: int64 */
+            cleared: number;
         };
         /** @description `{"deleted": n}`. */
         ClearedDevices: {
@@ -19607,7 +19619,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ClearCompletedResponse"];
+                    "application/json": components["schemas"]["ClearRemovedClientResponse"];
                 };
             };
             /** @description Not signed in */

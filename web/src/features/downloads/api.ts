@@ -417,12 +417,14 @@ export async function dismissDownload(id: string): Promise<void> {
   check(response.ok, error);
 }
 
-export async function clearCompleted(deleteFiles: boolean): Promise<number> {
+export async function clearCompleted(
+  deleteFiles: boolean,
+): Promise<{ cleared: number; failed: number }> {
   const { data, error, response } = await api.POST("/api/v1/downloads/clear-completed", {
     body: { delete_files: deleteFiles },
   });
   check(response.ok, error);
-  return data?.cleared ?? 0;
+  return data ?? { cleared: 0, failed: 0 };
 }
 
 /** `Downloads.clear_downloads_for_removed_client/1`: the Issues tab's "Clear them". */

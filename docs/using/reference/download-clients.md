@@ -269,7 +269,7 @@ These fields appear when adding or editing a client in the Admin UI. Not every f
 
 ## Seeding After Import
 
-The **Imported** view of the Downloads page lists every imported download that is still in a client, and the number on its button is how many there are. Finished Usenet downloads that their client still holds are listed too. Delete the ones you no longer need from there. A download leaves the view once its client no longer has it, and **Activity** shows its import for 90 days.
+The **Imported** view of the Downloads page lists every imported download that is still in a client, and the number on its button is how many there are. Finished Usenet downloads that their client still holds are listed too. Delete the ones you no longer need from there, or remove them all from their clients with **Clear completed** in the **More actions** menu. A download leaves the view once its client no longer has it, and **Activity** shows its import for 90 days.
 
 Each torrent is labelled **Seeding** or **Paused**, and the view can show only one of the two. **Pause seeding** stops the upload and keeps the torrent and its files, and **Resume seeding** starts it again.
 

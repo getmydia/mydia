@@ -143,7 +143,7 @@ test("downloads_page_lists_filters_pauses_resumes_cancels_and_clears", async () 
         status: 202,
         body: { data: { ...active, removal_requested_at: "2026-12-16T10:10:00Z" } },
       },
-      "POST /api/v1/downloads/clear-completed": { body: { cleared: 1 } },
+      "POST /api/v1/downloads/clear-completed": { body: { cleared: 1, failed: 0 } },
     }),
   );
 
@@ -215,11 +215,15 @@ test("downloads_page_lists_filters_pauses_resumes_cancels_and_clears", async () 
   expect(await screen.findByText("Arrival.2016.1080p")).toBeInTheDocument();
   fireEvent.click(document.getElementById("downloads-clear-completed")!);
   const clearDialog = await screen.findByRole("dialog");
-  expect(within(clearDialog).getByText(/This clears 1 completed download/)).toBeInTheDocument();
+  expect(
+    within(clearDialog).getByText(/This removes 1 completed download from its/),
+  ).toBeInTheDocument();
   fireEvent.click(document.getElementById("clear-completed-delete-files")!);
   fireEvent.click(within(clearDialog).getByRole("button", { name: "Clear and Delete Files" }));
   expect(
-    await screen.findByText("Clearing 1 completed download and deleting its files from disk"),
+    await screen.findByText(
+      "Removed 1 completed download from its client and deleted its files from disk",
+    ),
   ).toBeInTheDocument();
   expect(
     calls.find((c) => c.method === "POST" && c.path === "/api/v1/downloads/clear-completed")?.body,
