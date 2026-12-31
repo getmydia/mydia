@@ -25,7 +25,8 @@ use crate::entities::downloads;
 use crate::error::DownloadsError;
 use crate::import_jobs::is_for_download;
 use crate::model::{
-    ClientConfig, ClientType, DownloadStatus, DownloadView, ListOptions, PathMappingSuggestion,
+    ClientConfig, ClientType, DownloadStatus, DownloadView, ImportedSeeding, ListOptions,
+    PathMappingSuggestion,
 };
 use crate::service::{CachedClientStatuses, Downloads};
 
@@ -304,6 +305,7 @@ fn base_view(download: &downloads::Model, metadata: &Value) -> DownloadView {
         episode_number: None,
         episode_title: None,
         seeding_goal: None,
+        imported_seeding: None,
     }
 }
 
@@ -393,6 +395,25 @@ fn enrich_torrent(
     view.in_client = Some(true);
     crate::observed_upload::put_upload(&mut view, status);
     view
+}
+
+/// How an imported torrent stands in its own client `config`.
+fn imported_seeding(view: &DownloadView, config: &ClientConfig) -> Option<ImportedSeeding> {
+    let client = config.client_type;
+    if view.imported_at.is_none() || view.in_client != Some(true) || !client.seeding_guard() {
+        return None;
+    }
+    let paused = match view.status.as_str() {
+        "seeding" => false,
+        "paused" => true,
+        // rTorrent's word for a finished torrent that was stopped.
+        "completed" if client == ClientType::Rtorrent => true,
+        _ => return None,
+    };
+    Some(ImportedSeeding {
+        paused,
+        can_pause: !(config.remove_completed && client.seed_aware()),
+    })
 }
 
 fn orphan_state(view: &DownloadView) -> bool {
@@ -1146,6 +1167,10 @@ impl Downloads {
                     Self::enrich_orphan(row, &metadata, &polls, &client_types, "removed", now)
                 }
             };
+            view.imported_seeding = enabled
+                .iter()
+                .find(|config| row.download_client.as_ref() == Some(&config.name))
+                .and_then(|config| imported_seeding(&view, config));
             view.removal_requested_at = row.removal_requested_at.as_ref().map(|v| v.get());
             view.removal_kind = row.removal_kind.clone();
             view.removal_delete_files = row.removal_delete_files;

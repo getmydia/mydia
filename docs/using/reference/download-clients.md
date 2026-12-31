@@ -267,6 +267,12 @@ These fields appear when adding or editing a client in the Admin UI. Not every f
 | Remove After Import | Remove the download from the client once it is imported. [Torrents may seed first](../how-to/connect-download-client.md#remove-after-import) | `false` |
 | Stalled timeout | Minutes without progress before a download is flagged as stalled | `60` |
 
+## Seeding After Import
+
+The **Imported** view of the Downloads page labels each torrent still in its client **Seeding** or **Paused**, and can show only one of the two. **Pause seeding** stops the upload and keeps the torrent and its files, and **Resume seeding** starts it again.
+
+**Pause seeding** is not offered for qBittorrent, Transmission and rTorrent while **Remove After Import** is on, because Mydia removes a stopped torrent from those clients, files included.
+
 ## Stalled Downloads
 
 Mydia watches byte progress on every active download and acts in two stages.

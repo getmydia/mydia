@@ -850,6 +850,19 @@ pub struct DownloadView {
     /// Progress toward the tracker's terms and the operator's seeding
     /// target, when either applies.
     pub seeding_goal: Option<SeedingGoalView>,
+    /// Whether an imported torrent still uploads. `None` before the import,
+    /// for clients that do not seed and once the torrent left its client.
+    pub imported_seeding: Option<ImportedSeeding>,
+}
+
+/// The seeding of an imported torrent that is still in its client.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+pub struct ImportedSeeding {
+    /// Stopped in the client: it can be resumed, but uploads nothing.
+    pub paused: bool,
+    /// False when Remove After Import would take a stopped torrent, files
+    /// included, so pausing it would delete it.
+    pub can_pause: bool,
 }
 
 /// Parameters for removing a download asynchronously (`Removal.request/3`).

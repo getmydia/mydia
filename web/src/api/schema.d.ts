@@ -9235,6 +9235,7 @@ export interface components {
             import_retry_count?: number | null;
             /** Format: date-time */
             imported_at?: string | null;
+            imported_seeding?: null | components["schemas"]["ImportedSeeding"];
             in_client?: boolean | null;
             indexer?: string | null;
             /** Format: date-time */
@@ -10021,6 +10022,16 @@ export interface components {
         ImportThemeRequest: {
             css: string;
             replace?: boolean;
+        };
+        /** @description The seeding of an imported torrent that is still in its client. */
+        ImportedSeeding: {
+            /**
+             * @description False when Remove After Import would take a stopped torrent, files
+             *     included, so pausing it would delete it.
+             */
+            can_pause: boolean;
+            /** @description Stopped in the client: it can be resumed, but uploads nothing. */
+            paused: boolean;
         };
         /** @description API view of a Cardigann definition. */
         IndexerCardigannDefinition: {

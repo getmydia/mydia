@@ -262,7 +262,7 @@ export function rowStatusDotClass(download: DownloadView): string {
   if (softStalled(download)) {
     return "status-warning";
   }
-  const status = download.status;
+  const status = importedSeedingStatus(download) ?? download.status;
   if (["downloading", "seeding", "completed", "imported"].includes(status)) {
     return "status-success";
   }
@@ -413,7 +413,19 @@ export function softStalled(download: DownloadView): boolean {
   return download.status === "downloading" && download.stalled_since != null;
 }
 
+/** Whether an imported torrent still in its client uploads or was stopped; null for every other row. */
+export function importedSeedingStatus(download: DownloadView): "seeding" | "paused" | null {
+  if (!download.imported_seeding) {
+    return null;
+  }
+  return download.imported_seeding.paused ? "paused" : "seeding";
+}
+
 export function rowState(download: DownloadView): string | null {
+  const seeding = importedSeedingStatus(download);
+  if (seeding) {
+    return seeding;
+  }
   if (softStalled(download)) {
     return "stalled";
   }
@@ -461,10 +473,11 @@ export function displayStatus(
       badgeClass: statusBadgeClass("stalled"),
     };
   }
+  const status = importedSeedingStatus(download) ?? download.status;
   return {
-    status: download.status,
-    label: statusLabel(t, download.status),
-    badgeClass: statusBadgeClass(download.status),
+    status,
+    label: statusLabel(t, status),
+    badgeClass: statusBadgeClass(status),
   };
 }
 

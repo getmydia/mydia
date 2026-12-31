@@ -42,7 +42,7 @@ import {
   type TorrentIssue,
 } from "./issues";
 import { LibrarySearchForm } from "./LibrarySearchForm";
-import { type QueueSearch, type QueueTab, queuePath, STATUS_KEYS } from "./queueSearch";
+import { type QueueSearch, type QueueTab, queuePath, type StatusKey } from "./queueSearch";
 import { chipText, chipTitle } from "./seedingGoal";
 
 const anchor = (name: string) => ({ anchorName: name }) as CSSProperties;
@@ -322,13 +322,13 @@ function TabEntry({
 export function FilterBar({
   state,
   clients,
-  showStatus,
+  statuses,
   issueCounts,
   onChange,
 }: {
   state: QueueSearch;
   clients: string[];
-  showStatus: boolean;
+  statuses: readonly StatusKey[];
   issueCounts: Record<IssueKind, number> | null;
   onChange: (changes: Partial<QueueSearch>) => void;
 }) {
@@ -416,7 +416,7 @@ export function FilterBar({
         </select>
       )}
 
-      {showStatus && (
+      {statuses.length > 0 && (
         <div id="downloads-status-filter" className="filter">
           <input
             className="btn btn-sm filter-reset"
@@ -427,7 +427,7 @@ export function FilterBar({
             checked={state.status == null}
             onChange={() => onChange({ status: null })}
           />
-          {STATUS_KEYS.map((status) => (
+          {statuses.map((status) => (
             <input
               key={status}
               id={`downloads-status-${status}`}
@@ -545,6 +545,7 @@ export function DownloadActions({
 }) {
   const t = useT();
   const queue = download.imported_at == null;
+  const seeding = download.imported_seeding;
   const menu = `${context}-menu-list-${download.id}`;
   return (
     <div
@@ -591,6 +592,22 @@ export function DownloadActions({
           </>
         ) : (
           <>
+            {seeding?.paused && (
+              <RowAction
+                id={`${context}-resume-${download.id}`}
+                icon="play"
+                title={t("Resume seeding")}
+                onClick={onResume}
+              />
+            )}
+            {seeding && !seeding.paused && seeding.can_pause && (
+              <RowAction
+                id={`${context}-pause-${download.id}`}
+                icon="pause"
+                title={t("Pause seeding")}
+                onClick={onPause}
+              />
+            )}
             {onRematch && (
               <RowAction
                 id={`${context}-rematch-${download.id}`}
@@ -891,6 +908,14 @@ export function DownloadRow({
             </>
           ) : (
             <>
+              {download.imported_seeding && (
+                <span
+                  id={`download-status-${download.id}`}
+                  className={`badge badge-sm badge-soft whitespace-nowrap ${badge.badgeClass}`}
+                >
+                  {badge.label}
+                </span>
+              )}
               <span
                 id={`download-upload-${download.id}`}
                 className="inline-flex items-center gap-1"

@@ -11530,6 +11530,10 @@ msgstr ""
 msgid "Pause rotation"
 msgstr ""
 
+#: web/src/features/downloads/QueueParts.tsx
+msgid "Pause seeding"
+msgstr ""
+
 #: web/src/features/downloads/format.ts
 msgctxt "download"
 msgid "Paused"
@@ -13462,6 +13466,10 @@ msgstr ""
 msgid "Resume download"
 msgstr ""
 
+#: web/src/features/downloads/QueueParts.tsx
+msgid "Resume seeding"
+msgstr ""
+
 #: web/src/features/indexers/AdminIndexersPage.tsx
 msgid "Retest"
 msgstr ""
@@ -14452,6 +14460,14 @@ msgstr ""
 
 #: web/src/features/downloads/seedingGoal.ts
 msgid "Seeding goal met"
+msgstr ""
+
+#: web/src/features/downloads/DownloadsPage.tsx
+msgid "Seeding paused"
+msgstr ""
+
+#: web/src/features/downloads/DownloadsPage.tsx
+msgid "Seeding resumed"
 msgstr ""
 
 #: web/src/features/indexers/TrackerTerms.tsx

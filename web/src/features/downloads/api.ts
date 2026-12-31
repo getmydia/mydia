@@ -152,15 +152,18 @@ export function downloadsListQuery(view: DownloadViewFilter) {
     // flight (Elixir's `@progress_refresh_interval_ms`).
     refetchInterval: (query) => {
       const rows = query.state.data ?? [];
-      return rows.some(
+      const working = rows.some(
         (row) =>
           row.imported_at == null &&
           ["downloading", "seeding", "checking", "paused", "queued", "grabbing"].includes(
             row.status,
           ),
-      )
-        ? 3000
-        : false;
+      );
+      if (working) {
+        return 3000;
+      }
+      // An imported torrent that stops seeding in its client sends no event.
+      return rows.some((row) => row.imported_seeding?.paused === false) ? 15_000 : false;
     },
   });
 }

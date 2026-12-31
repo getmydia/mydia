@@ -33,7 +33,7 @@ use mydia_downloads::client_removal::RemovalResult;
 use mydia_downloads::entities::downloads;
 use mydia_downloads::history::{ListDownloads, NewDownload};
 use mydia_downloads::jobs::DownloadMonitor;
-use mydia_downloads::model::ClientConfigInput;
+use mydia_downloads::model::{ClientConfigInput, ImportedSeeding};
 use mydia_jobs::{Outcome, Worker as _};
 use sea_orm::Set;
 use serde_json::{Value, json};
@@ -821,6 +821,69 @@ async fn qbittorrent_torrent_without_share_limits_is_removed_after_import() {
             assert_eq!(deleted.len(), usize::from(*removed), "{case}, {backend:?}");
             let stored = service.get_download(row.id.0).await.unwrap().unwrap();
             assert_eq!(stored.client_removed_at.is_some(), *removed, "{case}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn imported_torrents_say_whether_they_seed_and_can_be_paused() {
+    const ACTIVE: Option<ImportedSeeding> = Some(ImportedSeeding {
+        paused: false,
+        can_pause: true,
+    });
+    const PAUSED: Option<ImportedSeeding> = Some(ImportedSeeding {
+        paused: true,
+        can_pause: true,
+    });
+    for backend in backends() {
+        // The built-in client's engine: a pause never removes the torrent.
+        for remove_completed in [false, true] {
+            let state = RqbitState::new(rqbit_torrent("live", true, 0, 1000));
+            let url = spawn_rqbit(state.clone()).await;
+            let ctx = ctx(backend).await;
+            let client = add_client(&ctx, "rqbit", "rqbit", &url, remove_completed, None).await;
+            let row = create_download(&ctx.service, &client, HASH, json!({}), None).await;
+            let view = async || {
+                let view = ctx.service.download_view(row.id.0).await.unwrap();
+                view.imported_seeding
+            };
+            assert_eq!(view().await, None, "not imported yet ({backend:?})");
+
+            let imported = Some(UtcSeconds::new(ctx.clock.now()));
+            ctx.service
+                .update_download(row.clone(), |active| active.imported_at = Set(imported))
+                .await
+                .unwrap();
+            assert_eq!(view().await, ACTIVE, "{backend:?}");
+            *state.torrent.lock().unwrap() = rqbit_torrent("paused", true, 0, 1000);
+            assert_eq!(view().await, PAUSED, "{backend:?}");
+        }
+
+        // Remove After Import takes a stopped rTorrent download, so it cannot be paused.
+        for remove_completed in [false, true] {
+            let state = RtorrentState::new(RtorrentTorrent::seeding());
+            let url = spawn_rtorrent(state.clone()).await;
+            let ctx = ctx(backend).await;
+            let client =
+                add_client(&ctx, "rtorrent", "rtorrent", &url, remove_completed, None).await;
+            let imported = Some(UtcSeconds::new(ctx.clock.now()));
+            let row = create_download(&ctx.service, &client, "abc123", json!({}), imported).await;
+            let gone = create_download(&ctx.service, &client, "gone", json!({}), imported).await;
+            let view = async |id| {
+                let view = ctx.service.download_view(id).await.unwrap();
+                view.imported_seeding
+            };
+            let expected = |paused| {
+                Some(ImportedSeeding {
+                    paused,
+                    can_pause: !remove_completed,
+                })
+            };
+            assert_eq!(view(row.id.0).await, expected(false), "{backend:?}");
+            // rTorrent reports a stopped finished torrent as completed.
+            *state.torrent.lock().unwrap() = RtorrentTorrent::completed();
+            assert_eq!(view(row.id.0).await, expected(true), "{backend:?}");
+            assert_eq!(view(gone.id.0).await, None, "{backend:?}");
         }
     }
 }

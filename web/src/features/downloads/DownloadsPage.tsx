@@ -63,7 +63,7 @@ import {
   StatsBar,
   TabBar,
 } from "./QueueParts";
-import { parseQueueSearch, type QueueSearch, queuePath } from "./queueSearch";
+import { parseQueueSearch, type QueueSearch, queuePath, statusKeys } from "./queueSearch";
 import { type MatchMode, RematchDialog } from "./RematchDialog";
 import { SegmentedControl } from "./Segmented";
 import { removalWarning } from "./seedingGoal";
@@ -269,9 +269,9 @@ export function DownloadsPage() {
   };
 
   const pause = useMutation({
-    mutationFn: pauseDownload,
-    onSuccess: () => {
-      dirtyFlash("info", t("Download paused"));
+    mutationFn: (download: DownloadView) => pauseDownload(download.id),
+    onSuccess: (_, download) => {
+      dirtyFlash("info", download.imported_at ? t("Seeding paused") : t("Download paused"));
       void refresh();
     },
     onError: (e) =>
@@ -279,9 +279,9 @@ export function DownloadsPage() {
   });
 
   const resume = useMutation({
-    mutationFn: resumeDownload,
-    onSuccess: () => {
-      dirtyFlash("info", t("Download resumed"));
+    mutationFn: (download: DownloadView) => resumeDownload(download.id),
+    onSuccess: (_, download) => {
+      dirtyFlash("info", download.imported_at ? t("Seeding resumed") : t("Download resumed"));
       void refresh();
     },
     onError: (e) =>
@@ -860,8 +860,8 @@ export function DownloadsPage() {
       download={download}
       context={context}
       onDetails={context === "row" ? () => setDetailId(download.id) : undefined}
-      onPause={() => pause.mutate(download.id)}
-      onResume={() => resume.mutate(download.id)}
+      onPause={() => pause.mutate(download)}
+      onResume={() => resume.mutate(download)}
       onCancel={() => setRemoveConfirm({ download, kind: "cancel", deleteFiles: true })}
       onClear={() => setRemoveConfirm({ download, kind: "clear", deleteFiles: true })}
       onRematch={
@@ -986,7 +986,7 @@ export function DownloadsPage() {
           <FilterBar
             state={state}
             clients={clientOptions}
-            showStatus={state.tab === "downloads" && view === "active"}
+            statuses={state.tab === "downloads" ? statusKeys(view) : []}
             issueCounts={state.tab === "issues" ? counts : null}
             onChange={go}
           />

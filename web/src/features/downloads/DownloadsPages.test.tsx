@@ -228,6 +228,74 @@ test("downloads_page_lists_filters_pauses_resumes_cancels_and_clears", async () 
   });
 });
 
+test("imported_downloads_show_filter_and_pause_seeding", async () => {
+  const imported = { imported_at: "2026-12-15T12:00:00Z", progress: 100 };
+  const seeding = download({
+    ...imported,
+    title: "Seeding.2024",
+    status: "seeding",
+    imported_seeding: { paused: false, can_pause: true },
+  });
+  // rTorrent reports a stopped torrent as completed.
+  const paused = download({
+    ...imported,
+    id: D2,
+    title: "Paused.2024",
+    status: "completed",
+    imported_seeding: { paused: true, can_pause: true },
+  });
+  const guarded = download({
+    ...imported,
+    id: D3,
+    title: "Guarded.2024",
+    status: "seeding",
+    imported_seeding: { paused: false, can_pause: false },
+  });
+  const gone = download({
+    ...imported,
+    id: "44444444-4444-4444-8444-444444444444",
+    title: "Gone.2024",
+    status: "imported",
+    in_client: false,
+    imported_seeding: null,
+  });
+  const calls = stubApi(
+    baseRoutes({
+      "GET /api/v1/downloads/": { body: { data: [seeding, paused, guarded, gone] } },
+      [`POST /api/v1/downloads/${D1}/pause`]: { body: { data: seeding } },
+      [`POST /api/v1/downloads/${D2}/resume`]: { body: { data: paused } },
+    }),
+  );
+  renderApp("/downloads?view=imported");
+
+  expect(await screen.findByText("Gone.2024")).toBeInTheDocument();
+  const row = (id: string) => document.getElementById(`download-${id}`)!;
+  expect(document.getElementById(`download-status-${D1}`)).toHaveTextContent("Seeding");
+  expect(document.getElementById(`download-status-${D2}`)).toHaveTextContent("Paused");
+  expect(document.getElementById(`download-status-${gone.id}`)).toBeNull();
+  // Pausing this one would have Remove After Import delete it.
+  expect(within(row(D3)).queryByRole("button", { name: "Pause seeding" })).toBeNull();
+  expect(within(row(gone.id)).queryByRole("button", { name: /seeding/ })).toBeNull();
+
+  fireEvent.click(within(row(D1)).getByRole("button", { name: "Pause seeding" }));
+  expect(await screen.findByText("Seeding paused")).toBeInTheDocument();
+  fireEvent.click(within(row(D2)).getByRole("button", { name: "Resume seeding" }));
+  expect(await screen.findByText("Seeding resumed")).toBeInTheDocument();
+  expect(calls.filter((c) => c.method === "POST").map((c) => c.path)).toEqual([
+    `/api/v1/downloads/${D1}/pause`,
+    `/api/v1/downloads/${D2}/resume`,
+  ]);
+
+  fireEvent.click(document.getElementById("downloads-status-seeding")!);
+  await waitFor(() => expect(screen.queryByText("Paused.2024")).not.toBeInTheDocument());
+  expect(screen.queryByText("Gone.2024")).not.toBeInTheDocument();
+  expect(screen.getByText("Seeding.2024")).toBeInTheDocument();
+  expect(screen.getByText("Guarded.2024")).toBeInTheDocument();
+  fireEvent.click(document.getElementById("downloads-status-paused")!);
+  expect(await screen.findByText("Paused.2024")).toBeInTheDocument();
+  expect(screen.queryByText("Seeding.2024")).not.toBeInTheDocument();
+});
+
 test("downloads_page_shows_import_problems_and_detail", async () => {
   const importRetrying = download({
     title: "Severance.S02E01.1080p",
