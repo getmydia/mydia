@@ -621,6 +621,54 @@ async fn env_locked_settings_are_refused() {
 }
 
 #[tokio::test]
+async fn tailscale_is_an_opt_in_admin_setting() {
+    const PATH: &str = "/api/v1/remote-access/tailscale";
+    for backend in backends() {
+        let app = App::new(backend, &[]).await;
+        let (_, admin) = app.session("boss", Role::Admin).await;
+        let (_, user) = app.session("alice", Role::User).await;
+        assert_eq!(app.get(PATH, &user).await.status, StatusCode::FORBIDDEN);
+        let on = Some(json!({"enabled": true}));
+        let refused = app.call("PUT", PATH, on.clone(), &user).await;
+        assert_eq!(refused.status, StatusCode::FORBIDDEN);
+
+        let view = app.get(PATH, &admin).await.json();
+        assert_eq!(view["enabled"], false, "{backend:?}");
+        assert_eq!(view["enabled_source"], "default");
+        assert_eq!(
+            view["status"],
+            json!({
+                "state": "off",
+                "login_url": null,
+                "url": null,
+                "addresses": [],
+                "https": "disabled",
+                "error": null,
+            })
+        );
+
+        // Nothing connects here: the server starts the service, not the routes.
+        let view = app.call("PUT", PATH, on, &admin).await.json();
+        assert_eq!(view["enabled"], true);
+        assert_eq!(view["enabled_source"], "database");
+    }
+
+    let app = App::new(
+        mydia_db::Backend::Sqlite,
+        &[("MYDIA_TAILSCALE_ENABLED", "false")],
+    )
+    .await;
+    let (_, admin) = app.session("boss", Role::Admin).await;
+    let locked = app
+        .call("PUT", PATH, Some(json!({"enabled": true})), &admin)
+        .await;
+    assert_eq!(locked.status, StatusCode::FORBIDDEN);
+    let view = app.get(PATH, &admin).await.json();
+    assert_eq!(view["enabled"], false);
+    assert_eq!(view["enabled_source"], "environment_variable");
+}
+
+#[tokio::test]
 async fn admin_devices_redirects() {
     let app = App::new(mydia_db::Backend::Sqlite, &[]).await;
     let (_, admin) = app.session("boss", Role::Admin).await;

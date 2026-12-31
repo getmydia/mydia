@@ -66,6 +66,9 @@ pub fn set_for_test(on: bool) {
 /// `/api/v1/streaming/{dashboard,jobs,items,files}`. Prefixes match whole
 /// path segments, as `Plug.Router` scopes do.
 ///
+/// `/api/v1/remote-access/tailscale` opens the web interface, not the player,
+/// so it is not one of them.
+///
 /// Stream links (`/api/v1/streaming/stream-link` and `/stream/:token/:name`)
 /// are not among them: they are for VLC, mpv and the like, as in Elixir.
 pub fn is_player_path(path: &str) -> bool {
@@ -73,12 +76,9 @@ pub fn is_player_path(path: &str) -> bool {
     match (segments.next(), segments.next(), segments.next()) {
         (Some("player"), ..)
         | (Some("api"), Some("graphql" | "graphiql"), _)
-        | (
-            Some("api"),
-            Some("v1"),
-            Some("stream" | "hls" | "playback" | "download" | "remote-access"),
-        )
+        | (Some("api"), Some("v1"), Some("stream" | "hls" | "playback" | "download"))
         | (Some("api"), Some("player"), Some("v1")) => true,
+        (Some("api"), Some("v1"), Some("remote-access")) => segments.next() != Some("tailscale"),
         (Some("api"), Some("v1"), Some("streaming")) => {
             matches!(
                 segments.next(),

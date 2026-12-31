@@ -52,6 +52,8 @@ Before 1.0 these were `SECRET_KEY_BASE` and `GUARDIAN_SECRET_KEY`. See
 | `HTTPS_PORT` | HTTPS server port (also used for URL generation) | `4443` |
 | `ACME_DOMAIN` | Domain name to get a trusted HTTPS certificate for, from Let's Encrypt. Public port 443 has to reach `HTTPS_PORT`. Setting it accepts the certificate authority's terms. See [HTTPS With Your Own Domain](../how-to/https-certificate.md) | (unset) |
 | `ACME_DIRECTORY_URL` | Another ACME certificate authority, or Let's Encrypt's staging service | Let's Encrypt |
+| `MYDIA_TAILSCALE_ENABLED` | Experimental: connect the server to your Tailscale network, to open the web interface from anywhere. The same as **Connect Tailscale** under **Admin › System › Settings**, which also shows the link to approve the server. See [Use Mydia Over Tailscale](../how-to/tailscale.md#connect-mydia-itself-experimental) | `false` |
+| `MYDIA_TAILSCALE_CONTROL_URL` | Another control server for that connection, such as Headscale | Tailscale's |
 | `LISTEN_ADDRESS` | Address the HTTP and HTTPS servers listen on: `0.0.0.0` (every IPv4 address), `::` (IPv6 and IPv4) or one IPv4 address, such as `127.0.0.1`. Mydia refuses to start on anything else | `0.0.0.0` |
 | `URL_SCHEME` | `http` or `https`: how browsers reach Mydia. `https` marks the session cookie `Secure`, so browsers then only send it over https. Leave it at `http` if you ever open Mydia over plain http | `http` |
 

@@ -36,7 +36,7 @@ use mydia_graphql::GraphqlHandle;
 use mydia_http::metrics::HttpMetrics;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature, ProvideCtx, api_router};
-use mydia_remote_access::{Acme, AcmeSettings};
+use mydia_remote_access::{Acme, AcmeSettings, Tailscale};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
@@ -400,13 +400,16 @@ pub async fn run_with(
             tracing::info!(%https_addr, "mydia HTTPS listening");
             // `tap_io` gives the custom listener axum's generic
             // `ConnectInfo<SocketAddr>` implementation.
-            Some(https::TlsListener::new(tls_listener, acceptor).tap_io(|_| {}))
+            Some(mydia_remote_access::tls::TlsListener::new(tls_listener, acceptor).tap_io(|_| {}))
         }
         None => None,
     };
     // Without the listener there is no usable domain: this logs what is wrong.
     if let Some(acme) = state.services.get::<Acme>() {
         acme.start();
+    }
+    if let Some(tailscale) = state.services.get::<Tailscale>() {
+        tailscale.start(router.clone());
     }
     let https_addr = https.as_ref().and_then(|l| l.local_addr().ok());
     let admin_channel = admin_channel::start(&state, &data_root).await;
@@ -451,7 +454,8 @@ pub async fn run_with(
             };
             let https = axum::serve(
                 tls_listener,
-                https::mark_secure(router).into_make_service_with_connect_info::<SocketAddr>(),
+                mydia_remote_access::tls::mark_secure(router)
+                    .into_make_service_with_connect_info::<SocketAddr>(),
             )
             .with_graceful_shutdown(wait_for_shutdown(shutdown_rx));
             let http = http.into_future();

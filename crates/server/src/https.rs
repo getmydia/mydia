@@ -1,37 +1,17 @@
-//! The HTTPS listener: TLS handshakes, and what a request that came through one
-//! looks like to the router.
+//! Which certificate the HTTPS listener serves. The listener itself is
+//! `mydia_remote_access::tls`.
 
 use std::fmt;
-use std::io;
-use std::net::SocketAddr;
 use std::sync::Arc;
-use std::time::Duration;
 
-use axum::Router;
-use axum::extract::Request;
-use axum::http::HeaderValue;
-use axum::serve::Listener;
 use mydia_remote_access::acme::CHALLENGE_PROTOCOL;
 use mydia_remote_access::{Acme, CertificateInfo};
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject};
 use rustls::server::{ClientHello, ResolvesServerCert};
 use rustls::sign::CertifiedKey;
-use tokio::net::{TcpListener, TcpStream};
-use tokio::task::JoinSet;
 use tokio_rustls::TlsAcceptor;
-use tokio_rustls::server::TlsStream;
 
 use crate::BootError;
-
-/// How long a client may take over its TLS handshake.
-const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
-
-/// How many clients may be in their handshake at once, well under the 1024 open
-/// files a process often gets. One more is dropped: that turns some clients
-/// away during a flood, and keeps the database and media files usable.
-const MAX_HANDSHAKES: usize = 256;
-
-const FORWARDED_PROTO: &str = "x-forwarded-proto";
 
 #[expect(deprecated, reason = "ring is the TLS provider this build ships")]
 pub(crate) fn tls_acceptor(
@@ -94,93 +74,5 @@ impl ResolvesServerCert for Certificates {
         }
         acme.and_then(|acme| acme.certificate(hello.server_name()))
             .or_else(|| Some(self.self_signed.clone()))
-    }
-}
-
-/// Tells the router that its requests came over HTTPS, the way a reverse proxy
-/// does: links and the passkey relying party take the scheme from this header
-/// (`mydia_http::request_origin`). One a proxy already sent is kept.
-pub(crate) fn mark_secure(router: Router) -> Router {
-    router.layer(axum::middleware::map_request(
-        |mut request: Request| async move {
-            request
-                .headers_mut()
-                .entry(FORWARDED_PROTO)
-                .or_insert(HeaderValue::from_static("https"));
-            request
-        },
-    ))
-}
-
-/// A TCP listener that completes the TLS handshake before handing a
-/// connection to axum. Handshakes run side by side, so a client that is slow
-/// or says nothing holds up nobody else.
-pub(crate) struct TlsListener {
-    inner: TcpListener,
-    acceptor: TlsAcceptor,
-    handshakes: JoinSet<Option<(TlsStream<TcpStream>, SocketAddr)>>,
-}
-
-impl TlsListener {
-    pub(crate) fn new(inner: TcpListener, acceptor: TlsAcceptor) -> Self {
-        Self {
-            inner,
-            acceptor,
-            handshakes: JoinSet::new(),
-        }
-    }
-}
-
-async fn handshake(
-    acceptor: TlsAcceptor,
-    stream: TcpStream,
-    addr: SocketAddr,
-) -> Option<(TlsStream<TcpStream>, SocketAddr)> {
-    match tokio::time::timeout(HANDSHAKE_TIMEOUT, acceptor.accept(stream)).await {
-        // The handshake is the whole validation: no request follows.
-        Ok(Ok(tls)) if tls.get_ref().1.alpn_protocol() == Some(CHALLENGE_PROTOCOL) => None,
-        Ok(Ok(tls)) => Some((tls, addr)),
-        Ok(Err(error)) => {
-            tracing::debug!(%error, "HTTPS handshake failed");
-            None
-        }
-        Err(_) => {
-            tracing::debug!("HTTPS handshake timed out");
-            None
-        }
-    }
-}
-
-impl Listener for TlsListener {
-    type Io = TlsStream<TcpStream>;
-    type Addr = SocketAddr;
-
-    async fn accept(&mut self) -> (Self::Io, Self::Addr) {
-        loop {
-            tokio::select! {
-                Some(done) = self.handshakes.join_next() => {
-                    if let Ok(Some(connection)) = done {
-                        return connection;
-                    }
-                }
-                accepted = self.inner.accept() => match accepted {
-                    Ok(_) if self.handshakes.len() >= MAX_HANDSHAKES => {
-                        tracing::debug!("too many HTTPS handshakes; dropped a connection");
-                    }
-                    Ok((stream, addr)) => {
-                        self.handshakes
-                            .spawn(handshake(self.acceptor.clone(), stream, addr));
-                    }
-                    Err(error) => {
-                        tracing::error!(%error, "HTTPS accept error");
-                        tokio::time::sleep(Duration::from_secs(1)).await;
-                    }
-                },
-            }
-        }
-    }
-
-    fn local_addr(&self) -> io::Result<SocketAddr> {
-        self.inner.local_addr()
     }
 }

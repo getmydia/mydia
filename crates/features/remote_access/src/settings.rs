@@ -29,9 +29,34 @@ pub const RELAY_URLS: SettingDef = SettingDef::new(
 .env(&["IROH_RELAY_URL"])
 .default("");
 
+/// Whether this server joins the user's tailnet as its own node, to open the
+/// web interface there (`crate::tailscale`). Works with the player off. No
+/// Elixir counterpart.
+pub const TAILSCALE_ENABLED: SettingDef = SettingDef::new(
+    "tailscale.enabled",
+    "general",
+    "Tailscale",
+    SettingKind::Bool,
+)
+.env(&["MYDIA_TAILSCALE_ENABLED"])
+.default("false");
+
+/// The `tailscale.enabled` setting; off when it cannot be read.
+pub fn tailscale_enabled(config: &Config) -> bool {
+    config
+        .typed(&TAILSCALE_ENABLED)
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
+}
+
+/// Where [`tailscale_enabled`]'s value comes from.
+pub fn tailscale_enabled_source(config: &Config) -> Source {
+    config.resolve_def(&TAILSCALE_ENABLED).source
+}
+
 /// Every setting this slice registers.
 pub fn defs() -> Vec<SettingDef> {
-    vec![ENABLED, RELAY_URLS]
+    vec![ENABLED, RELAY_URLS, TAILSCALE_ENABLED]
 }
 
 /// `Schema.RemoteAccess.relay_url?/1`: an `https` URL with a host. The one
@@ -148,6 +173,9 @@ mod defaults_tests {
     #[test]
     fn defaults_are_elixirs() {
         let defaults: Vec<_> = defs().iter().map(SettingDef::default_value).collect();
-        assert_eq!(defaults, [Some(json!(true)), Some(json!([]))]);
+        assert_eq!(
+            defaults,
+            [Some(json!(true)), Some(json!([])), Some(json!(false))]
+        );
     }
 }

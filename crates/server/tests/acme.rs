@@ -1,6 +1,7 @@
 //! The ACME certificate, from a fake authority to a client that trusts it.
 //! The authority is an axum server on localhost that checks the domain the way
-//! a real one does: a TLS-ALPN-01 handshake with the server's HTTPS listener.
+//! a real one does: a TLS-ALPN-01 handshake with the server's HTTPS listener,
+//! or for a name on a tailnet the TXT record of a DNS-01 challenge.
 #![allow(
     clippy::unwrap_used,
     clippy::panic,
@@ -9,6 +10,7 @@
     reason = "test: a setup failure or an unexpected answer must fail the test; ring is the test TLS provider"
 )]
 
+use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -24,6 +26,8 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use chrono::{TimeDelta, Utc};
 use mydia_db::Backend;
 use mydia_db::harness::TestDb;
+use mydia_remote_access::Acme;
+use mydia_remote_access::acme::TxtPublisher;
 use mydia_server::BoundServer;
 use mydia_system::hooks::CertificateHealthSource;
 use rcgen::{CertificateParams, CertificateSigningRequestParams, CertifiedIssuer, KeyPair};
@@ -43,6 +47,10 @@ const ACME_IDENTIFIER: &str = "1.3.6.1.5.5.7.1.31";
 
 struct Authority {
     url: String,
+    /// The challenge it offers.
+    offered: &'static str,
+    /// The TXT records it can see.
+    records: Mutex<HashMap<String, String>>,
     issuer: CertifiedIssuer<'static, KeyPair>,
     /// Where the server under test accepts HTTPS, once it runs.
     target: watch::Sender<Option<SocketAddr>>,
@@ -61,12 +69,18 @@ type Shared = State<Arc<Authority>>;
 
 impl Authority {
     async fn start() -> Arc<Self> {
+        Self::offering("tls-alpn-01").await
+    }
+
+    async fn offering(offered: &'static str) -> Arc<Self> {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
         let mut params = CertificateParams::new(Vec::new()).unwrap();
         params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
         let authority = Arc::new(Self {
             url,
+            offered,
+            records: Mutex::default(),
             issuer: CertifiedIssuer::self_signed(params, KeyPair::generate().unwrap()).unwrap(),
             target: watch::Sender::new(None),
             renew_now: Mutex::default(),
@@ -135,7 +149,7 @@ impl Authority {
     fn challenge_body(&self) -> Value {
         let verified = self.verified.lock().unwrap().clone();
         let mut body = json!({
-            "type": "tls-alpn-01",
+            "type": self.offered,
             "url": self.at("/challenge"),
             "token": TOKEN,
             "status": match &verified {
@@ -151,8 +165,29 @@ impl Authority {
         body
     }
 
-    /// The validation of RFC 8737, on the server's own HTTPS port.
+    fn key_authorization(&self) -> [u8; 32] {
+        Sha256::digest(format!("{TOKEN}.{}", self.thumbprint.lock().unwrap()).as_bytes()).into()
+    }
+
     async fn verify(&self) -> Result<(), String> {
+        if self.offered == "dns-01" {
+            self.verify_dns()
+        } else {
+            self.verify_tls().await
+        }
+    }
+
+    /// The validation of RFC 8555, section 8.4.
+    fn verify_dns(&self) -> Result<(), String> {
+        let records = self.records.lock().unwrap();
+        let record = records.get(&format!("_acme-challenge.{DOMAIN}"));
+        (record == Some(&URL_SAFE_NO_PAD.encode(self.key_authorization())))
+            .then_some(())
+            .ok_or_else(|| format!("the record is {record:?}"))
+    }
+
+    /// The validation of RFC 8737, on the server's own HTTPS port.
+    async fn verify_tls(&self) -> Result<(), String> {
         let mut target = self.target.subscribe();
         let addr = target.wait_for(Option::is_some).await.unwrap().unwrap();
         let (certificate, protocol) =
@@ -162,8 +197,7 @@ impl Authority {
         if protocol.as_deref() != Some(b"acme-tls/1") {
             return Err("the server does not speak acme-tls/1".to_owned());
         }
-        let expected =
-            Sha256::digest(format!("{TOKEN}.{}", self.thumbprint.lock().unwrap()).as_bytes());
+        let expected = self.key_authorization();
         let (_, parsed) = x509_parser::parse_x509_certificate(&certificate).unwrap();
         let names = parsed.subject_alternative_name().unwrap().unwrap();
         if names.value.general_names != [x509_parser::extensions::GeneralName::DNSName(DOMAIN)] {
@@ -471,4 +505,85 @@ async fn an_unusable_domain_does_not_stop_the_server() {
     assert!(detail.contains("ACME_DOMAIN"), "{detail}");
     let _ = stop.send(());
     server.handle.await.unwrap().unwrap();
+}
+
+/// Tailscale, for the authority's eyes.
+struct Zone(Arc<Authority>);
+
+#[async_trait::async_trait]
+impl TxtPublisher for Zone {
+    async fn publish(&self, name: &str, value: &str) -> Result<(), String> {
+        let mut records = self.0.records.lock().unwrap();
+        records.insert(name.to_owned(), value.to_owned());
+        Ok(())
+    }
+}
+
+/// A zone that takes no records.
+struct Refusing;
+
+#[async_trait::async_trait]
+impl TxtPublisher for Refusing {
+    async fn publish(&self, _name: &str, _value: &str) -> Result<(), String> {
+        Err("the zone is closed".to_owned())
+    }
+}
+
+/// The authority never connects to the server, so it needs no public address.
+#[tokio::test]
+async fn a_name_in_somebody_elses_zone_is_checked_through_its_record() {
+    let ca = Authority::offering("dns-01").await;
+    let db = TestDb::migrated(Backend::Sqlite).await;
+    let config = mydia_config::load(
+        &mydia_config::LoadOptions {
+            env: HashMap::from([("ACME_DIRECTORY_URL".to_owned(), ca.at("/dir"))]),
+            ..mydia_config::LoadOptions::default()
+        },
+        db.db(),
+    )
+    .await
+    .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let acme = |publisher: Arc<dyn TxtPublisher>| {
+        let clock = Arc::new(mydia_core::clock::SystemClock);
+        Arc::new(Acme::with_dns(
+            &config,
+            clock,
+            DOMAIN,
+            publisher,
+            dir.path(),
+        ))
+    };
+    let settled = async |acme: &Arc<Acme>| {
+        for _ in 0..200 {
+            if acme.valid_certificate().is_some() || acme.last_failure().is_some() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("no certificate and no failure within 10 seconds")
+    };
+
+    let refused = acme(Arc::new(Refusing));
+    refused.start();
+    settled(&refused).await;
+    refused.stop();
+    assert!(refused.valid_certificate().is_none());
+    let failure = refused.last_failure().unwrap();
+    assert!(failure.contains("the zone is closed"), "{failure}");
+
+    let issued = acme(Arc::new(Zone(ca.clone())));
+    issued.start();
+    settled(&issued).await;
+    issued.stop();
+    assert_eq!(issued.last_failure(), None);
+    let first = issued.valid_certificate().unwrap();
+    assert!(dir.path().join("acme/certificate.json").exists());
+
+    // Another start uses the stored certificate.
+    let again = acme(Arc::new(Refusing));
+    again.start();
+    assert_eq!(again.valid_certificate().unwrap().cert, first.cert);
+    again.stop();
+    assert_eq!(ca.orders().len(), 2);
 }

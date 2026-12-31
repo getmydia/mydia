@@ -1,6 +1,6 @@
 # Use Mydia Over Tailscale
 
-[Tailscale](https://tailscale.com) puts your devices on a private network, so you can open Mydia away from home without exposing it to the internet. Mydia needs no settings for this.
+[Tailscale](https://tailscale.com) puts your devices on a private network, so you can open Mydia away from home without exposing it to the internet. Mydia needs no settings for this, or can [connect itself](#connect-mydia-itself-experimental).
 
 ## Which one do you need?
 
@@ -58,6 +58,25 @@ You only need this for features that browsers limit to https, such as passkeys, 
 Do not use `tailscale funnel` for this: it puts Mydia on the public internet.
 
 If you sign in with SSO, set `OIDC_REDIRECT_URI` to the address you use. See [SSO / OIDC](sso-oidc.md#redirect-uri).
+
+## Connect Mydia itself (experimental)
+
+Instead of installing Tailscale on the server, you can let Mydia join your tailnet as a device of its own. It then has its own name, needs no published port, and gets its HTTPS certificate by itself.
+
+1. In Mydia, open **Admin › System › Settings** and turn on **Connect Tailscale**.
+2. Select **Approve this server in Tailscale** and sign in to your tailnet.
+3. For HTTPS, open **DNS** in the Tailscale admin console and enable MagicDNS and **HTTPS Certificates**. Mydia asks [Let's Encrypt](https://letsencrypt.org/repository/) for the certificate, usually within a minute.
+4. Open the address that the setting shows, such as `https://mydia.tail1234.ts.net`, from a device with Tailscale.
+
+Good to know:
+
+- It is only for the web interface. Paired players keep their own connection.
+- A single download or video in the browser is slower than with Tailscale on the server, above all over long distances.
+- Mydia's proxy and VPN settings do not apply to this connection.
+- Mydia keeps its place in your tailnet in the `tailscale` folder of its data folder (`/config/tailscale` in Docker). To disconnect it for good, turn the setting off and remove the device in the Tailscale admin console.
+- In access rules, allow ports 80 and 443 of the device.
+
+For Headscale, set `MYDIA_TAILSCALE_CONTROL_URL` to your server's address.
 
 ## Use the player over Tailscale
 

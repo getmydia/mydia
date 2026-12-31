@@ -396,6 +396,7 @@ fn player_paths_match_whole_segments() {
         "/api/v1/media/7",
         "/api/v1/media/7/files",
         "/api/v1/subtitles/1",
+        "/api/v1/remote-access/tailscale",
         "/api/player",
     ] {
         assert!(!player_switch::is_player_path(path), "{path}");

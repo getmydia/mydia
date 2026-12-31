@@ -1524,10 +1524,6 @@ msgstr ""
 msgid "AWS (%{region})"
 msgstr ""
 
-#: web/src/features/remote_access/AdminRemoteAccessPage.tsx
-msgid "About Tailscale"
-msgstr ""
-
 #: web/src/features/library/detail/SeasonOrder.tsx
 msgid "Absolute order"
 msgstr ""
@@ -2394,6 +2390,7 @@ msgstr ""
 #: web/src/features/settings/LibraryMaintenance.tsx
 #: web/src/features/settings/LibraryPathsPage.tsx
 #: web/src/features/settings/SettingsPage.tsx
+#: web/src/features/settings/TailscaleSection.tsx
 #: web/src/features/settings/ThemesSection.tsx
 #: web/src/features/streaming/AdminDashboardPage.tsx
 #: web/src/features/subtitles/SubtitleManager.tsx
@@ -2559,6 +2556,10 @@ msgstr ""
 
 #: web/src/features/plugins/PluginRow.tsx
 msgid "Approve this plugin before editing its settings"
+msgstr ""
+
+#: web/src/features/settings/TailscaleSection.tsx
+msgid "Approve this server in Tailscale"
 msgstr ""
 
 #: web/src/features/requests/RequestsPage.tsx
@@ -4362,6 +4363,10 @@ msgstr ""
 msgid "Connect Plex"
 msgstr ""
 
+#: web/src/features/settings/TailscaleSection.tsx
+msgid "Connect Tailscale"
+msgstr ""
+
 #: web/src/features/media_servers/ServerFormModal.tsx
 msgid "Connect a Jellyfin server"
 msgstr ""
@@ -4404,10 +4409,12 @@ msgid "Connect to Prowlarr/Jackett"
 msgstr ""
 
 #: web/src/features/plugins/IntegrationsPage.tsx
+#: web/src/features/settings/TailscaleSection.tsx
 #: web/src/features/settings/vpnApi.ts
 msgid "Connected"
 msgstr ""
 
+#: web/src/features/settings/TailscaleSection.tsx
 #: web/src/features/settings/vpnApi.ts
 msgid "Connecting"
 msgstr ""
@@ -5630,6 +5637,7 @@ msgstr ""
 #: web/src/features/indexers/AdminParts.tsx
 #: web/src/features/indexers/presentation.ts
 #: web/src/features/plugins/SourcesCard.tsx
+#: web/src/features/settings/TailscaleSection.tsx
 #: web/src/features/settings/controls.tsx
 #: web/src/features/subtitles/SubtitleProvidersPage.tsx
 #: web/src/features/system/StatusPage.tsx
@@ -6289,6 +6297,7 @@ msgstr ""
 #: web/src/features/indexers/IndexerModal.tsx
 #: web/src/features/media_servers/LinksModal.tsx
 #: web/src/features/media_servers/ServerFormModal.tsx
+#: web/src/features/settings/TailscaleSection.tsx
 #: web/src/features/settings/controls.tsx
 #: web/src/features/subtitles/SubtitleProvidersPage.tsx
 #: web/src/features/system/StatusPage.tsx
@@ -6626,6 +6635,7 @@ msgid "Exit selection mode"
 msgstr ""
 
 #: web/src/features/indexers/EngineSection.tsx
+#: web/src/features/settings/TailscaleSection.tsx
 #: web/src/features/settings/VpnSection.tsx
 msgid "Experimental"
 msgstr ""
@@ -10146,6 +10156,10 @@ msgstr ""
 msgid "No FlareSolverr URL configured. Click Edit to set one."
 msgstr ""
 
+#: web/src/features/settings/TailscaleSection.tsx
+msgid "No HTTPS certificate yet, trying again later: %{reason}"
+msgstr ""
+
 #: web/src/features/library/detail/PosterPicker.tsx
 msgid "No JPEG, PNG or WebP files sit next to this item's files."
 msgstr ""
@@ -10778,6 +10792,10 @@ msgstr ""
 msgid "Not configured: requests go direct"
 msgstr ""
 
+#: web/src/features/settings/TailscaleSection.tsx
+msgid "Not connected, trying again: %{reason}"
+msgstr ""
+
 #: web/src/features/library/home/Shelves.tsx
 msgid "Not for me"
 msgstr ""
@@ -11048,6 +11066,7 @@ msgstr ""
 #: web/src/features/downloads/BuiltInForm.tsx
 #: web/src/features/downloads/BuiltInPanel.tsx
 #: web/src/features/library/SmartSpaceCard.tsx
+#: web/src/features/settings/TailscaleSection.tsx
 #: web/src/features/settings/controls.tsx
 #: web/src/features/settings/vpnApi.ts
 msgid "Off"
@@ -11107,6 +11126,7 @@ msgstr ""
 
 #: web/src/features/accounts/ProfileTwoFactor.tsx
 #: web/src/features/downloads/BuiltInForm.tsx
+#: web/src/features/settings/TailscaleSection.tsx
 #: web/src/features/settings/controls.tsx
 msgid "On"
 msgstr ""
@@ -11276,6 +11296,10 @@ msgstr ""
 msgid "Opens in your default video app, or paste it into VLC, mpv or Infuse. Anyone with this link can stream the file, so share it like a password."
 msgstr ""
 
+#: web/src/features/settings/TailscaleSection.tsx
+msgid "Opens this web interface from your own devices anywhere, at its own address on your Tailscale network."
+msgstr ""
+
 #: web/src/features/collections/CollectionDialog.tsx
 msgid "Optional"
 msgstr ""
@@ -11395,6 +11419,10 @@ msgstr ""
 #: web/src/features/remote_access/DevicesPage.tsx
 #: web/src/features/remote_access/PairingModal.tsx
 msgid "Pair a player"
+msgstr ""
+
+#: web/src/features/settings/TailscaleSection.tsx
+msgid "Paired players do not need this: they keep their own connection."
 msgstr ""
 
 #: web/src/features/remote_access/PairingPanel.tsx
@@ -11749,6 +11777,10 @@ msgstr ""
 
 #: web/src/features/remote_access/AdminRemoteAccessPage.tsx
 msgid "Players can connect via P2P"
+msgstr ""
+
+#: web/src/features/remote_access/AdminRemoteAccessPage.tsx
+msgid "Players connect by themselves, so they do not need Tailscale. To open this web interface from anywhere, connect the server to your Tailscale network."
 msgstr ""
 
 #: web/src/features/remote_access/DevicesPage.tsx
@@ -15870,6 +15902,14 @@ msgctxt "changed field"
 msgid "Tagline"
 msgstr ""
 
+#: web/src/features/settings/TailscaleSection.tsx
+msgid "Tailscale DNS settings"
+msgstr ""
+
+#: web/src/features/remote_access/AdminRemoteAccessPage.tsx
+msgid "Tailscale settings"
+msgstr ""
+
 #: web/src/features/onboarding/InviteCard.tsx
 msgid "Take a quick tour"
 msgstr ""
@@ -16132,6 +16172,10 @@ msgstr ""
 
 #: web/src/features/settings/SettingsPage.tsx
 msgid "The address Mydia listens on. Change it with the LISTEN_ADDRESS environment variable, then restart Mydia."
+msgstr ""
+
+#: web/src/features/settings/TailscaleSection.tsx
+msgid "The address moves to HTTPS once its certificate arrives, usually within a minute."
 msgstr ""
 
 #: web/src/features/system/healthAlerts.tsx
@@ -17220,6 +17264,10 @@ msgstr ""
 msgid "Turn on"
 msgstr ""
 
+#: web/src/features/settings/TailscaleSection.tsx
+msgid "Turn on HTTPS Certificates in your Tailscale settings to open it over HTTPS."
+msgstr ""
+
 #: web/src/features/downloads/BuiltInPanel.tsx
 msgid "Turning on the built-in torrent client"
 msgstr ""
@@ -17672,10 +17720,6 @@ msgstr ""
 msgid "Use \"Create Local User\" to manually create users with local authentication."
 msgstr ""
 
-#: web/src/features/remote_access/AdminRemoteAccessPage.tsx
-msgid "Use %{tailscale} for secure access from anywhere. Add your Tailscale address, for example %{example}."
-msgstr ""
-
 #: web/src/features/library/AdminStorageBackendsPage.tsx
 msgid "Use %{url} as a library path."
 msgstr ""
@@ -18006,6 +18050,10 @@ msgstr ""
 
 #: web/src/features/system/presentation.ts
 msgid "Waiting for release"
+msgstr ""
+
+#: web/src/features/settings/TailscaleSection.tsx
+msgid "Waiting for your approval"
 msgstr ""
 
 #: web/src/features/import_lists/labels.ts

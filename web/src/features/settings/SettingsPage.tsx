@@ -22,6 +22,7 @@ import { type Row, SettingControl } from "./controls";
 import { LanguageSection } from "./LanguageSection";
 import { ProxySection } from "./ProxySection";
 import { SmartSpaceCard } from "./SmartSpaceCard";
+import { TailscaleSection } from "./TailscaleSection";
 import { ThemesSection } from "./ThemesSection";
 import { VpnSection } from "./VpnSection";
 
@@ -193,6 +194,7 @@ export function SettingsPage() {
 
       <ProxySection onFlash={showFlash} />
       <VpnSection onFlash={showFlash} />
+      <TailscaleSection onFlash={showFlash} />
 
       {sections.map(([name, rows]) => (
         <AdminSection

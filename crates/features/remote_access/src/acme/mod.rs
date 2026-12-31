@@ -7,10 +7,14 @@
 //! answers itself, so no other port is involved. The self-signed certificate
 //! stays in use for every other name, and for this one until the first
 //! certificate arrives: nothing here ever stops the server from starting.
+//!
+//! The server's own node on a tailnet (`crate::tailscale`) gets its
+//! certificate here too, with a DNS-01 challenge instead ([`TxtPublisher`]).
 
 mod issue;
 mod store;
 
+use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
@@ -55,25 +59,10 @@ impl AcmeSettings {
     /// `None` when `ACME_DOMAIN` is unset or empty; an error says what is
     /// wrong with either variable.
     pub fn from_config(config: &Config) -> Result<Option<Self>, String> {
-        let env = |name: &str| {
-            config
-                .env_with_prefix(name)
-                .get(name)
-                .map(|value| value.trim().to_owned())
-                .filter(|value| !value.is_empty())
-        };
-        let Some(domain) = env("ACME_DOMAIN") else {
+        let Some(domain) = env(config, "ACME_DOMAIN") else {
             return Ok(None);
         };
-        let directory = match env("ACME_DIRECTORY_URL") {
-            None => LetsEncrypt::Production.url().to_owned(),
-            Some(url)
-                if Url::parse(&url).is_ok_and(|url| matches!(url.scheme(), "https" | "http")) =>
-            {
-                url
-            }
-            Some(_) => return Err("ACME_DIRECTORY_URL must be an https:// URL".to_owned()),
-        };
+        let directory = directory_url(config)?;
         Ok(Some(Self {
             domain: domain_name(&domain).ok_or_else(|| {
                 format!(
@@ -82,6 +71,26 @@ impl AcmeSettings {
             })?,
             directory,
         }))
+    }
+}
+
+/// A non-empty environment variable, trimmed.
+pub(crate) fn env(config: &Config, name: &str) -> Option<String> {
+    config
+        .env_with_prefix(name)
+        .get(name)
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty())
+}
+
+/// `ACME_DIRECTORY_URL`, Let's Encrypt when unset.
+fn directory_url(config: &Config) -> Result<String, String> {
+    match env(config, "ACME_DIRECTORY_URL") {
+        None => Ok(LetsEncrypt::Production.url().to_owned()),
+        Some(url) if Url::parse(&url).is_ok_and(|url| matches!(url.scheme(), "https" | "http")) => {
+            Ok(url)
+        }
+        Some(_) => Err("ACME_DIRECTORY_URL must be an https:// URL".to_owned()),
     }
 }
 
@@ -102,6 +111,22 @@ fn domain_name(raw: &str) -> Option<String> {
         Ok(Host::Domain(domain)) if valid => Some(domain),
         _ => None,
     }
+}
+
+/// Puts a TXT record in the DNS zone of a domain somebody else hosts.
+#[async_trait]
+pub trait TxtPublisher: Send + Sync {
+    /// Returns once the authority can see the record.
+    async fn publish(&self, name: &str, value: &str) -> Result<(), String>;
+}
+
+/// How the authority checks that the domain is this server's.
+#[derive(Clone)]
+enum Validation {
+    /// It connects to public port 443, which the HTTPS listener answers.
+    TlsAlpn,
+    /// It reads a TXT record, so it need not reach the server at all.
+    Dns(Arc<dyn TxtPublisher>),
 }
 
 /// A certificate in use.
@@ -153,6 +178,7 @@ struct Failures {
 /// Gets, serves and renews the certificate. One per server (`Services`).
 pub struct Acme {
     settings: Result<Option<AcmeSettings>, String>,
+    validation: Validation,
     store: Store,
     client: Client,
     clock: Arc<dyn Clock>,
@@ -167,9 +193,43 @@ pub struct Acme {
 
 impl Acme {
     pub fn new(config: &Config, clock: Arc<dyn Clock>) -> Self {
+        Self::build(
+            config,
+            clock,
+            AcmeSettings::from_config(config),
+            Validation::TlsAlpn,
+            &config.data_root(),
+        )
+    }
+
+    /// A certificate for `domain`, checked through a TXT record, with its
+    /// account and files in `<dir>/acme`.
+    pub fn with_dns(
+        config: &Config,
+        clock: Arc<dyn Clock>,
+        domain: &str,
+        publisher: Arc<dyn TxtPublisher>,
+        dir: &Path,
+    ) -> Self {
+        let settings = directory_url(config).and_then(|directory| {
+            let domain = domain_name(domain)
+                .ok_or_else(|| format!("{domain:?} cannot have an HTTPS certificate"))?;
+            Ok(Some(AcmeSettings { domain, directory }))
+        });
+        Self::build(config, clock, settings, Validation::Dns(publisher), dir)
+    }
+
+    fn build(
+        config: &Config,
+        clock: Arc<dyn Clock>,
+        settings: Result<Option<AcmeSettings>, String>,
+        validation: Validation,
+        dir: &Path,
+    ) -> Self {
         Self {
-            settings: AcmeSettings::from_config(config),
-            store: Store::new(&config.data_root()),
+            settings,
+            validation,
+            store: Store::new(dir),
             client: Client::new(config),
             clock,
             current: RwLock::default(),
@@ -186,6 +246,25 @@ impl Acme {
         server_name
             .is_some_and(|name| name.eq_ignore_ascii_case(&current.stored.domain))
             .then(|| current.key.clone())
+    }
+
+    /// The certificate while it is valid.
+    pub fn valid_certificate(&self) -> Option<Arc<CertifiedKey>> {
+        self.current()
+            .filter(|current| current.not_after > self.clock.now())
+            .map(|current| current.key.clone())
+    }
+
+    /// Why the last try failed, until one succeeds.
+    pub fn last_failure(&self) -> Option<String> {
+        if let Err(message) = &self.settings {
+            return Some(message.clone());
+        }
+        self.failures
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .last
+            .clone()
     }
 
     /// The answer to the validation in progress.
@@ -475,7 +554,7 @@ mod tests {
     }
 
     /// An authority nothing answers for, and a certificate valid for years.
-    async fn unreachable(root: &std::path::Path) -> (Acme, AcmeSettings) {
+    async fn unreachable(root: &Path) -> (Acme, AcmeSettings) {
         let url = format!("http://{}/dir", mydia_core::test_support::refused_addr());
         let db = mydia_db::harness::TestDb::migrated(mydia_db::Backend::Sqlite).await;
         let config = mydia_config::load(

@@ -31,7 +31,7 @@ const UNTRANSLATED = new Set(
   (
     "Mydia Rust PostgreSQL SQLite FlareSolverr Prowlarr Jackett Newznab Cardigann Usenet Jellyfin " +
     "qbittorrent transmission rqbit rtorrent blackhole sabnzbd nzbget debrid " +
-    "Real Debrid AllDebrid Premiumize TorBox TheTVDB TMDB TVDB IMDB iroh OIDC " +
+    "Real Debrid AllDebrid Premiumize TorBox TheTVDB TMDB TVDB IMDB iroh Tailscale OIDC " +
     "HDR Dolby Vision JSON YAML CSV URL ENV env DB CF 2FA GET MB ms"
   ).split(" "),
 );

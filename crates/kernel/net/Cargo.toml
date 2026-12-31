@@ -10,7 +10,8 @@ bytes.workspace = true
 mydia-config = { path = "../config" }
 percent-encoding = "2"
 # `rustls-no-provider`: the ring provider iroh already uses is installed
-# before the first client is built, so aws-lc-rs never enters the build.
+# before the first client is built. aws-lc-rs is in the build too (tailscale
+# encrypts its tunnel with it), so rustls cannot pick a provider by itself.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json", "stream"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 serde.workspace = true
