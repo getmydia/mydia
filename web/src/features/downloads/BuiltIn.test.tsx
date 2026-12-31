@@ -175,7 +175,7 @@ test("built_in_form_sends_only_changes_and_shows_the_refused_fields", async () =
   // Without a VPN there is nothing to route through.
   expect(el("built-in-through-vpn")).toBeNull();
   fireEvent.change(screen.getByLabelText("Priority"), { target: { value: "0" } });
-  click("built-in-seed_goal_action-remove");
+  fireEvent.click(screen.getByLabelText("Remove After Import"));
   click("built-in-settings-save");
   expect(await screen.findByText("must be greater than or equal to 1")).toBeVisible();
   fireEvent.change(screen.getByLabelText("Priority"), { target: { value: "1" } });

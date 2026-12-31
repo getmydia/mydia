@@ -319,6 +319,9 @@ async fn it_starts_lists_the_client_and_stops_rqbit_on_shutdown() {
         assert_eq!(client.priority, 4);
         assert!(client.enabled && client.runtime && client.is_managed());
         assert!(!client.remove_completed);
+        rig.save(&[("seed_goal_action", "remove")]).await;
+        let client = rig.service().built_in().client_config().unwrap();
+        assert!(client.remove_completed, "needs no target");
         // It is recorded, so it stays on once other clients are added.
         assert!(rig.dir.path().join("rqbit/enabled").is_file());
 

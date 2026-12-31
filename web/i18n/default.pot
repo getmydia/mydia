@@ -3058,10 +3058,6 @@ msgstr ""
 msgid "Blacklisted: %{reason}. Click to grab it anyway."
 msgstr ""
 
-#: web/src/features/downloads/BuiltInForm.tsx
-msgid "Blank: seed forever"
-msgstr ""
-
 #: web/src/features/downloads/AdminReleaseBlacklistPage.tsx
 msgid "Block forever"
 msgstr ""
@@ -5450,6 +5446,15 @@ msgstr[1] ""
 
 #: web/src/features/library/deleteUi.tsx
 msgid "Deletes each item's folder and everything in it. A folder that also holds other media is kept, and only the item's files are removed from it."
+msgstr ""
+
+#: web/src/features/downloads/AdminClientsPage.tsx
+#: web/src/features/downloads/BuiltInForm.tsx
+msgid "Deletes the download when its seeding limit is reached, or right away if it has none. Your library keeps its copy."
+msgstr ""
+
+#: web/src/features/downloads/AdminClientsPage.tsx
+msgid "Deletes the download when rTorrent stops it. Your library keeps its copy."
 msgstr ""
 
 #: web/src/features/library/deleteUi.tsx
@@ -10380,6 +10385,7 @@ msgstr ""
 
 #: web/src/features/accounts/AdminUsersPage.tsx
 #: web/src/features/collections/RulesEditor.tsx
+#: web/src/features/downloads/BuiltInForm.tsx
 msgid "No limit"
 msgstr ""
 
@@ -11512,10 +11518,6 @@ msgstr ""
 
 #: web/src/features/quality/CustomFormatsPage.tsx
 msgid "Patterns (one per line)"
-msgstr ""
-
-#: web/src/features/downloads/BuiltInForm.tsx
-msgid "Pause"
 msgstr ""
 
 #: web/src/features/downloads/QueueParts.tsx
@@ -12905,6 +12907,7 @@ msgid "Remove %{title} from the download client and clear it from Mydia?"
 msgstr ""
 
 #: web/src/features/downloads/AdminClientsPage.tsx
+#: web/src/features/downloads/BuiltInForm.tsx
 msgid "Remove After Import"
 msgstr ""
 
@@ -12922,10 +12925,6 @@ msgstr ""
 
 #: web/src/features/accounts/AdminUsersPage.tsx
 msgid "Remove all restrictions"
-msgstr ""
-
-#: web/src/features/downloads/BuiltInForm.tsx
-msgid "Remove also applies to imported torrents already in the client, including ones you resumed by hand: those past the target are removed with their files on the next check."
 msgstr ""
 
 #: web/src/features/downloads/DownloadsPage.tsx
@@ -12948,10 +12947,6 @@ msgstr ""
 msgid "Remove device"
 msgstr ""
 
-#: web/src/features/downloads/AdminClientsPage.tsx
-msgid "Remove downloads from the client after importing. Torrent clients that support seeding wait until the torrent is stopped or paused (seed ratio/time), then remove. qBittorrent torrents without a seeding limit are removed right away, unless they are force-started, or may be private and the tracker's rules are unknown. Usenet and similar clients remove immediately."
-msgstr ""
-
 #: web/src/features/downloads/QueueParts.tsx
 msgid "Remove filter %{filter}"
 msgstr ""
@@ -12968,7 +12963,6 @@ msgstr ""
 msgid "Remove from Library"
 msgstr ""
 
-#: web/src/features/downloads/BuiltInForm.tsx
 #: web/src/features/downloads/DownloadsPage.tsx
 #: web/src/features/downloads/QueueParts.tsx
 msgid "Remove from client"
@@ -16926,7 +16920,7 @@ msgid "Torrents in your download clients that Mydia does not manage. They are no
 msgstr ""
 
 #: web/src/features/downloads/BuiltInForm.tsx
-msgid "Torrents keep seeding until a target below is reached. With both blank they seed forever; set a ratio of 0 to stop as soon as the download finishes. A tracker's own minimum always applies on top."
+msgid "Torrents seed until one limit is reached, and for as long as the tracker requires."
 msgstr ""
 
 #: web/src/features/settings/VpnSection.tsx
@@ -18187,10 +18181,6 @@ msgstr ""
 
 #: web/src/features/library/detail/HeroColumn.tsx
 msgid "When a release date is known"
-msgstr ""
-
-#: web/src/features/downloads/BuiltInForm.tsx
-msgid "When a target is reached"
 msgstr ""
 
 #: web/src/features/settings/SettingsPage.tsx

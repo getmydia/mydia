@@ -100,9 +100,25 @@ The **Download Directory** field of a client in Mydia does not change where the 
 
 ## Remove After Import
 
-With **Remove After Import** on, Mydia removes a download and its files from the client once it is imported. Usenet downloads are removed right away. qBittorrent, Transmission and rTorrent torrents are removed once the client has stopped them, so the client's own ratio and time limits decide how long they seed.
+With **Remove After Import** on, Mydia deletes a download and its files from the client once it is imported. Your library keeps its copy. The rule is the same for every client:
 
-A qBittorrent torrent with no seeding limit, neither its own nor a global one, would never stop, so Mydia removes it right after import. It is kept if you force-started it, if you added it again after the import, or if Mydia does not know the tracker's rules and the torrent is private. qBittorrent says whether a torrent is private since version 4.5.1; on an older one, every torrent without known rules waits. When Mydia knows the tracker's seeding rules, it waits until they are met on every torrent client.
+- A torrent goes when its seeding limit is reached, or right after the import if it has none.
+- A tracker's own seeding rules come first: Mydia waits until they are met.
+- A torrent that is private, or may be, stays while Mydia does not know its tracker's rules, unless qBittorrent, Transmission or rTorrent has stopped it.
+- Usenet downloads go right after the import.
+
+It also applies to downloads that were imported before you turned it on.
+
+Where the limit comes from depends on the client:
+
+| Client | Seeding limit |
+| --- | --- |
+| Built-in client | The seed ratio and seed time in its settings |
+| qBittorrent, Transmission | The torrent's own limit, else the client's global one. A torrent you force-started (qBittorrent) or set to seed forever (Transmission) stays, and so does one you added again after the import. |
+| rTorrent | rTorrent does not tell Mydia whether a limit is set, so a torrent goes only once rTorrent has stopped it. |
+| rqbit | None |
+
+qBittorrent before 4.5.1 does not say whether a torrent is private, so without known rules its torrents wait until qBittorrent stops them.
 
 ## Testing Connection
 

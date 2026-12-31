@@ -118,6 +118,7 @@ services:
       - PHX_HOST=localhost
       - MOVIES_PATH=/media/library/movies
       - TV_PATH=/media/library/tv
+      - MYDIA_TORRENT_DOWNLOAD_PATH=/media/downloads
     volumes:
       - ./config:/config
       - /path/to/media:/media

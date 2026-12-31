@@ -79,22 +79,26 @@ applies to new grabs; torrents already running finish where they started.
   the built-in client stays off, even when you turn it on, and logs why.
   Rename that client, then save the built-in client's settings again or restart.
 - **Download path.** `/data/downloads` by default. Torrent state lives in
-  `/config/rqbit`.
-- **Seeding target.** Under **Seeding** in the client's settings, set a seed ratio, a seed time in
-  minutes, or both; the target is reached when either is. When it is, the
-  client pauses the torrent, or removes it from the client once it has been
-  imported if you chose "Remove from client". A torrent that has not been
-  imported yet is paused instead. If you resume a paused torrent yourself,
-  Mydia leaves it running. A tracker's own minimum ratio or seed time has to
-  be met as well, so the target never shortens it, and a torrent from a
-  private tracker whose rules Mydia does not know is never paused or removed
-  automatically. Seed time is the time Mydia has seen the torrent seeding,
-  not the time since it finished, so setting a seed time never pauses or
-  removes a long-finished torrent at once.
-  Switching to "Remove from client" applies to every imported
-  torrent still in the client, including ones you resumed by hand, so those
-  already past the target are removed, with their files, within a few
-  minutes. Leave both fields blank for no target.
+  `/config/rqbit`. Set it (`MYDIA_TORRENT_DOWNLOAD_PATH`) to a folder in the
+  same volume as your libraries, such as `/media/downloads`: an import can then
+  hardlink the file instead of copying it. In a container without a volume for
+  `/data`, downloads end up in an unnamed Docker volume.
+- **Remove After Import.** Under **Seeding** in the client's settings. When it
+  is on, an imported torrent is deleted with its files when its seeding limit
+  is reached, or right after the import without one. Your library keeps its
+  copy. It works as on [every other client](../how-to/connect-download-client.md#remove-after-import),
+  also applies to torrents imported before you turned it on, including ones
+  you resumed by hand, and is off by default.
+- **Seeding limit.** Set a seed ratio, a seed time in minutes, or both; the
+  limit is reached when either is. The torrent is then paused, or removed if
+  Remove After Import is on and it has been imported. Without a limit,
+  torrents seed forever, or until the import with Remove After Import on. If
+  you resume a paused torrent yourself, Mydia leaves it running. A tracker's
+  own minimum ratio or seed time has to be met as well, so a limit never
+  shortens it, and a private torrent whose tracker rules Mydia does not know is
+  never removed automatically. Seed time is the time Mydia
+  has seen the torrent seeding, not the time since it finished, so setting a
+  seed time never pauses or removes a long-finished torrent at once.
 - **File selection.** Mydia skips the files it would not import (samples,
   trailers, extras and anything that is not a video or subtitle) and keeps
   the videos and subtitles. It normally chooses before adding the torrent,

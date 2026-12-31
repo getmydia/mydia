@@ -278,30 +278,36 @@ function BuiltInSettingsForm({
           className="fieldset bg-base-200 border border-base-300 rounded-box p-4 space-y-2"
         >
           <legend className="fieldset-legend">{t("Seeding")}</legend>
-          <p className="text-sm text-base-content/70">
-            {t(
-              "Torrents keep seeding until a target below is reached. With both blank they seed forever; set a ratio of 0 to stop as soon as the download finishes. A tracker's own minimum always applies on top.",
-            )}
-          </p>
+          {fieldRow(
+            "seed_goal_action",
+            t("Remove After Import"),
+            <label className="label cursor-pointer justify-start gap-3 whitespace-normal">
+              <input
+                id="built-in-field-seed_goal_action"
+                type="checkbox"
+                className="toggle toggle-primary"
+                checked={value("seed_goal_action") === "remove"}
+                disabled={locked("seed_goal_action")}
+                onChange={(e) => set("seed_goal_action", e.target.checked ? "remove" : "pause")}
+              />
+              <span>
+                {t(
+                  "Deletes the download when its seeding limit is reached, or right away if it has none. Your library keeps its copy.",
+                )}
+              </span>
+            </label>,
+          )}
           {textField("seed_ratio", t("Seed ratio"), {
             inputMode: "decimal",
-            placeholder: t("Blank: seed forever"),
+            placeholder: t("No limit"),
           })}
           {textField("seed_time", t("Seed time (minutes)"), {
             type: "number",
-            placeholder: t("Blank: seed forever"),
-          })}
-          {fieldRow(
-            "seed_goal_action",
-            t("When a target is reached"),
-            choice("seed_goal_action", t("When a target is reached"), [
-              { value: "pause", label: t("Pause") },
-              { value: "remove", label: t("Remove from client") },
-            ]),
-            t(
-              "Remove also applies to imported torrents already in the client, including ones you resumed by hand: those past the target are removed with their files on the next check.",
+            placeholder: t("No limit"),
+            hint: t(
+              "Torrents seed until one limit is reached, and for as long as the tracker requires.",
             ),
-          )}
+          })}
         </fieldset>
 
         <details

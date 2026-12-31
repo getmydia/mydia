@@ -191,9 +191,8 @@ impl BuiltIn {
             incomplete_grace_minutes: 60,
             download_directory: Some(config.download_path.clone()),
             connection_settings: json!({ "managed": true }),
-            remove_completed: config
-                .seeding_target()
-                .is_some_and(|target| target.action == SeedGoalAction::Remove),
+            // Not in Elixir: without a target it means "right after the import".
+            remove_completed: config.seed_goal_action == SeedGoalAction::Remove,
             external_torrents: "auto".to_owned(),
             updated_by_id: None,
             inserted_at: None,
