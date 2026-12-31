@@ -191,6 +191,15 @@ function BuiltInSettingsForm({
       />
     );
 
+  const removes = value("seed_goal_action") === "remove";
+  /** What a blank seeding field does, which depends on the `other` one. */
+  const blankTarget = (other: Field) => {
+    if (value(other).trim() !== "") {
+      return t("No limit");
+    }
+    return removes ? t("Blank: remove right after import") : t("Blank: seed forever");
+  };
+
   return (
     <form id="built-in-settings-form" className="space-y-5" onSubmit={submit} noValidate>
       {failed && (
@@ -278,30 +287,29 @@ function BuiltInSettingsForm({
           className="fieldset bg-base-200 border border-base-300 rounded-box p-4 space-y-2"
         >
           <legend className="fieldset-legend">{t("Seeding")}</legend>
-          <p className="text-sm text-base-content/70">
-            {t(
-              "Torrents keep seeding until a target below is reached. With both blank they seed forever, or go right after the import with Remove from client. A tracker's own minimum always applies on top.",
-            )}
-          </p>
-          {textField("seed_ratio", t("Seed ratio"), {
-            inputMode: "decimal",
-            placeholder: t("Blank: no target"),
-          })}
-          {textField("seed_time", t("Seed time (minutes)"), {
-            type: "number",
-            placeholder: t("Blank: no target"),
-          })}
           {fieldRow(
             "seed_goal_action",
-            t("When a target is reached"),
-            choice("seed_goal_action", t("When a target is reached"), [
+            t("When seeding ends"),
+            choice("seed_goal_action", t("When seeding ends"), [
               { value: "pause", label: t("Pause") },
               { value: "remove", label: t("Remove from client") },
             ]),
-            t(
-              "Remove also applies to imported torrents already in the client, including ones you resumed by hand: those past the target are removed with their files on the next check.",
-            ),
+            removes &&
+              t(
+                "Deletes the download and its files, also for torrents already imported. Your library keeps its copy.",
+              ),
           )}
+          {textField("seed_ratio", t("Seed ratio"), {
+            inputMode: "decimal",
+            placeholder: blankTarget("seed_time"),
+          })}
+          {textField("seed_time", t("Seed time (minutes)"), {
+            type: "number",
+            placeholder: blankTarget("seed_ratio"),
+            hint: t(
+              "Seeding ends at whichever comes first, but never before the tracker allows it.",
+            ),
+          })}
         </fieldset>
 
         <details

@@ -288,6 +288,20 @@ function downloadsPage(extra: Record<string, unknown> = {}) {
   return calls;
 }
 
+test("a_blank_seeding_field_says_what_it_does", async () => {
+  clientsPage(RUNNING);
+  await waitFor(() => expect(el("built-in-configure")).not.toBeNull());
+  click("built-in-configure");
+  const ratio = () => el("built-in-field-seed_ratio");
+  expect(ratio()).toHaveAttribute("placeholder", "Blank: seed forever");
+  expect(el("built-in-hint-seed_goal_action")).toBeNull();
+  click("built-in-seed_goal_action-remove");
+  expect(ratio()).toHaveAttribute("placeholder", "Blank: remove right after import");
+  expect(el("built-in-hint-seed_goal_action")).toHaveTextContent("Deletes the download");
+  fireEvent.change(el("built-in-field-seed_time")!, { target: { value: "60" } });
+  expect(ratio()).toHaveAttribute("placeholder", "No limit");
+});
+
 test("downloads_page_shows_low_disk_and_the_seeding_goal", async () => {
   downloadsPage({
     "GET /api/v1/downloads/built-in/disk": { body: { data: { low_disk: "Low on space." } } },

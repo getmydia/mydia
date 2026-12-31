@@ -3048,7 +3048,11 @@ msgid "Blacklisted: %{reason}. Click to grab it anyway."
 msgstr ""
 
 #: web/src/features/downloads/BuiltInForm.tsx
-msgid "Blank: no target"
+msgid "Blank: remove right after import"
+msgstr ""
+
+#: web/src/features/downloads/BuiltInForm.tsx
+msgid "Blank: seed forever"
 msgstr ""
 
 #: web/src/features/downloads/AdminReleaseBlacklistPage.tsx
@@ -5450,6 +5454,10 @@ msgstr[1] ""
 
 #: web/src/features/library/deleteUi.tsx
 msgid "Deletes each item's folder and everything in it. A folder that also holds other media is kept, and only the item's files are removed from it."
+msgstr ""
+
+#: web/src/features/downloads/BuiltInForm.tsx
+msgid "Deletes the download and its files, also for torrents already imported. Your library keeps its copy."
 msgstr ""
 
 #: web/src/features/library/deleteUi.tsx
@@ -10384,6 +10392,7 @@ msgstr ""
 
 #: web/src/features/accounts/AdminUsersPage.tsx
 #: web/src/features/collections/RulesEditor.tsx
+#: web/src/features/downloads/BuiltInForm.tsx
 msgid "No limit"
 msgstr ""
 
@@ -12924,10 +12933,6 @@ msgstr ""
 msgid "Remove all restrictions"
 msgstr ""
 
-#: web/src/features/downloads/BuiltInForm.tsx
-msgid "Remove also applies to imported torrents already in the client, including ones you resumed by hand: those past the target are removed with their files on the next check."
-msgstr ""
-
 #: web/src/features/downloads/DownloadsPage.tsx
 msgid "Remove and delete files"
 msgstr ""
@@ -14448,6 +14453,10 @@ msgstr ""
 #: web/src/features/downloads/format.ts
 msgctxt "download"
 msgid "Seeding"
+msgstr ""
+
+#: web/src/features/downloads/BuiltInForm.tsx
+msgid "Seeding ends at whichever comes first, but never before the tracker allows it."
 msgstr ""
 
 #: web/src/features/downloads/seedingGoal.ts
@@ -16901,10 +16910,6 @@ msgstr ""
 msgid "Torrents in your download clients that Mydia does not manage. They are not tracked and nothing is imported from them."
 msgstr ""
 
-#: web/src/features/downloads/BuiltInForm.tsx
-msgid "Torrents keep seeding until a target below is reached. With both blank they seed forever, or go right after the import with Remove from client. A tracker's own minimum always applies on top."
-msgstr ""
-
 #: web/src/features/settings/VpnSection.tsx
 msgid "Torrents will connect from this server's own address. Requests that use the built-in VPN as their proxy will be refused until you change the proxy target. Save again to turn the VPN off."
 msgstr ""
@@ -18165,12 +18170,12 @@ msgstr ""
 msgid "When a release date is known"
 msgstr ""
 
-#: web/src/features/downloads/BuiltInForm.tsx
-msgid "When a target is reached"
-msgstr ""
-
 #: web/src/features/settings/SettingsPage.tsx
 msgid "When automatic search may start looking for a movie. Announced searches as soon as it is added. In cinemas waits for its theatrical release date. Released waits for the earliest of its digital release, its physical release, and 90 days after its theatrical date. A movie with no dates waits while it is still unreleased. Releases offered before then are almost always fakes. Each movie can override this, and Search buttons you click ignore it."
+msgstr ""
+
+#: web/src/features/downloads/BuiltInForm.tsx
+msgid "When seeding ends"
 msgstr ""
 
 #: web/src/features/downloads/BuiltInForm.tsx
