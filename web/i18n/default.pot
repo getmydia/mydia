@@ -4108,6 +4108,7 @@ msgid "Complete Series"
 msgstr ""
 
 #: web/src/features/downloads/DetailDrawer.tsx
+#: web/src/features/downloads/DownloadsPage.tsx
 #: web/src/features/downloads/format.ts
 msgctxt "download"
 msgid "Completed"
@@ -6002,6 +6003,10 @@ msgstr ""
 
 #: web/src/features/indexers/SearchPage.tsx
 msgid "Downloads to:"
+msgstr ""
+
+#: web/src/features/downloads/DownloadsPage.tsx
+msgid "Downloads will appear here once they are imported"
 msgstr ""
 
 #: web/src/features/indexers/EngineSection.tsx
@@ -8073,7 +8078,7 @@ msgid "Imported automatically"
 msgstr ""
 
 #: web/src/features/downloads/DownloadsPage.tsx
-msgid "Imported downloads that are still seeding will appear here"
+msgid "Imported downloads that are still in a download client will appear here"
 msgstr ""
 
 #: web/src/features/library/detail/fileMenu.tsx
@@ -10201,6 +10206,10 @@ msgstr ""
 
 #: web/src/features/library/detail/HeroColumn.tsx
 msgid "No compatible library"
+msgstr ""
+
+#: web/src/features/downloads/DownloadsPage.tsx
+msgid "No completed downloads"
 msgstr ""
 
 #: web/src/features/quality/CustomFormatsPage.tsx
@@ -15389,11 +15398,6 @@ msgstr ""
 
 #: web/src/features/onboarding/WelcomePage.tsx
 msgid "Step %{n} of %{total}"
-msgstr ""
-
-#: web/src/features/downloads/format.ts
-msgctxt "download"
-msgid "Still in client"
 msgstr ""
 
 #: web/src/features/library/ImportPage.tsx

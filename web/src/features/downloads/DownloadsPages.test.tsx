@@ -266,16 +266,16 @@ test("imported_downloads_show_filter_and_pause_seeding", async () => {
       [`POST /api/v1/downloads/${D2}/resume`]: { body: { data: paused } },
     }),
   );
-  renderApp("/downloads?view=imported");
+  renderApp("/downloads?view=completed");
 
-  expect(await screen.findByText("Gone.2024")).toBeInTheDocument();
+  expect(await screen.findByText("Guarded.2024")).toBeInTheDocument();
   const row = (id: string) => document.getElementById(`download-${id}`)!;
   expect(document.getElementById(`download-status-${D1}`)).toHaveTextContent("Seeding");
   expect(document.getElementById(`download-status-${D2}`)).toHaveTextContent("Paused");
-  expect(document.getElementById(`download-status-${gone.id}`)).toBeNull();
+  // Gone from its client, so only in the Imported history.
+  expect(screen.queryByText("Gone.2024")).not.toBeInTheDocument();
   // Pausing this one would have Remove After Import delete it.
   expect(within(row(D3)).queryByRole("button", { name: "Pause seeding" })).toBeNull();
-  expect(within(row(gone.id)).queryByRole("button", { name: /seeding/ })).toBeNull();
 
   fireEvent.click(within(row(D1)).getByRole("button", { name: "Pause seeding" }));
   expect(await screen.findByText("Seeding paused")).toBeInTheDocument();
@@ -319,11 +319,12 @@ test("downloads_page_counts_imported_downloads_still_in_their_client", async () 
   const badge = await screen.findByTitle("2 imported downloads are still in their client");
   expect(badge).toHaveTextContent(/^2$/);
   fireEvent.click(badge);
-  expect(await screen.findByText("Gone.2024")).toBeInTheDocument();
-  fireEvent.click(document.getElementById("downloads-status-in_client")!);
-  await waitFor(() => expect(screen.queryByText("Gone.2024")).not.toBeInTheDocument());
   expect(await screen.findByText("Seeding.2024")).toBeInTheDocument();
   expect(screen.getByText("Usenet.2024")).toBeInTheDocument();
+  expect(screen.queryByText("Gone.2024")).not.toBeInTheDocument();
+  fireEvent.click(document.getElementById("downloads-view-imported")!);
+  expect(await screen.findByText("Gone.2024")).toBeInTheDocument();
+  expect(document.getElementById("downloads-status-filter")).toBeNull();
 });
 
 test("the_downloads_list_keeps_polling_while_imported_torrents_are_in_their_client", () => {

@@ -43,7 +43,6 @@ import {
   displayTitle,
   importedInClient,
   isRemoving,
-  matchesStatus,
   rowState,
   statusLabel,
   summaryOf,
@@ -105,6 +104,9 @@ const SORT_OPTIONS = {
     ["imported_desc", "Imported (newest)"],
     ["imported_asc", "Imported (oldest)"],
   ],
+  get completed() {
+    return this.imported;
+  },
   all: [
     ["added_desc", "Newest first"],
     ["added_asc", "Oldest first"],
@@ -589,6 +591,9 @@ export function DownloadsPage() {
     if (view === "active") {
       return activeRows;
     }
+    if (view === "completed") {
+      return allRows.filter(importedInClient);
+    }
     if (view === "imported") {
       return allRows.filter((row) => row.imported_at != null);
     }
@@ -613,7 +618,7 @@ export function DownloadsPage() {
       if (state.client && row.download_client !== state.client) {
         return false;
       }
-      if (state.status && !matchesStatus(row, state.status)) {
+      if (state.status && rowState(row) !== state.status) {
         return false;
       }
       return true;
@@ -717,11 +722,19 @@ export function DownloadsPage() {
         clear: false,
       };
     }
+    if (view === "completed") {
+      return {
+        icon: "check-circle",
+        title: t("No completed downloads"),
+        description: t("Imported downloads that are still in a download client will appear here"),
+        clear: false,
+      };
+    }
     if (view === "imported") {
       return {
         icon: "check-circle",
         title: t("No imported downloads"),
-        description: t("Imported downloads that are still seeding will appear here"),
+        description: t("Downloads will appear here once they are imported"),
         clear: false,
       };
     }
@@ -991,9 +1004,9 @@ export function DownloadsPage() {
               options={[
                 { value: "active", id: "downloads-view-active", label: t.pt("download", "Active") },
                 {
-                  value: "imported",
-                  id: "downloads-view-imported",
-                  label: t.pt("download", "Imported"),
+                  value: "completed",
+                  id: "downloads-view-completed",
+                  label: t.pt("download", "Completed"),
                   count: inClientCount,
                   title: t.nt(
                     "%{count} imported download is still in its client",
@@ -1001,6 +1014,11 @@ export function DownloadsPage() {
                     inClientCount,
                     { count: inClientCount },
                   ),
+                },
+                {
+                  value: "imported",
+                  id: "downloads-view-imported",
+                  label: t.pt("download", "Imported"),
                 },
                 { value: "all", id: "downloads-view-all", label: t("All") },
               ]}

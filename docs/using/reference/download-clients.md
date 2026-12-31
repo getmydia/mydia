@@ -269,9 +269,9 @@ These fields appear when adding or editing a client in the Admin UI. Not every f
 
 ## Seeding After Import
 
-The number on the **Imported** button of the Downloads page is how many imported downloads are still in a client, seeding or not. The **Still in client** filter lists them, for example to delete the ones you no longer need.
+The **Completed** view of the Downloads page lists every imported download that is still in a client, and the number on its button is how many there are. Finished Usenet downloads that their client still holds are listed too. Delete the ones you no longer need from there. The **Imported** view keeps the full history.
 
-The **Imported** view labels each torrent still in its client **Seeding** or **Paused**, and can show only one of the two. **Pause seeding** stops the upload and keeps the torrent and its files, and **Resume seeding** starts it again.
+Each torrent is labelled **Seeding** or **Paused**, and the view can show only one of the two. **Pause seeding** stops the upload and keeps the torrent and its files, and **Resume seeding** starts it again.
 
 **Pause seeding** is not offered for qBittorrent, Transmission and rTorrent while **Remove After Import** is on, because Mydia removes a stopped torrent from those clients, files included.
 
