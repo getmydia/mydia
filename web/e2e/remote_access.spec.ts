@@ -10,7 +10,7 @@ test("pairing_off_notice_and_revoke_device", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1, name: "Devices" })).toBeVisible();
 
   const notice = page.locator("#pairing-disabled-notice");
-  await expect(notice).toContainText("Remote access is turned off on this server.");
+  await expect(notice).toContainText("Player access is turned off on this server.");
   await expect(notice.getByRole("link", { name: "Turn it on" })).toHaveAttribute(
     "href",
     "/admin/remote-access",

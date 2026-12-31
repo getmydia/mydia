@@ -4,15 +4,15 @@
 
 ## Which one do you need?
 
-Tailscale and Mydia's [remote access](remote-access.md) both work away from home, but for different things:
+Tailscale and Mydia's [player access](remote-access.md) both work away from home, but for different things:
 
 | You want to | Use | Tailscale on the phone? |
 |---|---|---|
 | Open the web interface in a browser, to add movies, manage downloads or change settings | Tailscale | Yes |
-| Watch in the Mydia Player app | Remote access: pair the app once | No |
+| Watch in the Mydia Player app | Player access: pair the app once | No |
 | Watch in the app without peer-to-peer or relays | Tailscale, with the app's [**Direct Server** sign-in](#use-the-player-over-tailscale) | Yes |
 
-**Admin › System › Remote Access** is only for the player app. Nothing on that page changes how a browser reaches Mydia.
+**Admin › System › Player Access** is only for the player app. Nothing on that page changes how a browser reaches Mydia.
 
 ## Open the web interface
 
@@ -100,4 +100,4 @@ You can also watch in the browser, at the same address as the web interface.
 | `https://…:4000` fails | Use `http://` with port 4000, or set up [HTTPS](#add-https) and leave the port out |
 | Pages open, but keep reconnecting or ignore clicks | On 0.21 and earlier, set `PHX_CHECK_ORIGIN` as above |
 | Signing in returns to the sign-in page | `URL_SCHEME` is `https` but you opened Mydia over `http://` |
-| The browser works but the player app does not | A paired player does not use your Tailscale address. See [remote access troubleshooting](remote-access.md#troubleshooting) |
+| The browser works but the player app does not | A paired player does not use your Tailscale address. See [player access troubleshooting](remote-access.md#troubleshooting) |

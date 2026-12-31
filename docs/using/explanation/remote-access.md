@@ -7,7 +7,7 @@ what is actually happening, what infrastructure is involved, and where the
 trade-offs are.
 
 For turning it on and for the symptoms of it not working, see the
-[remote access how-to](../how-to/remote-access.md).
+[player access how-to](../how-to/remote-access.md).
 
 ## The problem being solved
 
@@ -181,7 +181,7 @@ more carefully than the rest of Mydia.
 
 ## Where to go next
 
-- [Remote access how-to](../how-to/remote-access.md) for enabling it and for
+- [Player access how-to](../how-to/remote-access.md) for enabling it and for
   troubleshooting.
 - [Putting Mydia behind a reverse proxy](../how-to/reverse-proxy.md) if you would
   rather expose the web interface conventionally.

@@ -499,7 +499,7 @@ async fn claims_refused_while_remote_access_is_off() {
     assert_eq!(reply.status, StatusCode::FORBIDDEN);
     assert_eq!(
         reply.json()["error"]["message"],
-        "Remote access is turned off on this server. Ask an administrator to turn it on."
+        "Player access is turned off on this server. Ask an administrator to turn it on."
     );
     assert_eq!(
         app.get("/api/v1/remote-access/status", &alice).await.json()["remote_access_enabled"],

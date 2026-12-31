@@ -136,8 +136,8 @@ name as `s3://<name>/<prefix>`.
 | `CARDIGANN_ENGINE` | Pins which engine runs Cardigann definitions, `builtin` or `prowlarr`, and locks the choice on the Indexers page. Unset, the choice is made there (default `builtin`). The Prowlarr-based engine (`prowlarr`) is experimental: it downloads about 26 MB on first use, and uses more memory; see [Cardigann Indexers](../how-to/cardigann-indexers.md#using-the-prowlarr-based-engine-experimental). Any other value runs the built-in engine | (unset) |
 | `CARDIGANN_ENGINE_PATH` | When the Prowlarr-based engine is chosen (on the Indexers page or with `CARDIGANN_ENGINE=prowlarr`): path to its `.cwasm` file, for servers without internet access. It must be the file this version of Mydia needs; see [where to get it](../how-to/cardigann-indexers.md#without-internet-access-on-the-server). Replaces `CARDIGANN_WASM_PATH`, which is ignored | (unset) |
 | `ENABLE_IMPORT_LISTS` | Enable import lists for syncing external lists (TMDB popular, trending and other lists) | `true` |
-| `ENABLE_REMOTE_ACCESS` | P2P remote access for the player. Also a toggle under **Admin › System › Remote Access**; when the variable is set it wins and the toggle is locked | `true` |
-| `IROH_RELAY_URL` | Your own iroh relay, used instead of Mydia's. Comma-separate several, in preference order; each must be an `https://` URL or startup stops. iroh's public relays stay in the list, and iroh picks whichever relay has the lowest latency. Also a field under **Admin › System › Remote Access**; when the variable is set it wins and the field is locked | (unset) |
+| `ENABLE_REMOTE_ACCESS` | P2P remote access for the player. Also a toggle under **Admin › System › Player Access**; when the variable is set it wins and the toggle is locked | `true` |
+| `IROH_RELAY_URL` | Your own iroh relay, used instead of Mydia's. Comma-separate several, in preference order; each must be an `https://` URL or startup stops. iroh's public relays stay in the list, and iroh picks whichever relay has the lowest latency. Also a field under **Admin › System › Player Access**; when the variable is set it wins and the field is locked | (unset) |
 
 `ENABLE_PLAYER=false` is for servers nobody plays from. Mydia then starts no p2p
 node and no HTTPS listener on `HTTPS_PORT`, answers 404 on the player's routes,
@@ -609,7 +609,7 @@ For PostgreSQL deployments. Every image supports both databases:
 | `PGSSLROOTCERT` | File with certificate authorities to trust besides the public ones, for `verify-ca` and `verify-full` | - |
 | `POOL_SIZE` | Connection pool size | `10`; `5` with SQLite |
 
-## Remote Access (P2P)
+## Player Access (P2P)
 
 | Variable | Description | Default |
 |----------|-------------|---------|

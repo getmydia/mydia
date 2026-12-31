@@ -330,7 +330,7 @@ pub(crate) async fn create_claim(
             ClaimError::Disabled => ApiError::new(
                 ErrorKind::Forbidden,
                 "forbidden",
-                "Remote access is turned off on this server. Ask an administrator to turn it on.",
+                "Player access is turned off on this server. Ask an administrator to turn it on.",
             ),
             ClaimError::P2pNotReady => ApiError::new(
                 ErrorKind::Unavailable,
@@ -341,7 +341,7 @@ pub(crate) async fn create_claim(
                 ErrorKind::Unavailable,
                 "unavailable",
                 "This server has no instance ID yet. Restart it, or ask an administrator to check \
-             the remote access settings.",
+             the player access settings.",
             ),
             other => other.into(),
         })?;
