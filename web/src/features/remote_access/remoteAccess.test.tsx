@@ -374,8 +374,6 @@ const config = (over: Record<string, unknown> = {}) => ({
   relay_url: "https://relay.example.com",
   relay_urls: [],
   relay_urls_source: "default",
-  direct_urls: ["https://mydia.example.com"],
-  detected_direct_urls: ["http://192.168.1.5:4000"],
   node_id: "abcdef0123456789",
   connection_type: null,
   ...over,
@@ -410,7 +408,7 @@ test("env_locked_toggle_is_read_only", async () => {
   expect(screen.getByText(/Set by IROH_RELAY_URL/)).toBeInTheDocument();
 });
 
-test("admin_toggles_adds_direct_url_and_saves_relay", async () => {
+test("admin_toggles_and_saves_relay", async () => {
   let current = config();
   const calls = stubApi(
     base("admin", {
@@ -432,25 +430,7 @@ test("admin_toggles_adds_direct_url_and_saves_relay", async () => {
     }),
   );
   renderApp("/admin/remote-access");
-  await screen.findByText("https://mydia.example.com");
-  const direct = document.getElementById("direct-urls")!;
-  expect(within(direct).getByText("https://mydia.example.com")).toBeInTheDocument();
-  expect(
-    within(document.getElementById("detected-urls")!).getByText("http://192.168.1.5:4000"),
-  ).toBeInTheDocument();
-
-  fireEvent.click(within(direct).getByRole("button", { name: "Add URL" }));
-  const modal = await screen.findByRole("dialog", { name: "Add direct URL" });
-  fireEvent.change(within(modal).getByRole("textbox"), {
-    target: { value: "https://new.example.com" },
-  });
-  fireEvent.click(within(modal).getByRole("button", { name: "Add" }));
-  expect(await screen.findByText("Direct URL added successfully")).toBeInTheDocument();
-  expect(calls.find((c) => c.method === "PUT")?.body).toEqual({
-    direct_urls: ["https://mydia.example.com", "https://new.example.com"],
-  });
-  expect(await within(direct).findByText("https://new.example.com")).toBeInTheDocument();
-
+  await screen.findByText("Custom relay");
   const relay = within(document.getElementById("relay-urls-form")!).getByRole("textbox");
   fireEvent.change(relay, { target: { value: "http://bad.example.com" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));

@@ -7,8 +7,8 @@
 //!   `POST /devices/clear-inactive`, `POST /claims` (a claim code and what
 //!   its QR code carries), `GET /status`. Another user's device is a 404,
 //!   as the page resolves ids against the caller's own list.
-//! - Admins: `GET /config` and `PUT /config` (`enabled`, `relay_urls`,
-//!   `direct_urls`). Settings are written through
+//! - Admins: `GET /config` and `PUT /config` (`enabled`, `relay_urls`).
+//!   Settings are written through
 //!   `mydia_settings::Settings`; a relay URL that is not `https` (or holds
 //!   a comma, which the stored row cannot keep) is refused before anything
 //!   is written, with the config API's 422 body. `GET /tailscale` and
@@ -171,10 +171,6 @@ pub(crate) struct ConfigView {
     relay_urls: Vec<String>,
     /// As `enabled_source`; `env` locks the field.
     relay_urls_source: String,
-    /// URLs players may use to reach this server directly.
-    direct_urls: Vec<String>,
-    /// URLs this server can be reached at, as detected now.
-    detected_direct_urls: Vec<String>,
     node_id: Option<String>,
     relay_connected: bool,
     relay_url: Option<String>,
@@ -188,7 +184,6 @@ pub(crate) struct ConfigUpdate {
     enabled: Option<bool>,
     /// Empty clears the setting (mydia's relays).
     relay_urls: Option<Vec<String>>,
-    direct_urls: Option<Vec<String>>,
 }
 
 pub(crate) fn unavailable() -> ApiError {
@@ -397,15 +392,10 @@ fn source_name(source: Source) -> &'static str {
     }
 }
 
-async fn config_view(state: &AppState) -> Result<ConfigView, ApiError> {
+fn config_view(state: &AppState) -> Result<ConfigView, ApiError> {
     let remote = remote(state)?;
     let config = state.config.current();
     let (relay_urls, relay_source) = settings::configured_relay_urls(&config);
-    let direct_urls = remote
-        .existing_config()
-        .await?
-        .map(|c| c.direct_urls)
-        .unwrap_or_default();
     let host = remote.host();
     let snapshot = host.snapshot();
     Ok(ConfigView {
@@ -413,8 +403,6 @@ async fn config_view(state: &AppState) -> Result<ConfigView, ApiError> {
         enabled_source: source_name(settings::enabled_source(&config)).to_owned(),
         relay_urls,
         relay_urls_source: source_name(relay_source).to_owned(),
-        direct_urls,
-        detected_direct_urls: remote.detected_direct_urls().await,
         node_id: snapshot.node_id,
         relay_connected: snapshot.relay_connected,
         relay_url: snapshot.relay_url,
@@ -438,7 +426,7 @@ pub(crate) async fn get_config(
     State(state): State<AppState>,
     AtLeast(_): AdminUser,
 ) -> Result<Json<ConfigView>, ApiError> {
-    Ok(Json(config_view(&state).await?))
+    Ok(Json(config_view(&state)?))
 }
 
 /// The config API's refusal of a setting an environment variable controls.
@@ -545,22 +533,7 @@ pub(crate) async fn update_config(
             return settings_error(error);
         }
     }
-    if let Some(urls) = body.direct_urls {
-        let mut unique: Vec<String> = Vec::new();
-        for url in cleaned(urls) {
-            if !unique.contains(&url) {
-                unique.push(url);
-            }
-        }
-        let result = match remote(&state) {
-            Ok(remote) => remote.set_direct_urls(unique).await.map_err(ApiError::from),
-            Err(error) => Err(error),
-        };
-        if let Err(error) = result {
-            return error.into_response();
-        }
-    }
-    match config_view(&state).await {
+    match config_view(&state) {
         Ok(view) => Json(view).into_response(),
         Err(error) => error.into_response(),
     }

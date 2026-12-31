@@ -253,12 +253,6 @@ async fn provision_creates_instance_id_once() {
             1
         );
 
-        // Direct URLs are stored on the same row.
-        let urls = vec!["http://192-168-1-2.sslip.io:4000".to_owned()];
-        let updated = remote.set_direct_urls(urls.clone()).await.unwrap();
-        assert_eq!(updated.instance_id, first.instance_id);
-        assert_eq!(updated.direct_urls, urls);
-
         // A second row that raced in later never takes over.
         remote_access_config::ActiveModel {
             id: Set(DbUuid(Uuid::new_v4())),

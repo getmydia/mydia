@@ -48,7 +48,6 @@ PairingCredentials _credentials(String instanceId) => PairingCredentials(
   accessToken: 'access',
   deviceToken: 'device',
   serverPublicKey: Uint8List(32),
-  directUrls: const [],
   instanceName: 'Friends',
   instanceId: instanceId,
   serverNodeAddr: '{"id":"node-$instanceId","addrs":[]}',

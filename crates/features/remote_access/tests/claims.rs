@@ -173,10 +173,6 @@ async fn pairing_issues_tokens_and_consumes_the_claim() {
     for backend in backends() {
         let (url, relay) = relay(StatusCode::NO_CONTENT).await;
         let env = Env::new(backend, &url).await;
-        env.remote()
-            .set_direct_urls(vec!["https://home.example:4443".to_owned()])
-            .await
-            .unwrap();
         let user = env.user().await;
         let mut consumed = env.events.subscribe::<ClaimConsumed>();
         let claim = env.claims().generate(user.user_id).await.unwrap();
@@ -189,7 +185,7 @@ async fn pairing_issues_tokens_and_consumes_the_claim() {
             .await;
         assert!(response.success, "{backend:?} {:?}", response.error);
         assert_eq!(response.error, None);
-        assert_eq!(response.direct_urls, vec!["https://home.example:4443"]);
+        assert!(response.direct_urls.is_empty());
         assert!(response.access_token.is_some());
         assert!(response.media_token.is_some());
         let device_token = response.device_token.unwrap();

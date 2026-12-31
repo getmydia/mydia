@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { copyText } from "../../app/clipboard";
@@ -8,16 +8,7 @@ import { useT } from "../../i18n";
 import { AppLink } from "../accounts/kit";
 import { AdminPage } from "../small_admin/AdminPage";
 import { Hero } from "../small_admin/Hero";
-import {
-  AdminList,
-  AdminModal,
-  AdminModalActions,
-  AdminRow,
-  AdminSection,
-  ConfigSourceBadge,
-  RowAction,
-  RowActions,
-} from "../small_admin/kit";
+import { AdminSection, ConfigSourceBadge } from "../small_admin/kit";
 import { configKey, configQuery, type RemoteConfig, statusKey, statusQuery } from "./queries";
 
 type T = ReturnType<typeof useT>;
@@ -50,64 +41,8 @@ const connectionTypeClass = (kind: string | null | undefined) =>
         ? "text-primary font-medium"
         : "";
 
-/** `:erlang.phash2/1` stand-in: a stable DOM id suffix for a URL. */
-function urlKey(url: string): number {
-  let h = 0;
-  for (const ch of url) {
-    h = (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0;
-  }
-  return h;
-}
-
 function sourceOf(source: string): "env" | "database" | "yaml" | "default" {
   return source === "env" || source === "database" || source === "yaml" ? source : "default";
-}
-
-function DirectUrlModal({
-  onClose,
-  onAdd,
-  busy,
-}: {
-  onClose: () => void;
-  onAdd: (url: string) => void;
-  busy: boolean;
-}) {
-  const t = useT();
-  const [url, setUrl] = useState("");
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    if (url.trim()) {
-      onAdd(url.trim());
-    }
-  };
-  return (
-    <AdminModal
-      id="direct-url-modal"
-      icon="link"
-      title={t("Add direct URL")}
-      subtitle={t("Where this server can be reached directly, e.g. on the same network")}
-      onClose={onClose}
-    >
-      <form id="direct-url-form" onSubmit={submit}>
-        <input
-          type="url"
-          name="url"
-          placeholder="https://mydia.local:4000"
-          className="input input-bordered w-full"
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-        />
-        <AdminModalActions>
-          <button type="button" className="btn btn-ghost" onClick={onClose}>
-            {t("Cancel")}
-          </button>
-          <button type="submit" className="btn btn-primary" disabled={url === "" || busy}>
-            {t.pt("direct url", "Add")}
-          </button>
-        </AdminModalActions>
-      </form>
-    </AdminModal>
-  );
 }
 
 function RelayForm({
@@ -170,7 +105,6 @@ export function AdminRemoteAccessPage() {
   const queryClient = useQueryClient();
   const config = useQuery(configQuery);
   const status = useQuery(statusQuery);
-  const [adding, setAdding] = useState(false);
 
   useEffect(() => {
     document.title = `${t("Configuration - Remote Access")} · Mydia`;
@@ -195,14 +129,12 @@ export function AdminRemoteAccessPage() {
     },
   });
   /** Runs an update and flashes `ok`, or the reason it failed. */
-  const run = (body: Update, ok: string, failed: string, locked: string, after?: () => void) =>
+  const run = (body: Update, ok: string, failed: string, locked: string) =>
     update.mutate(body, {
       onSuccess: () => {
-        after?.();
         showFlash({ kind: "info", text: ok });
       },
       onError: (e) => {
-        after?.();
         const f = e instanceof UpdateFailure ? e : null;
         showFlash({
           kind: "error",
@@ -223,9 +155,6 @@ export function AdminRemoteAccessPage() {
   const locked = c?.enabled_source === "env";
   const peers = s?.connected_peers ?? 0;
   const connection = connectionTypeLabel(t, c?.connection_type);
-
-  const setDirect = (urls: string[], ok: string, failed: string, after?: () => void) =>
-    run({ direct_urls: urls }, ok, failed, failed, after);
 
   return (
     <AdminPage page="remote_access">
@@ -382,79 +311,6 @@ export function AdminRemoteAccessPage() {
               </div>
 
               <AdminSection
-                id="direct-urls"
-                title={t("Direct URLs")}
-                icon="link"
-                count={c.direct_urls.length}
-                actions={
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-ghost"
-                    onClick={() => setAdding(true)}
-                  >
-                    <Hero name="plus" className="w-4 h-4" /> {t("Add URL")}
-                  </button>
-                }
-              >
-                <p className="text-xs text-base-content/60">
-                  {t(
-                    "Direct URLs allow the app to bypass the relay when on the same network for faster streaming.",
-                  )}
-                </p>
-                <AdminList
-                  id="direct-urls-list"
-                  items={c.direct_urls}
-                  empty={t("No manual URLs yet. Add one so the player can skip the relay.")}
-                  row={(url) => (
-                    <AdminRow
-                      key={url}
-                      id={`direct-url-${urlKey(url)}`}
-                      title={<code className="font-mono text-sm break-all">{url}</code>}
-                      actions={
-                        <RowActions>
-                          <RowAction
-                            icon="trash"
-                            title={t("Remove URL")}
-                            destructive
-                            onClick={() =>
-                              setDirect(
-                                c.direct_urls.filter((u) => u !== url),
-                                t("Direct URL removed successfully"),
-                                t("Failed to remove direct URL: %{reason}", {
-                                  reason: t("unknown error"),
-                                }),
-                              )
-                            }
-                          />
-                        </RowActions>
-                      }
-                    />
-                  )}
-                />
-              </AdminSection>
-
-              <AdminSection
-                id="detected-urls"
-                title={t("Auto-detected URLs")}
-                icon="signal"
-                count={c.detected_direct_urls.length}
-              >
-                <AdminList
-                  id="detected-urls-list"
-                  items={c.detected_direct_urls}
-                  empty={t("No URLs detected. Check the server's network configuration.")}
-                  row={(url) => (
-                    <AdminRow
-                      key={url}
-                      id={`detected-url-${urlKey(url)}`}
-                      title={<code className="font-mono text-sm break-all">{url}</code>}
-                      badges={<span className="badge badge-sm badge-outline">{t("Auto")}</span>}
-                    />
-                  )}
-                />
-              </AdminSection>
-
-              <AdminSection
                 id="custom-relay"
                 title={t("Custom relay")}
                 icon="server-stack"
@@ -509,20 +365,6 @@ export function AdminRemoteAccessPage() {
             </div>
           )}
         </>
-      )}
-      {adding && c && (
-        <DirectUrlModal
-          busy={update.isPending}
-          onClose={() => setAdding(false)}
-          onAdd={(url) =>
-            setDirect(
-              [...new Set([...c.direct_urls, url])],
-              t("Direct URL added successfully"),
-              t("Failed to add direct URL: %{reason}", { reason: t("unknown error") }),
-              () => setAdding(false),
-            )
-          }
-        />
       )}
     </AdminPage>
   );

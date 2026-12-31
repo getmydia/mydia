@@ -525,8 +525,6 @@ async fn admin_config_reads_and_writes_settings() {
         assert_eq!(config["enabled_source"], "default");
         assert_eq!(config["relay_urls"], json!([]));
         assert_eq!(config["relay_urls_source"], "default");
-        assert_eq!(config["direct_urls"], json!([]));
-        assert!(config["detected_direct_urls"].is_array());
         assert_eq!(config["relay_connected"], false);
         assert_eq!(config["relay_url"], "https://relay.example/");
         assert_eq!(config["connection_type"], Value::Null);
@@ -563,7 +561,6 @@ async fn admin_config_reads_and_writes_settings() {
                 Some(json!({
                     "enabled": false,
                     "relay_urls": [" https://r1.example ", "", "https://r2.example"],
-                    "direct_urls": ["https://home.example", "https://home.example", " "],
                 })),
                 &admin,
             )
@@ -577,7 +574,6 @@ async fn admin_config_reads_and_writes_settings() {
             json!(["https://r1.example", "https://r2.example"])
         );
         assert_eq!(config["relay_urls_source"], "database");
-        assert_eq!(config["direct_urls"], json!(["https://home.example"]));
 
         // An empty relay list clears the setting.
         let reply = app

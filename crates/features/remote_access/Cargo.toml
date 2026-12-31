@@ -32,8 +32,6 @@ mydia_p2p_core = { path = "../../shared/mydia_p2p_core" }
 mydia-settings = { path = "../settings" }
 mydia-streaming = { path = "../streaming" }
 mydia-system = { path = "../system" }
-# Interface addresses for direct URLs; already in the tree through iroh.
-netdev = { version = "0.48", default-features = false }
 rand.workspace = true
 rustls.workspace = true
 sea-orm.workspace = true

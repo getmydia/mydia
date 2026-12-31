@@ -49,7 +49,7 @@ Before 1.0 these were `SECRET_KEY_BASE` and `GUARDIAN_SECRET_KEY`. See
 |----------|-------------|---------|
 | `URL_HOST` | Public hostname for the application | `localhost` |
 | `PORT` | HTTP server port (also used for URL generation) | `4000` |
-| `HTTPS_PORT` | HTTPS server port (also used for URL generation) | `4443` |
+| `HTTPS_PORT` | HTTPS server port | `4443` |
 | `ACME_DOMAIN` | Domain name to get a trusted HTTPS certificate for, from Let's Encrypt. Public port 443 has to reach `HTTPS_PORT`. Setting it accepts the certificate authority's terms. See [HTTPS With Your Own Domain](../how-to/https-certificate.md) | (unset) |
 | `ACME_DIRECTORY_URL` | Another ACME certificate authority, or Let's Encrypt's staging service | Let's Encrypt |
 | `MYDIA_TAILSCALE_ENABLED` | Experimental: connect the server to your Tailscale network, to open the web interface from anywhere. The same as **Connect Tailscale** under **Admin › System › Settings**, which also shows the link to approve the server. See [Use Mydia Over Tailscale](../how-to/tailscale.md#connect-mydia-itself-experimental) | `false` |
@@ -64,14 +64,6 @@ Before 1.0 these were `SECRET_KEY_BASE` and `GUARDIAN_SECRET_KEY`. See
     regardless of what you set here. If you serve Mydia over plain http, set
     `OIDC_REDIRECT_URI` explicitly. See
     [SSO / OIDC](../how-to/sso-oidc.md#redirect-uri).
-
-### Port Configuration Notes
-
-The `PORT` and `HTTPS_PORT` environment variables serve dual purposes:
-1. **Server binding** - The ports on which the HTTP and HTTPS servers listen
-2. **URL generation** - Used to generate direct access URLs (e.g., sslip.io URLs for remote access)
-
-This simplifies configuration by eliminating the need for separate port variables for URL generation.
 
 ## Media Library
 
@@ -623,10 +615,7 @@ For PostgreSQL deployments. Every image supports both databases:
 |----------|-------------|---------|
 | `P2P_KEYPAIR_PATH` | Path to store the P2P keypair for persistent node identity | `/config/p2p_keypair.bin`; outside a container, `p2p_keypair.bin` in the data directory |
 | `P2P_BIND_PORT` | UDP port for direct peer-to-peer connections (enables hole punching) | Random |
-
-| `EXTERNAL_URL` | Address players can reach this server at directly, such as `https://mydia.example.com`, offered to them first | - |
-| `ADDITIONAL_DIRECT_URLS` | More such addresses, comma-separated | - |
-| `PUBLIC_IP_ENABLED` | Look up the server's public IP address and offer it to players too. `false` or `0` turns it off | `true` |
+| `PUBLIC_IP_ENABLED` | Look up the server's public IP address and add it to the addresses paired players connect to. `false` or `0` turns it off | `true` |
 
 !!! note
     Keep the keypair file with your backups. Without it the node ID changes and paired devices can't reconnect.
