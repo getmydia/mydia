@@ -316,6 +316,8 @@ struct Torrent {
     /// Name, length and bytes had.
     files: Vec<(String, u64, u64)>,
     fail: bool,
+    /// What its `.torrent` file says; `None` when it cannot be read.
+    private: Option<bool>,
 }
 
 #[derive(Clone)]
@@ -323,6 +325,8 @@ struct Rqbit {
     folder: PathBuf,
     torrents: Arc<Mutex<HashMap<String, Torrent>>>,
     calls: Arc<Mutex<Vec<String>>>,
+    /// Added right after the next listing.
+    next: Arc<Mutex<Option<(String, Torrent)>>>,
 }
 
 fn details(rqbit: &Rqbit, id: &str, torrent: &Torrent) -> Value {
@@ -364,7 +368,7 @@ async fn list(State(rqbit): State<Rqbit>, headers: HeaderMap) -> Result<Json<Val
     {
         return Err(StatusCode::UNAUTHORIZED);
     }
-    let torrents = rqbit.torrents.lock().unwrap();
+    let mut torrents = rqbit.torrents.lock().unwrap();
     let all: Vec<Value> = torrents
         .iter()
         .map(|(id, torrent)| {
@@ -374,7 +378,20 @@ async fn list(State(rqbit): State<Rqbit>, headers: HeaderMap) -> Result<Json<Val
             one
         })
         .collect();
+    torrents.extend(rqbit.next.lock().unwrap().take());
     Ok(Json(json!({ "torrents": all })))
+}
+
+async fn torrent_file(
+    State(rqbit): State<Rqbit>,
+    Path(id): Path<String>,
+) -> Result<&'static str, StatusCode> {
+    let torrents = rqbit.torrents.lock().unwrap();
+    match torrents.get(&id).and_then(|torrent| torrent.private) {
+        Some(true) => Ok("d4:infod4:name1:a7:privatei1eee"),
+        Some(false) => Ok("d4:infod4:name1:aee"),
+        None => Err(StatusCode::NOT_FOUND),
+    }
 }
 
 async fn one(
@@ -432,6 +449,7 @@ impl Rig {
             folder: "/dl".into(),
             torrents: Arc::default(),
             calls: Arc::default(),
+            next: Arc::default(),
         };
         Self::with(ctx, rqbit).await
     }
@@ -441,6 +459,7 @@ impl Rig {
             .route("/torrents", get(list))
             .route("/torrents/{id}", get(one))
             .route("/torrents/{id}/stats/v1", get(one_stats))
+            .route("/torrents/{id}/metadata", get(torrent_file))
             .route("/torrents/{id}/{action}", post(action))
             .with_state(rqbit.clone());
         let url = spawn_router(app).await;
@@ -543,6 +562,7 @@ fn downloading(files: &[(&str, u64, u64)]) -> Torrent {
             .map(|(name, length, had)| ((*name).to_owned(), *length, *had))
             .collect(),
         fail: false,
+        private: Some(false),
     }
 }
 
@@ -885,6 +905,7 @@ async fn finished_files_of_a_running_download_are_imported_early() {
             folder: dir.path().to_path_buf(),
             torrents: Arc::default(),
             calls: Arc::default(),
+            next: Arc::default(),
         };
         let rig = Rig::with(ctx(backend).await, rqbit).await;
         rig.put(
@@ -1102,6 +1123,57 @@ async fn a_released_torrent_waits_for_its_tracker_and_a_new_import_keeps_it() {
     assert_eq!(sweep(&rig).await, [(id, RemovalResult::Removed)]);
 }
 
+#[tokio::test]
+async fn a_released_torrent_with_unknown_rules_goes_only_when_it_is_public() {
+    let rig = Rig::new(ctx(mydia_db::Backend::Sqlite).await).await;
+    let id = rig
+        .download(HASH, json!({ "matched_from_client": true }))
+        .await;
+    rig.mark_imported(id).await;
+    files_deleted(&rig, "Built-in", &[HASH]).await;
+    for private in [Some(true), None] {
+        let torrent = Torrent {
+            private,
+            ..seeding(9.0)
+        };
+        rig.put(HASH, torrent);
+        assert_eq!(sweep(&rig).await, [(id, RemovalResult::StillSeeding)]);
+    }
+    rig.put(HASH, seeding(0.0));
+    assert_eq!(sweep(&rig).await, [(id, RemovalResult::Removed)]);
+}
+
+#[tokio::test]
+async fn a_released_torrent_stays_while_it_is_imported_again() {
+    let rig = Rig::new(ctx(mydia_db::Backend::Sqlite).await).await;
+    rig.put(HASH, seeding(1.0));
+    let id = rig.download(HASH, json!({})).await;
+    rig.mark_imported(id).await;
+    let row = rig.service().get_download(id).await.unwrap().unwrap();
+    rig.service()
+        .update_download(row, |row| {
+            row.match_status = Set(Some("partial_pack".to_owned()));
+        })
+        .await
+        .unwrap();
+    files_deleted(&rig, "Built-in", &[HASH]).await;
+    // The monitor read the row before the operator asked for the import.
+    let before = rig.service().pending_client_removals().await.unwrap();
+    assert_eq!(before.len(), 1);
+    let row = rig.service().get_download(id).await.unwrap().unwrap();
+    rig.service().requeue_import(row).await.unwrap();
+    let configs = rig.service().list_client_configs().await.unwrap();
+    let result = rig
+        .service()
+        .finish_pending_client_removal(&before[0], &configs)
+        .await
+        .unwrap();
+    assert_eq!(result, RemovalResult::Skipped);
+    assert!(!rig.calls().contains(&"delete ".to_owned()));
+    // Nor does the mark outlive the request.
+    assert!(sweep(&rig).await.is_empty());
+}
+
 struct Folder {
     dir: tempfile::TempDir,
     rig: Rig,
@@ -1115,6 +1187,7 @@ impl Folder {
             folder: dir.path().to_owned(),
             torrents: Arc::default(),
             calls: Arc::default(),
+            next: Arc::default(),
         };
         let rig = Rig::with(ctx, rqbit).await;
         rig.target(&Section {
@@ -1135,7 +1208,12 @@ impl Folder {
             if changed.is_dir() {
                 continue;
             }
-            std::fs::File::open(changed)
+            // Windows sets the time only on a file open for writing, and Unix
+            // opens no directory that way.
+            std::fs::File::options()
+                .read(true)
+                .write(changed.is_file())
+                .open(changed)
                 .unwrap()
                 .set_modified(day_ago.into())
                 .unwrap();
@@ -1165,7 +1243,8 @@ async fn files_no_torrent_owns_are_listed_and_deleted_by_name() {
     folder.write("Owned/a.mkv", 10);
     folder.write("b.mkv", 5);
     folder.write(".hidden", 5);
-    folder.write("Old/one.mkv", 30);
+    let twice = folder.write("Old/one.mkv", 30);
+    std::fs::hard_link(&twice, folder.dir.path().join("Old/again.mkv")).unwrap();
     let linked = folder.write("Old/two.mkv", 20);
     std::fs::hard_link(&linked, folder.dir.path().join(".library-copy")).unwrap();
     let stray = folder.write("stray.mkv", 7);
@@ -1199,6 +1278,48 @@ async fn files_no_torrent_owns_are_listed_and_deleted_by_name() {
     assert!(!folder.dir.path().join("Old").exists());
     assert!(stray.exists() && fresh.exists());
     assert!(folder.dir.path().join("Owned/a.mkv").exists());
+}
+
+#[tokio::test]
+async fn a_file_that_a_new_torrent_took_over_is_not_deleted() {
+    let folder = Folder::new().await;
+    let stray = folder.write("Pack/a.mkv", 7);
+    let taken = downloading(&[("Pack/a.mkv", 7, 7)]);
+    *folder.rig.rqbit.next.lock().unwrap() = Some((HASH.to_owned(), taken));
+    let chosen = DeleteLeftovers {
+        torrents: Vec::new(),
+        files: vec!["Pack".to_owned()],
+    };
+    let deleted = folder.rig.service().delete_leftovers(&chosen).await;
+    let deleted = deleted.unwrap();
+    assert_eq!((deleted.files, deleted.failed), (0, chosen.files));
+    assert!(stray.exists());
+}
+
+#[tokio::test]
+async fn each_leftover_torrent_counts_its_own_files() {
+    let folder = Folder::new().await;
+    let rig = &folder.rig;
+    folder.write("Pack/a.mkv", 10);
+    let second = folder.write("Pack/b.mkv", 20);
+    std::fs::hard_link(&second, folder.dir.path().join("Pack/c.mkv")).unwrap();
+    let private = Torrent {
+        private: Some(true),
+        ..downloading(&[("Pack/a.mkv", 10, 10)])
+    };
+    rig.put("a", private);
+    rig.put("b", downloading(&[("Pack/b.mkv", 20, 20)]));
+    for id in ["a", "b"] {
+        let id = rig.download(id, json!({})).await;
+        rig.mark_imported(id).await;
+    }
+    let torrents = rig.service().leftovers().await.unwrap().torrents;
+    let seen: Vec<_> = torrents.iter().map(|t| (t.size, t.must_seed)).collect();
+    // The private one's rules are unknown.
+    assert_eq!(seen, [(20, false), (10, true)]);
+    // The other link stays.
+    #[cfg(unix)]
+    assert_eq!(torrents[0].reclaimable, 0);
 }
 
 #[tokio::test]

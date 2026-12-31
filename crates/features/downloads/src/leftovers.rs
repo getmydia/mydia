@@ -40,7 +40,8 @@ pub struct LeftoverTorrent {
     /// The part of `size` that deleting frees: a file hardlinked elsewhere
     /// frees nothing.
     pub reclaimable: u64,
-    /// Its tracker still asks for seeding.
+    /// Its tracker still asks for seeding, or may: its rules are unknown and
+    /// the torrent is not known to be public.
     pub must_seed: bool,
 }
 
@@ -111,39 +112,87 @@ fn entry_of(root: &Path, path: &Path) -> Option<String> {
     }
 }
 
+/// A file's identity and how many links it has; one where that is not known.
 #[cfg(unix)]
-fn hardlinked(metadata: &std::fs::Metadata) -> bool {
-    std::os::unix::fs::MetadataExt::nlink(metadata) > 1
+fn links(metadata: &std::fs::Metadata) -> ((u64, u64), u64) {
+    use std::os::unix::fs::MetadataExt as _;
+    ((metadata.dev(), metadata.ino()), metadata.nlink())
 }
 
 #[cfg(not(unix))]
-fn hardlinked(_metadata: &std::fs::Metadata) -> bool {
-    false
+fn links(_metadata: &std::fs::Metadata) -> ((u64, u64), u64) {
+    ((0, 0), 1)
 }
 
-/// Adds up `path` without following links.
-fn measure(path: &Path) -> std::io::Result<Entry> {
-    let metadata = std::fs::symlink_metadata(path)?;
-    let mut entry = Entry {
-        folder: metadata.is_dir(),
+/// The hardlinked files among those measured: length, links, and links seen.
+#[derive(Default)]
+struct Hardlinks(HashMap<(u64, u64), (u64, u64, u64)>);
+
+impl Hardlinks {
+    /// The bytes that deleting everything measured frees: those of the files
+    /// with no link anywhere else.
+    fn reclaimable(&self) -> u64 {
+        self.0
+            .values()
+            .filter(|(_, links, seen)| seen >= links)
+            .map(|(length, ..)| length)
+            .sum()
+    }
+}
+
+/// Adds up `paths` without following links, each file once.
+fn measure<'a>(paths: impl IntoIterator<Item = &'a Path>) -> std::io::Result<Entry> {
+    let mut total = Entry {
+        folder: false,
         size: 0,
         reclaimable: 0,
-        modified: metadata.modified().ok(),
+        modified: None,
     };
-    if entry.folder {
+    let mut hardlinks = Hardlinks::default();
+    for path in paths {
+        total.folder = add(path, &mut total, &mut hardlinks)?;
+    }
+    total.reclaimable += hardlinks.reclaimable();
+    Ok(total)
+}
+
+/// Whether `path` is a folder.
+fn add(path: &Path, total: &mut Entry, hardlinks: &mut Hardlinks) -> std::io::Result<bool> {
+    let metadata = std::fs::symlink_metadata(path)?;
+    total.modified = total.modified.max(metadata.modified().ok());
+    if metadata.is_dir() {
         for child in std::fs::read_dir(path)? {
-            let child = measure(&child?.path())?;
-            entry.size += child.size;
-            entry.reclaimable += child.reclaimable;
-            entry.modified = entry.modified.max(child.modified);
+            add(&child?.path(), total, hardlinks)?;
         }
-    } else if metadata.is_file() {
-        entry.size = metadata.len();
-        if !hardlinked(&metadata) {
-            entry.reclaimable = metadata.len();
+        return Ok(true);
+    }
+    if metadata.is_file() {
+        let length = metadata.len();
+        let (id, count) = links(&metadata);
+        if count > 1 {
+            let link = hardlinks.0.entry(id).or_insert((length, count, 0));
+            if link.2 == 0 {
+                total.size += length;
+            }
+            link.2 += 1;
+        } else {
+            total.size += length;
+            total.reclaimable += length;
         }
     }
-    Ok(entry)
+    Ok(false)
+}
+
+/// Adds up a torrent's own files; ones that are gone count nothing.
+fn measure_torrent(status: &DownloadStatus) -> std::io::Result<Entry> {
+    let files: Vec<PathBuf> = status
+        .files
+        .iter()
+        .flatten()
+        .map(|file| to_native(file))
+        .filter(|file| file.exists())
+        .collect();
+    measure(files.iter().map(PathBuf::as_path))
 }
 
 /// The folder's entries by name. Left out: hidden ones, one that cannot be
@@ -158,7 +207,7 @@ fn read_entries(root: &Path) -> std::io::Result<HashMap<String, Entry>> {
         if name.starts_with('.') {
             continue;
         }
-        match measure(&child.path()) {
+        match measure([child.path().as_path()]) {
             Ok(entry) => {
                 entries.insert(name, entry);
             }
@@ -201,24 +250,21 @@ impl Downloads {
         let path = config.download_directory.clone().unwrap_or_default();
         let root = resolved(&path);
         // Before the torrents: one added in between is then in their list.
-        let mut entries = {
+        let entries = {
             let root = root.clone();
             blocking(move || read_entries(&root)).await?
         };
         let statuses = adapter_for(config.client_type)
             .list_torrents(&self.adapter_config(config), &ListOptions::default())
             .await?;
-        let owned = self.owned_entries(config, &root, &statuses).await?;
-        let torrents = self.leftover_torrents(&statuses, &owned, &entries).await?;
+        let torrents = self.leftover_torrents(config, &statuses).await?;
 
         let shared_with = self.shared_with(&configs, &root).await?;
         let files = if shared_with.is_some() {
             Vec::new()
         } else {
-            let owned: HashSet<&String> = owned.values().flatten().collect();
-            let used = self.used_entries(&configs, &root).await?;
-            entries.retain(|name, _| !owned.contains(name) && !used.contains(name));
-            settled(entries, self.now())
+            self.leftover_files(&configs, config, &root, &statuses, entries)
+                .await?
         };
         Ok(Leftovers {
             path,
@@ -228,18 +274,51 @@ impl Downloads {
         })
     }
 
-    /// The entries of the folder each torrent keeps its files in, by torrent.
+    /// The `entries` that neither a torrent nor anything else uses.
+    async fn leftover_files(
+        &self,
+        configs: &[ClientConfig],
+        config: &ClientConfig,
+        root: &Path,
+        statuses: &[DownloadStatus],
+        mut entries: HashMap<String, Entry>,
+    ) -> Result<Vec<LeftoverFile>, DownloadsError> {
+        let owned = self.owned_entries(config, root, statuses).await?;
+        let used = self.used_entries(configs, root).await?;
+        entries.retain(|name, _| !owned.contains(name) && !used.contains(name));
+        Ok(settled(entries, self.now()))
+    }
+
+    /// Whether `name` is still a leftover file: a torrent added since the
+    /// listing may have started to use it.
+    async fn still_left(&self, root: &Path, name: &str) -> Result<bool, DownloadsError> {
+        let configs = self.list_client_configs().await?;
+        let Some(config) = configs.iter().find(|config| config.name == BUILT_IN_NAME) else {
+            return Ok(false);
+        };
+        let path = root.join(name);
+        let entry = blocking(move || measure([path.as_path()])).await?;
+        let statuses = adapter_for(config.client_type)
+            .list_torrents(&self.adapter_config(config), &ListOptions::default())
+            .await?;
+        let entries = HashMap::from([(name.to_owned(), entry)]);
+        let left = self
+            .leftover_files(&configs, config, root, &statuses, entries)
+            .await?;
+        Ok(!left.is_empty())
+    }
+
+    /// The entries of the folder that torrents keep files in.
     async fn owned_entries(
         &self,
         config: &ClientConfig,
         root: &Path,
         statuses: &[DownloadStatus],
-    ) -> Result<HashMap<String, HashSet<String>>, DownloadsError> {
+    ) -> Result<HashSet<String>, DownloadsError> {
         let adapter = adapter_for(config.client_type);
-        let mut owned = HashMap::new();
+        let mut names = HashSet::new();
         for status in statuses {
             let folder = resolved(&status.save_path);
-            let mut names = HashSet::new();
             if let Some(name) = entry_of(root, &folder) {
                 names.insert(name);
             } else if root.starts_with(&folder) {
@@ -255,16 +334,14 @@ impl Downloads {
                         .filter_map(|file| entry_of(root, &folder.join(to_native(&file.path)))),
                 );
             }
-            owned.insert(status.id.clone(), names);
         }
-        Ok(owned)
+        Ok(names)
     }
 
     async fn leftover_torrents(
         &self,
+        config: &ClientConfig,
         statuses: &[DownloadStatus],
-        owned: &HashMap<String, HashSet<String>>,
-        entries: &HashMap<String, Entry>,
     ) -> Result<Vec<LeftoverTorrent>, DownloadsError> {
         let rows = downloads::Entity::find()
             .filter(downloads::Column::DownloadClient.eq(BUILT_IN_NAME))
@@ -293,32 +370,23 @@ impl Downloads {
             .torrent_pairs_with_live_files(&pairs)
             .await
             .map_err(|error| DownloadsError::internal(error.to_string()))?;
-        let mut torrents: Vec<LeftoverTorrent> = candidates
-            .into_iter()
-            .filter(|(_, status)| !in_library.contains(&pair(status)))
-            .map(|(row, status)| {
-                let on_disk = owned
-                    .get(&status.id)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|name| entries.get(name));
-                let (size, reclaimable) = on_disk.fold((0, 0), |(size, reclaimable), entry| {
-                    (size + entry.size, reclaimable + entry.reclaimable)
-                });
-                LeftoverTorrent {
-                    id: row.id.0,
-                    title: row.title.clone(),
-                    size,
-                    reclaimable,
-                    must_seed: !crate::client_removal::terms_met(
-                        row,
-                        Some(status),
-                        None,
-                        self.now(),
-                    ),
-                }
-            })
-            .collect();
+        let mut torrents = Vec::new();
+        for (row, status) in candidates {
+            if in_library.contains(&pair(status)) {
+                continue;
+            }
+            let files = status.clone();
+            let on_disk = blocking(move || measure_torrent(&files)).await?;
+            let may_go = crate::client_removal::terms_met(row, Some(status), None, self.now())
+                && self.tracker_rules_known(row, config).await;
+            torrents.push(LeftoverTorrent {
+                id: row.id.0,
+                title: row.title.clone(),
+                size: on_disk.size,
+                reclaimable: on_disk.reclaimable,
+                must_seed: !may_go,
+            });
+        }
         torrents.sort_by(|a, b| b.size.cmp(&a.size).then_with(|| a.title.cmp(&b.title)));
         Ok(torrents)
     }
@@ -441,13 +509,19 @@ impl Downloads {
     ) -> Result<DeletedLeftovers, DownloadsError> {
         let leftovers = self.leftovers().await?;
         let mut deleted = DeletedLeftovers::default();
-        let root = to_native(&leftovers.path);
+        let root = resolved(&leftovers.path);
         for file in leftovers.files {
             if !chosen.files.contains(&file.name) {
                 continue;
             }
             let path = root.join(&file.name);
-            match blocking(move || delete_entry(&path)).await {
+            // Deleting the ones before it can take long.
+            let left = match self.still_left(&root, &file.name).await {
+                Ok(true) => blocking(move || delete_entry(&path)).await,
+                Ok(false) => Err(DownloadsError::conflict("in_use")),
+                Err(error) => Err(error),
+            };
+            match left {
                 Ok(()) => {
                     tracing::info!(name = %file.name, "Deleted a leftover download");
                     deleted.files += 1;

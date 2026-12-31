@@ -402,6 +402,29 @@ fn parse_torrent_files(details: &Value, stats: &Value) -> Vec<TorrentFile> {
         .collect()
 }
 
+/// Whether the torrent is private, from its `.torrent` file: rqbit's listing
+/// does not say. `None` when that cannot be told.
+pub(crate) async fn is_private(config: &AdapterConfig, client_id: &str) -> Option<bool> {
+    let url = endpoint(config, &format!("/torrents/{client_id}/metadata"));
+    match send(config, http::request(Method::Get, url)).await {
+        Ok(reply) if (200..300).contains(&reply.status) => {
+            super::torrent_hash::private_flag(&reply.body)
+        }
+        Ok(reply) => {
+            tracing::warn!(
+                client_id,
+                status = reply.status,
+                "Could not read a torrent's file"
+            );
+            None
+        }
+        Err(error) => {
+            tracing::warn!(client_id, %error, "Could not read a torrent's file");
+            None
+        }
+    }
+}
+
 async fn control(config: &AdapterConfig, client_id: &str, action: &str) -> Result<(), ClientError> {
     let request = http::request(
         Method::Post,

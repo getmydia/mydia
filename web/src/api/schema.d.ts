@@ -10748,7 +10748,10 @@ export interface components {
              * @description The download's id.
              */
             id: string;
-            /** @description Its tracker still asks for seeding. */
+            /**
+             * @description Its tracker still asks for seeding, or may: its rules are unknown and
+             *     the torrent is not known to be public.
+             */
             must_seed: boolean;
             /**
              * Format: int64

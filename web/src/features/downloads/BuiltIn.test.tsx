@@ -190,6 +190,41 @@ test("built_in_panel_lists_and_deletes_the_leftovers", async () => {
   });
 });
 
+test("a_leftover_that_left_the_list_is_not_deleted", async () => {
+  const torrent = (id: string) => ({
+    id,
+    title: `Torrent ${id}`,
+    size: 1,
+    reclaimable: 1,
+    must_seed: id === "gone",
+  });
+  const path = "/dl";
+  const body = { data: { path, torrents: [torrent("gone"), torrent("kept")], files: [] } };
+  const calls = stubApi({
+    "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+    "GET /api/v1/accounts/me": { body: user("admin") },
+    "GET /api/v1/downloads/clients": { body: { data: [] } },
+    "GET /api/v1/downloads/built-in": { body: { data: RUNNING } },
+    "GET /api/v1/downloads/built-in/leftovers": () => ({ body: structuredClone(body) }),
+    "POST /api/v1/downloads/built-in/leftovers/delete": {
+      body: { torrents: 1, files: 0, failed: [] },
+    },
+  });
+  const { queryClient } = renderApp("/admin/clients");
+  await waitFor(() => expect(el("built-in-leftovers")).not.toBeNull());
+  click("built-in-leftovers");
+  fireEvent.click(await screen.findByRole("checkbox", { name: /Torrent gone/ }));
+  fireEvent.click(screen.getByRole("checkbox", { name: /Torrent kept/ }));
+  body.data.torrents.shift();
+  await queryClient.invalidateQueries();
+  await waitFor(() => expect(screen.queryByText("Torrent gone")).toBeNull());
+  expect(el("leftovers-seeding-warning")).toBeNull();
+  click("leftovers-delete");
+  await screen.findByText("Deleting 1 leftover");
+  const sent = calls.find((call) => call.path.endsWith("/leftovers/delete"));
+  expect(sent?.body).toEqual({ torrents: ["kept"], files: [] });
+});
+
 test("built_in_leftovers_say_why_files_are_not_listed", async () => {
   clientsPage(RUNNING, {
     "GET /api/v1/downloads/built-in/leftovers": {

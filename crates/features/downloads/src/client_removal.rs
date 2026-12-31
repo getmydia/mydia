@@ -9,12 +9,14 @@
 //!
 //! A torrent of the built-in client whose library files were all deleted for
 //! good is released ([`Downloads::release_torrent`]): it goes the same way
-//! with Remove After Import off too, held to its tracker's terms only.
+//! with Remove After Import off too, held to its tracker's terms only. When those
+//! are unknown it goes only if it is known to be public.
 
 use chrono::{DateTime, Utc};
 use mydia_db::types::UtcSeconds;
 use mydia_library::Library;
 use mydia_library::hooks::ClientTorrentRef;
+use mydia_library::imports::{MEDIA_IMPORT, MEDIA_REMATCH};
 use sea_orm::{ColumnTrait as _, Condition, EntityTrait as _, QueryFilter as _, Set};
 use serde_json::json;
 
@@ -27,7 +29,7 @@ use crate::settings::BUILT_IN_NAME;
 
 /// When the last library file of a built-in client's download was deleted for
 /// good (download metadata).
-const RELEASED: &str = "library_files_deleted_at";
+pub(crate) const RELEASED: &str = "library_files_deleted_at";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RemovalResult {
@@ -209,6 +211,9 @@ impl Downloads {
         // Read again: the release may have been imported once more since.
         if released(download) {
             if !self.in_library(download).await? {
+                if !self.tracker_rules_known(download, config).await {
+                    return Ok(RemovalResult::StillSeeding);
+                }
                 return self.remove_when_ready(download, config, None, false).await;
             }
             self.put_metadata_key(download.id.0, RELEASED, serde_json::Value::Null)
@@ -227,6 +232,45 @@ impl Downloads {
             download.download_client.as_deref(),
             self.built_in.seeding_target(),
         )
+    }
+
+    /// Whether [`terms_met`] can be trusted for a built-in client's torrent:
+    /// its terms were recorded, or it is public. One that was adopted, or that
+    /// an indexer said nothing about, may be private with rules of its own.
+    pub(crate) async fn tracker_rules_known(
+        &self,
+        download: &downloads::Model,
+        config: &ClientConfig,
+    ) -> bool {
+        let metadata = crate::blacklist::download_metadata(download);
+        let public = metadata
+            .pointer("/tracker_terms/private")
+            .and_then(serde_json::Value::as_bool)
+            == Some(false);
+        if public || crate::seeding_goal::goal_applies(&metadata) {
+            return true;
+        }
+        let Some(client_id) = download.download_client_id.as_deref() else {
+            return false;
+        };
+        crate::clients::rqbit::is_private(&self.adapter_config(config), client_id).await
+            == Some(false)
+    }
+
+    /// Whether a released torrent's files are needed after all: a library file
+    /// came from it again, or an import or re-match of it waits or runs.
+    async fn wanted_again(&self, download: &downloads::Model) -> Result<bool, DownloadsError> {
+        for worker in [MEDIA_IMPORT.name, MEDIA_REMATCH.name] {
+            let live = self.jobs.live_jobs(worker).await?;
+            if live
+                .iter()
+                .any(|job| crate::import_jobs::is_for_download(job, download.id.0))
+            {
+                return Ok(true);
+            }
+        }
+        // After the jobs: one that ended in between left its file here.
+        self.in_library(download).await
     }
 
     /// Whether a library file, in the trash or not, came from this download's
@@ -344,6 +388,10 @@ impl Downloads {
             } else {
                 RemovalResult::StillSeeding
             });
+        }
+        // Last, so an import asked for during the checks above is seen.
+        if released(download) && self.wanted_again(download).await? {
+            return Ok(RemovalResult::Skipped);
         }
         match adapter
             .remove_torrent(

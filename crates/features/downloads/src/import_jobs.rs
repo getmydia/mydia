@@ -10,6 +10,7 @@ use uuid::Uuid;
 
 use mydia_db::types::{DbUuid, UtcSeconds};
 
+use crate::client_removal::RELEASED;
 use crate::entities::downloads;
 use crate::error::DownloadsError;
 use crate::service::Downloads;
@@ -42,6 +43,17 @@ pub(crate) fn clear_import_failure(active: &mut downloads::ActiveModel) {
     active.import_failed_at = Set(None);
 }
 
+/// Someone wants the torrent's files again, so it no longer goes because its
+/// library files were deleted.
+fn keep_torrent(active: &mut downloads::ActiveModel) {
+    let metadata = active.metadata.try_as_ref().and_then(Option::as_deref);
+    if let Some(Ok(Value::Object(mut metadata))) = metadata.map(serde_json::from_str)
+        && metadata.remove(RELEASED).is_some()
+    {
+        active.metadata = Set(Some(Value::Object(metadata).to_string()));
+    }
+}
+
 impl Downloads {
     /// Applies `change` to `row` and queues `worker` with `args` in one step,
     /// in place of a waiting job for the same download. While such a job is
@@ -64,6 +76,7 @@ impl Downloads {
         let jobs = self.jobs.clone();
         let mut active = row.into_active_model();
         change(&mut active);
+        keep_torrent(&mut active);
         active.updated_at = Set(UtcSeconds::new(self.now()));
         let updated = self
             .db

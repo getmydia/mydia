@@ -24,8 +24,17 @@ export function LeftoversModal({
   const [torrents, setTorrents] = useState<ReadonlySet<string>>(new Set());
   const [files, setFiles] = useState<ReadonlySet<string>>(new Set());
 
+  const data = query.data;
+  // Only what the list still shows: a refresh can drop a ticked one.
+  const chosenTorrents = data?.torrents.filter((torrent) => torrents.has(torrent.id)) ?? [];
+  const chosenFiles = data?.files.filter((file) => files.has(file.name)) ?? [];
+
   const remove = useMutation({
-    mutationFn: () => deleteLeftovers([...torrents], [...files]),
+    mutationFn: () =>
+      deleteLeftovers(
+        chosenTorrents.map((torrent) => torrent.id),
+        chosenFiles.map((file) => file.name),
+      ),
     onSuccess: (deleted) => {
       const count = deleted.torrents + deleted.files;
       if (deleted.failed.length > 0) {
@@ -46,14 +55,8 @@ export function LeftoversModal({
     onSettled: () => queryClient.invalidateQueries({ queryKey: downloadsKeys.all }),
   });
 
-  const data = query.data;
-  const chosen = data
-    ? [
-        ...data.torrents.filter((torrent) => torrents.has(torrent.id)),
-        ...data.files.filter((file) => files.has(file.name)),
-      ]
-    : [];
-  const mustSeed = data?.torrents.some((torrent) => torrents.has(torrent.id) && torrent.must_seed);
+  const chosen = [...chosenTorrents, ...chosenFiles];
+  const mustSeed = chosenTorrents.some((torrent) => torrent.must_seed);
   const freed = chosen.reduce((sum, item) => sum + item.reclaimable, 0);
 
   return (
