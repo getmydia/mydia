@@ -1,13 +1,22 @@
 //! Pairing claim codes (`RemoteAccess.generate_claim_code/2`,
-//! `PairingClaim`): a short code a signed-in user shows a new player, sealed
-//! for the metadata relay so manual entry can find this node, and swept once
-//! expired.
+//! `PairingClaim`): a short code a signed-in user shows a new player, published
+//! so that typing it finds this node, and swept once expired.
 //!
-//! The code is made here, never by the relay. The relay only receives a
-//! blinded lookup key and a sealed blob (`mydia_p2p_core::pairing_seal`), so
-//! it reads neither the code nor the node address. Registering with it is
-//! best effort: QR pairing dials the node address directly, so a relay
-//! outage gives a claim with `relay_registered: false` rather than none.
+//! The code is made here and never sent anywhere. What it leads to is
+//! published in two ways, both readable only with the code:
+//!
+//! - as a public record that needs no Mydia service
+//!   (`mydia_p2p_core::pairing_lookup`, unlike Elixir), which players look for
+//!   first;
+//! - to the metadata relay, as Elixir does (`mydia_p2p_core::pairing_seal`),
+//!   for players released before the public record. Those on a TV have room
+//!   for six characters only and submit at the sixth, so the first
+//!   [`SHORT_CODE_LENGTH`] are registered as a code of their own, and
+//!   [`crate::pairing`] accepts them. The relay limits guesses; the public
+//!   record does not, so the short form is never published there.
+//!
+//! Both are best effort: QR pairing dials the node address directly, so with
+//! neither the claim has `typed_code: false`.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -20,10 +29,12 @@ use mydia_db::Db;
 use mydia_db::types::{DbUuid, UtcSeconds};
 use mydia_http::AppState;
 use mydia_net::Client;
-use mydia_p2p_core::pairing_seal::{self, ClaimPayload};
+use mydia_p2p_core::pairing_lookup;
+use mydia_p2p_core::pairing_seal::{self, ClaimPayload, SealedClaim};
 use rand::RngCore as _;
 use sea_orm::{ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, QueryFilter as _, Set};
 use serde_json::json;
+use tokio::task::JoinHandle;
 use uuid::Uuid;
 
 use crate::config::{RemoteAccess, RemoteAccessError};
@@ -34,9 +45,21 @@ use crate::relays;
 /// (`@code_chars`).
 pub const CODE_ALPHABET: &[u8] = b"ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
-/// Characters in a code (`@code_length`): about 30 bits, the whole
-/// security bound of the sealed relay entry.
-pub const CODE_LENGTH: usize = 6;
+/// Characters in a code: about 40 bits, the whole security bound of the
+/// published entries. Elixir's codes have 6, which is too few for a record
+/// anybody may guess at (`mydia_p2p_core::pairing_lookup`).
+pub const CODE_LENGTH: usize = 8;
+const _: () = assert!(CODE_LENGTH >= pairing_lookup::MIN_CODE_LEN);
+
+/// How much of a code a TV player released before 8-character codes can
+/// enter: the length of Elixir's codes.
+pub const SHORT_CODE_LENGTH: usize = 6;
+
+/// The part of `code` such a player sends; `None` when that is all of it.
+pub fn short_code(code: &str) -> Option<&str> {
+    code.get(..SHORT_CODE_LENGTH)
+        .filter(|s| s.len() < code.len())
+}
 
 /// How long a claim lives (`@claim_ttl_seconds`).
 pub const CLAIM_TTL: TimeDelta = TimeDelta::seconds(300);
@@ -54,9 +77,9 @@ pub struct ClaimCode {
     pub code: String,
     /// Whole seconds, as stored.
     pub expires_at: DateTime<Utc>,
-    /// Whether the relay accepted the sealed claim (answered 204). False
-    /// means QR pairing works but typing the code does not.
-    pub relay_registered: bool,
+    /// Whether typing the code works: the public record is out, or the relay
+    /// accepted the sealed claim (answered 204). False leaves QR pairing.
+    pub typed_code: bool,
     /// What the QR code carries besides the code.
     pub instance_id: String,
     pub node_addr: String,
@@ -160,9 +183,10 @@ impl Claims {
     /// remote access is off; needs the node's address and the instance id;
     /// seals `(code, node_addr, instance_id)`, stores the claim for
     /// [`CLAIM_TTL`], clears the p2p guess counter (so whoever burned the
-    /// last claim cannot keep the owner locked out), then registers the
-    /// sealed claim with the metadata relay (`POST <relay>/pairing/v2/claim`,
-    /// direct, no retry).
+    /// last claim cannot keep the owner locked out), then publishes the public
+    /// record and registers the sealed claim with the metadata relay
+    /// (`POST <relay>/pairing/v2/claim`, direct, no retry). It returns once
+    /// either has worked, so one that is down or slow costs nothing.
     pub async fn generate(&self, user_id: Uuid) -> Result<ClaimCode, ClaimError> {
         if !self.remote.enabled() {
             return Err(ClaimError::Disabled);
@@ -188,9 +212,9 @@ impl Claims {
             node_addr: node_addr.clone(),
             instance_id: instance_id.clone(),
         };
-        let to_seal = code.clone();
+        let (to_seal, sealing) = (code.clone(), payload.clone());
         let sealed =
-            tokio::task::spawn_blocking(move || pairing_seal::seal_claim(&to_seal, &payload))
+            tokio::task::spawn_blocking(move || pairing_seal::seal_claim(&to_seal, &sealing))
                 .await
                 .map_err(|e| ClaimError::Seal(e.to_string()))?
                 .map_err(|e| ClaimError::Seal(e.to_string()))?;
@@ -213,37 +237,65 @@ impl Claims {
 
         self.remote.guesses().reset(GUESS_BUCKET);
 
-        let relay_registered = self.register(&sealed.lookup_key, &sealed.sealed).await;
-        tracing::debug!("Pairing claim created, relay_registered={relay_registered}");
+        let relay_url = relays::metadata_relay_url(&self.config.current());
+        let registration = tokio::spawn(register(self.net.clone(), relay_url.clone(), sealed));
+        if let Some(short) = short_code(&code) {
+            let (net, short, payload) = (self.net.clone(), short.to_owned(), payload.clone());
+            tokio::spawn(async move {
+                let sealing =
+                    tokio::task::spawn_blocking(move || pairing_seal::seal_claim(&short, &payload));
+                match sealing.await {
+                    Ok(Ok(sealed)) => {
+                        register(net, relay_url, sealed).await;
+                    }
+                    failed => tracing::warn!("Could not seal the short pairing code: {failed:?}"),
+                }
+            });
+        }
+        // A task of its own: the record must go out even when the relay
+        // answers first.
+        let (remote, published_code) = (self.remote.clone(), code.clone());
+        let publication =
+            tokio::spawn(
+                async move { remote.host().publish_code(&published_code, &payload).await },
+            );
+        let typed_code = either(publication, registration).await;
+        tracing::debug!("Pairing claim created, typed_code={typed_code}");
         Ok(ClaimCode {
             code,
             expires_at: expires_at.get(),
-            relay_registered,
+            typed_code,
             instance_id,
             node_addr,
         })
     }
+}
 
-    /// `register_sealed_claim/3`: true when the relay answers 204.
-    async fn register(&self, lookup_key: &str, sealed: &str) -> bool {
-        let url = format!(
-            "{}/pairing/v2/claim",
-            relays::metadata_relay_url(&self.config.current())
-        );
-        let body = json!({ "lookup_key": lookup_key, "sealed": sealed });
-        match self.net.post_json(&url, &body, RELAY_TIMEOUT).await {
-            Ok(reply) if reply.status == 204 => true,
-            Ok(reply) => {
-                tracing::warn!(
-                    "Pairing claim registration failed with status {}",
-                    reply.status
-                );
-                false
-            }
-            Err(error) => {
-                tracing::warn!("Pairing claim registration error: {error}");
-                false
-            }
+/// Whether one of the two answers true, without waiting for the other then.
+async fn either(a: JoinHandle<bool>, b: JoinHandle<bool>) -> bool {
+    tokio::select! {
+        Ok(true) = a => true,
+        Ok(true) = b => true,
+        else => false,
+    }
+}
+
+/// `register_sealed_claim/3`: true when the relay answers 204.
+async fn register(net: Client, relay_url: String, claim: SealedClaim) -> bool {
+    let url = format!("{relay_url}/pairing/v2/claim");
+    let body = json!({ "lookup_key": claim.lookup_key, "sealed": claim.sealed });
+    match net.post_json(&url, &body, RELAY_TIMEOUT).await {
+        Ok(reply) if reply.status == 204 => true,
+        Ok(reply) => {
+            tracing::warn!(
+                "Pairing claim registration failed with status {}",
+                reply.status
+            );
+            false
+        }
+        Err(error) => {
+            tracing::warn!("Pairing claim registration error: {error}");
+            false
         }
     }
 }
@@ -269,4 +321,19 @@ pub fn spawn_startup_sweep(db: Db, clock: Arc<dyn Clock>) {
             Err(error) => tracing::warn!("Expired pairing claim cleanup failed: {error}"),
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn one_success_does_not_wait_for_the_other() {
+        let never = || tokio::spawn(std::future::pending::<bool>());
+        let says = |answer| tokio::spawn(std::future::ready(answer));
+        assert!(either(never(), says(true)).await);
+        assert!(either(says(true), never()).await);
+        assert!(either(says(false), says(true)).await);
+        assert!(!either(says(false), says(false)).await);
+    }
 }

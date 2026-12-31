@@ -17,6 +17,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use mydia_config::Config;
 use mydia_net::Client;
+use mydia_p2p_core::pairing_seal::ClaimPayload;
 use mydia_p2p_core::{
     Event, HlsRequest, HlsResponder, Host, HostConfig, LogLevel, MydiaRequest, MydiaResponse,
     PeerConnectionType, Reply,
@@ -176,7 +177,11 @@ enum Status {
     Stopped,
     Running(Arc<Host>),
     /// A test's stand-in for a ready host with this node address.
-    Simulated(String),
+    Simulated {
+        node_addr: String,
+        /// The codes "published"; `None` when that fails.
+        published: Option<Arc<Mutex<Vec<String>>>>,
+    },
 }
 
 /// The host as it is right now, for status displays.
@@ -313,7 +318,7 @@ impl P2pHost {
                     },
                 }
             }
-            Status::Simulated(node_addr) => HostSnapshot {
+            Status::Simulated { node_addr, .. } => HostSnapshot {
                 running: true,
                 relay_url: relay_url_from_node_addr(node_addr),
                 node_addr: Some(node_addr.clone()),
@@ -327,7 +332,44 @@ impl P2pHost {
     /// server.
     #[doc(hidden)]
     pub fn simulate_ready(&self, node_addr: &str) {
-        *lock(&self.status) = Status::Simulated(node_addr.to_owned());
+        *lock(&self.status) = Status::Simulated {
+            node_addr: node_addr.to_owned(),
+            published: None,
+        };
+    }
+
+    /// [`simulate_ready`](Self::simulate_ready) on a host whose codes reach the
+    /// public lookup. Returns the codes published from now on.
+    #[doc(hidden)]
+    pub fn simulate_publishing(&self, node_addr: &str) -> Arc<Mutex<Vec<String>>> {
+        let codes = Arc::<Mutex<Vec<String>>>::default();
+        *lock(&self.status) = Status::Simulated {
+            node_addr: node_addr.to_owned(),
+            published: Some(codes.clone()),
+        };
+        codes
+    }
+
+    /// Publishes where `code` leads, so that a player finds this server by the
+    /// code alone, without Mydia's relay. Whether that worked.
+    pub async fn publish_code(&self, code: &str, payload: &ClaimPayload) -> bool {
+        let host = match &*lock(&self.status) {
+            Status::Running(host) => host.clone(),
+            Status::Stopped => return false,
+            Status::Simulated { published, .. } => {
+                return published
+                    .as_ref()
+                    .map(|codes| lock(codes).push(code.to_owned()))
+                    .is_some();
+            }
+        };
+        match host.publish_pairing_code(code, payload).await {
+            Ok(()) => true,
+            Err(error) => {
+                tracing::warn!("Pairing code not published: {error}");
+                false
+            }
+        }
     }
 }
 

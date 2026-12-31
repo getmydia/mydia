@@ -484,10 +484,6 @@
     "@loginTvStepOpenDevices": {
         "description": "Second step of the pairing instructions on a TV: the path to the pairing button in the Mydia web app. Devices is an entry in the web's account menu (opened from the avatar), and Pair a new device is the button on that page. Each label must match what the web UI shows in this language: use the web's translation where it has one, and its English label where it does not."
     },
-    "loginTvStepEnterCode": "Унесите код од 6 знакова испод",
-    "@loginTvStepEnterCode": {
-        "description": "Third step of the pairing instructions on a TV: type the code with the on-screen keypad."
-    },
     "loginConnect": "Повежи се",
     "@loginConnect": {
         "description": "Button that pairs with the server using the entered claim code."

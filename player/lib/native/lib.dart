@@ -51,6 +51,11 @@ abstract class P2PHost implements RustOpaqueInterface {
   /// independence matters.
   Stream<String> eventStream();
 
+  /// The address a server published for a claim code, found without Mydia's
+  /// relay. `None` when nobody published the code; an error when the lookup
+  /// itself did not work, so the code may well be right.
+  Future<ClaimPayload?> findPairingCode({required String code});
+
   /// Get network statistics.
   FlutterNetworkStats getNetworkStats();
 

@@ -112,7 +112,6 @@
   "loginNetworkSettingsTooltip": "Configurações de relay e rede",
   "loginTvStepOpenMydia": "Abra o Mydia no celular ou no computador",
   "loginTvStepOpenDevices": "Abra o menu da sua conta → Dispositivos → Parear um novo dispositivo",
-  "loginTvStepEnterCode": "Digite abaixo o código de 6 caracteres",
   "loginConnect": "Conectar",
   "loginClear": "Limpar",
   "loginConnectTitle": "Conectar ao servidor",

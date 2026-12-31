@@ -40,6 +40,16 @@ mod imp {
         runtime().spawn(future)
     }
 
+    /// Run a long computation on this crate's own runtime, on a thread where it
+    /// holds up no task.
+    pub fn spawn_blocking<F, T>(work: F) -> tokio::task::JoinHandle<T>
+    where
+        F: FnOnce() -> T + Send + 'static,
+        T: Send + 'static,
+    {
+        runtime().spawn_blocking(work)
+    }
+
     /// Block the calling thread on `future`, on this crate's runtime. For
     /// callers that are not async, which must not be on a runtime thread.
     pub fn block_on<F: std::future::Future>(future: F) -> F::Output {
@@ -54,6 +64,6 @@ mod imp {
     pub use n0_future::task::spawn;
 }
 
-#[cfg(not(target_arch = "wasm32"))]
-pub use imp::block_on;
 pub use imp::spawn;
+#[cfg(not(target_arch = "wasm32"))]
+pub use imp::{block_on, spawn_blocking};

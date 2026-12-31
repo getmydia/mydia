@@ -73,11 +73,11 @@ pub struct RevokeDeviceResult {
 /// A pairing claim code for device pairing
 #[derive(SimpleObject)]
 pub struct ClaimCode {
-    /// The claim code (e.g., 'K7RPM2')
+    /// The claim code (e.g., 'K7RPM2XW')
     code: String,
     /// When the code expires
     expires_at: GqlDateTime,
-    /// Whether the sealed claim reached the relay. False means QR pairing works but manual code entry does not.
+    /// Whether typing the code works. False means only QR pairing does. Named for the relay, which was once the only way.
     relay_registered: bool,
 }
 
@@ -147,7 +147,7 @@ impl RemoteAccessMutation {
             Ok(claim) => Ok(Some(ClaimCode {
                 code: claim.code,
                 expires_at: GqlDateTime::secs(claim.expires_at),
-                relay_registered: claim.relay_registered,
+                relay_registered: claim.typed_code,
             })),
             Err(error) => {
                 tracing::warn!(%error, "could not generate a claim code");

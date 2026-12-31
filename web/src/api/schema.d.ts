@@ -8581,7 +8581,10 @@ export interface components {
             /** Format: date-time */
             expires_at: string;
             qr: components["schemas"]["ClaimQr"];
-            /** @description False: the relay was unreachable, so only the QR code works. */
+            /**
+             * @description False: the code could not be published, so only the QR code works.
+             *     Named for the relay, which was once the only way to publish it.
+             */
             relay_registered: boolean;
         };
         /** @description A cleanup due within the window. */

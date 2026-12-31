@@ -16,6 +16,8 @@ use tokio::sync::{mpsc, oneshot, watch};
 use crate::{
     hls::do_send_hls_request,
     logging,
+    pairing_lookup::{LookupError, PairingLookup},
+    pairing_seal::ClaimPayload,
     peers::{ConnectionId, Peers},
     request::send_request_on,
     runtime, Event, HlsRequest, HlsStreamResponse, MydiaRequest, MydiaResponse, PeerConnectionType,
@@ -194,6 +196,9 @@ pub(crate) struct Node {
     endpoint: Endpoint,
     /// Addresses learned out of band, answered to iroh's own lookups.
     address_hints: MemoryLookup,
+    /// Where pairing codes are published and looked up. `None` on a host that
+    /// stays off public servers.
+    pairing_lookup: Option<PairingLookup>,
     peers: Mutex<Peers<Connection>>,
     dials: Mutex<HashMap<EndpointId, Dial>>,
     /// The app's event channel, for requests: bounded, so a slow app is felt.
@@ -512,9 +517,15 @@ async fn bind(
     let endpoint = builder.bind().await.map_err(|e| e.to_string())?;
     let (announcements, queued) = mpsc::unbounded_channel();
     runtime::spawn(forward_announcements(queued, events.clone()));
+    let pairing_lookup = if relays.disabled {
+        None
+    } else {
+        Some(PairingLookup::public(&endpoint)?)
+    };
     Ok(Node {
         endpoint,
         address_hints,
+        pairing_lookup,
         peers: Mutex::default(),
         dials: Mutex::default(),
         events,
@@ -669,6 +680,30 @@ impl Host {
         let addr = endpoint_addr_from_json(&endpoint_addr_json)?;
         self.node().await?.address_hints.add_endpoint_info(addr);
         Ok(())
+    }
+
+    /// Publish the address `code` stands for, so that a player finds it by the
+    /// code alone (see [`crate::pairing_lookup`]).
+    pub async fn publish_pairing_code(
+        &self,
+        code: &str,
+        payload: &ClaimPayload,
+    ) -> Result<(), String> {
+        match &self.node().await?.pairing_lookup {
+            Some(lookup) => lookup.publish(code, payload).await,
+            None => Err("public lookups are off".to_owned()),
+        }
+    }
+
+    /// The address a server published for `code`.
+    pub async fn find_pairing_code(&self, code: &str) -> Result<ClaimPayload, LookupError> {
+        let node = self.node().await.map_err(LookupError::Unavailable)?;
+        match &node.pairing_lookup {
+            Some(lookup) => lookup.find(code).await,
+            None => Err(LookupError::Unavailable(
+                "public lookups are off".to_owned(),
+            )),
+        }
     }
 
     /// Publish another address peers can reach this endpoint at: `ip`, on the

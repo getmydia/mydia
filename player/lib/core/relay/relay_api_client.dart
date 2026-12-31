@@ -17,6 +17,9 @@ const String metadataRelayBaseUrl = String.fromEnvironment(
   defaultValue: 'https://relay.mydia.dev',
 );
 
+/// The length of every code stored under v1.
+const int _v1CodeLength = 6;
+
 class RelayApiClient {
   final String baseUrl;
   final http.Client _client;
@@ -64,7 +67,8 @@ class RelayApiClient {
   /// Derives a blinded lookup key from the code and fetches a sealed blob, so
   /// the relay never sees the code or the address. Falls back to the v1
   /// endpoint when the relay has no v2 entry, which happens when the server has
-  /// not been updated yet. Remove the fallback after one minor release.
+  /// not been updated yet. That one sends the code itself, so a longer code than
+  /// v1 ever had stays out of it. Remove the fallback after one minor release.
   Future<ClaimResolveResult> resolveClaimCode(String code) async {
     final keys = _pairingKeys(code);
     final lookupKey = await keys.lookupKey();
@@ -72,6 +76,9 @@ class RelayApiClient {
     final response = await _get('$baseUrl/pairing/v2/claim/$lookupKey');
 
     if (response.statusCode == 404) {
+      if (code.replaceAll(RegExp(r'[\s\-]'), '').length > _v1CodeLength) {
+        throw InvalidClaimCodeException();
+      }
       return _resolveViaV1(code);
     }
 

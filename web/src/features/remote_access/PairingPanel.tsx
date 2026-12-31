@@ -175,7 +175,7 @@ export function PairingPanel({ pairing }: { pairing: Pairing }) {
   const warm = remaining > 60;
   return claim ? (
     <div className="space-y-5 pt-4">
-      {/* The QR carries the node address, so it keeps working when relay registration failed. */}
+      {/* The QR carries the node address, so it works even when the code could not be published. */}
       <Qr claim={claim} />
       {claim.relay_registered && (
         <div className="flex items-center gap-3">
@@ -226,7 +226,7 @@ export function PairingPanel({ pairing }: { pairing: Pairing }) {
             </div>
             <p className="text-center text-xs text-base-content/70">
               {t(
-                "The relay could not be reached, so entering a code by hand will not work. Scan the QR code above instead, or try again in a moment.",
+                "This server could not publish the code, so entering it by hand will not work. Scan the QR code above instead, or check the server's internet connection and try again.",
               )}
             </p>
           </div>

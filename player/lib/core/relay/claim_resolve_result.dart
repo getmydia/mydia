@@ -7,17 +7,27 @@ class ServerNotOnlineException implements Exception {
   String toString() => message;
 }
 
-/// Result of resolving a claim code via the relay API.
+/// The server turned a pairing request down. [reason] is its own word for it,
+/// such as `:expired`.
+class PairingRefused implements Exception {
+  const PairingRefused(this.reason);
+  final String reason;
+
+  @override
+  String toString() => reason;
+}
+
+/// Where a claim code leads.
 ///
-/// Under the v2 API the relay returns a sealed blob rather than a node address,
+/// It is stored sealed, both on the public lookup and on the relay (v2 API),
 /// and the player opens it locally with keys derived from the claim code.
 class ClaimResolveResult {
   /// The server's EndpointAddr as a JSON string.
   /// Can be passed directly to P2pService.dial().
   final String nodeAddr;
 
-  /// The server's instance ID, when the relay returned a sealed v2 claim.
-  /// Null on the v1 fallback path, which carried no instance ID.
+  /// The server's instance ID, unless a v1 relay answered.
+  /// Null on that path, which carried no instance ID.
   final String? instanceId;
 
   ClaimResolveResult({required this.nodeAddr, this.instanceId});

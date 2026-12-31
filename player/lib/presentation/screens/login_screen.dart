@@ -11,6 +11,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import '../../core/auth/auth_service.dart';
 import '../../core/layout/window_chrome_inset.dart';
 import '../../core/player/input_capabilities.dart';
+import '../../core/relay/claim_code_lookup.dart' show publicClaimCodeLength;
 import '../../core/theme/colors.dart';
 import '../../core/theme/palette.dart';
 import '../../l10n/l10n.dart';
@@ -285,8 +286,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     if (code.isEmpty) return;
 
     final controller = ref.read(loginControllerProvider.notifier);
-    // No custom relay URL: the claim code resolves through the relay API and
-    // iroh's default discovery.
     await controller.pairWithClaimCode(
       code,
       reauthAccountId: widget.reauthAccountId,
@@ -296,12 +295,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   }
 
   void _handleTvCharacterPressed(String char) {
-    if (_claimCodeController.text.length < 6) {
+    if (_claimCodeController.text.length < publicClaimCodeLength) {
       final updated = _claimCodeController.text + char;
       setState(() {
         _claimCodeController.text = updated;
       });
-      if (updated.length == 6) {
+      // A server released before 8-character codes shows 6; those are sent
+      // with the Connect button.
+      if (updated.length == publicClaimCodeLength) {
         _handleClaimCodeSubmit();
       }
     }
@@ -899,7 +900,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
           const SizedBox(height: 6),
           _buildInstructionStep(2, context.l10n.loginTvStepOpenDevices),
           const SizedBox(height: 6),
-          _buildInstructionStep(3, context.l10n.loginTvStepEnterCode),
+          _buildInstructionStep(3, context.l10n.loginTvStepTypeCode),
         ],
       ),
     );
@@ -983,7 +984,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   Widget _buildTvConnectButton(LoginState loginState) {
     final palette = context.palette;
     final canConnect =
-        _claimCodeController.text.length == 6 && !loginState.isLoading;
+        _claimCodeController.text.length >= 6 && !loginState.isLoading;
     return FocusHighlight(
       onActivate: canConnect ? _handleClaimCodeSubmit : null,
       borderRadius: BorderRadius.circular(10),
@@ -1501,7 +1502,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       textInputAction: TextInputAction.done,
       inputFormatters: [
         FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9]')),
-        LengthLimitingTextInputFormatter(8),
+        LengthLimitingTextInputFormatter(publicClaimCodeLength),
         UpperCaseTextFormatter(),
       ],
       onFieldSubmitted: (_) => _handleClaimCodeSubmit(),
@@ -1512,7 +1513,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
         letterSpacing: 4,
       ),
       decoration: InputDecoration(
-        hintText: 'ABC123', // l10n-ignore: sample claim code
+        hintText: 'ABCD2345', // l10n-ignore: sample claim code
         hintStyle: TextStyle(
           color: palette.textDisabled.withValues(alpha: 0.4),
           fontSize: 22,

@@ -23,6 +23,7 @@ mod peer_files_host;
 pub mod smb;
 use crate::frb_generated::StreamSink;
 use flutter_rust_bridge::frb;
+use mydia_p2p_core::pairing_lookup::LookupError;
 use mydia_p2p_core::{
     runtime, Event, GraphQLRequest, HlsCancel, HlsRequest, HlsResponder, HlsResponseHeader,
     HlsStreamResponse, Host, HostConfig, LoadContentRequest, LogLevel, MydiaRequest, MydiaResponse,
@@ -1649,6 +1650,20 @@ impl P2pHost {
             .add_address_hint(endpoint_addr_json)
             .await
             .map_err(|e| anyhow::anyhow!("add_address_hint failed: {e}"))
+    }
+
+    /// The address a server published for a claim code, found without Mydia's
+    /// relay. `None` when nobody published the code; an error when the lookup
+    /// itself did not work, so the code may well be right.
+    pub async fn find_pairing_code(&self, code: String) -> anyhow::Result<Option<ClaimPayload>> {
+        match self.inner.find_pairing_code(&code).await {
+            Ok(payload) => Ok(Some(ClaimPayload {
+                node_addr: payload.node_addr,
+                instance_id: payload.instance_id,
+            })),
+            Err(LookupError::NotFound) => Ok(None),
+            Err(e) => Err(anyhow::anyhow!(e.to_string())),
+        }
     }
 
     /// Tell iroh the network may have changed, so it rebinds and looks for
