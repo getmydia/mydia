@@ -136,13 +136,13 @@ impl Event for DownloadGrabDuplicate {
     }
 }
 
-/// The cached scan of torrents Mydia does not manage changed
+/// The cached scan of unmatched torrents changed
 /// (`ExternalTorrents`' `:external_torrents_updated` broadcast).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-pub struct ExternalScanUpdated {}
+pub struct UnmatchedScanUpdated {}
 
-impl Event for ExternalScanUpdated {
-    const TOPIC: &'static str = "download.external_updated";
+impl Event for UnmatchedScanUpdated {
+    const TOPIC: &'static str = "download.unmatched_updated";
 
     fn audience(&self) -> Audience {
         Audience::Everyone

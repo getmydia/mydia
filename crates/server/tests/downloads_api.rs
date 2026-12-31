@@ -22,10 +22,10 @@ use mydia_core::clock::FixedClock;
 use mydia_db::harness::{TestDb, backends, execute_all};
 use mydia_db::types::{UtcMicros, UtcSeconds};
 use mydia_downloads::Downloads;
-use mydia_downloads::external_torrents::{ExternalScan, ExternalTorrent, ExternalTorrentKind};
 use mydia_downloads::history::NewDownload;
 use mydia_downloads::model::DownloadState;
 use mydia_downloads::torrent_matcher::CandidateSuggestion;
+use mydia_downloads::unmatched::{UnmatchedScan, UnmatchedTorrent};
 use mydia_events::EventBus;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, ProvideCtx};
@@ -1203,13 +1203,12 @@ async fn queue_mutations_refuse_guest_and_readonly() {
     }
 }
 
-fn foreign_torrent(id: &str, title: &str, suggested: Vec<CandidateSuggestion>) -> ExternalTorrent {
-    ExternalTorrent {
+fn foreign_torrent(id: &str, title: &str, suggested: Vec<CandidateSuggestion>) -> UnmatchedTorrent {
+    UnmatchedTorrent {
         id: id.to_owned(),
         client_name: "removed-client".to_owned(),
         client_id: format!("hash-{id}"),
         title: title.to_owned(),
-        kind: ExternalTorrentKind::NeedsMatching,
         status: DownloadState::Seeding,
         progress: 100.0,
         size: 200,
@@ -1247,7 +1246,7 @@ async fn insert_episode(app: &App, id: Uuid, show: Uuid, number: i32) {
 }
 
 #[tokio::test]
-async fn external_torrents_are_listed_and_matched() {
+async fn unmatched_torrents_are_listed_and_matched() {
     for backend in backends() {
         let app = App::new(backend).await;
         let user = app.session("bob", Role::User).await;
@@ -1264,22 +1263,24 @@ async fn external_torrents_are_listed_and_matched() {
             confidence: 0.612,
             match_reason: String::new(),
         };
-        app.downloads().put_external_scan(ExternalScan {
-            needs_matching: vec![foreign_torrent(
-                "a1",
-                "Quiet.Harbour.S01.1080p",
-                vec![suggestion(show), suggestion(Uuid::new_v4())],
-            )],
-            external: vec![foreign_torrent("b2", "some-image.iso", Vec::new())],
+        app.downloads().put_unmatched_scan(UnmatchedScan {
+            torrents: vec![
+                foreign_torrent(
+                    "a1",
+                    "Quiet.Harbour.S01.1080p",
+                    vec![suggestion(show), suggestion(Uuid::new_v4())],
+                ),
+                foreign_torrent("b2", "some-image.iso", Vec::new()),
+            ],
             scanned_at: Some(app.state.clock.now()),
             failed_clients: vec!["other-client".to_owned()],
         });
 
         let scan = app
-            .call("GET", "/api/v1/downloads/external", None, &guest)
+            .call("GET", "/api/v1/downloads/unmatched", None, &guest)
             .await;
         assert_eq!(scan.status, StatusCode::OK, "{}", scan.body);
-        let row = &scan.body["needs_matching"][0];
+        let row = &scan.body["torrents"][0];
         assert_eq!(row["client"], "removed-client");
         assert_eq!(row["status"], "seeding");
         // Only titles this user can open are suggested.
@@ -1287,14 +1288,14 @@ async fn external_torrents_are_listed_and_matched() {
             row["suggestions"],
             json!([{"media_item_id": show, "title": "Quiet Harbor", "confidence": 0.612}])
         );
-        assert_eq!(scan.body["external"][0]["id"], "b2");
+        assert_eq!(scan.body["torrents"][1]["id"], "b2");
         assert_eq!(scan.body["failed_clients"], json!(["other-client"]));
 
-        let adopt = "/api/v1/downloads/external/a1/adopt";
+        let adopt = "/api/v1/downloads/unmatched/a1/adopt";
         for (path, body) in [
             (adopt, json!({"media_item_id": show})),
-            ("/api/v1/downloads/external/rescan", json!({})),
-            ("/api/v1/downloads/external/b2/remove", json!({})),
+            ("/api/v1/downloads/unmatched/rescan", json!({})),
+            ("/api/v1/downloads/unmatched/b2/remove", json!({})),
         ] {
             let refused = app.call("POST", path, Some(body), &guest).await;
             assert_eq!(refused.status, StatusCode::FORBIDDEN, "{path}");
@@ -1333,13 +1334,13 @@ async fn external_torrents_are_listed_and_matched() {
         let failed = app
             .call(
                 "POST",
-                "/api/v1/downloads/external/b2/remove",
+                "/api/v1/downloads/unmatched/b2/remove",
                 Some(json!({"delete_files": false})),
                 &user,
             )
             .await;
         assert_eq!(failed.status, StatusCode::SERVICE_UNAVAILABLE);
-        assert!(app.downloads().find_external_torrent("b2").is_some());
+        assert!(app.downloads().find_unmatched_torrent("b2").is_some());
 
         // The same torrent, now a tracked download, can still change titles.
         let id = adopted.body["data"]["id"].as_str().unwrap();

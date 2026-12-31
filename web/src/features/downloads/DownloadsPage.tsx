@@ -9,7 +9,7 @@ import { serverText } from "../../i18n/serverMessages";
 import { ApiFailure, errorText, Modal } from "../accounts/adminUi";
 import { Icon } from "../system/icons";
 import {
-  adoptExternalTorrent,
+  adoptUnmatchedTorrent,
   applyPathMapping,
   builtInDiskQuery,
   clearCompleted,
@@ -19,8 +19,6 @@ import {
   dismissDownload,
   downloadsKeys,
   downloadsListQuery,
-  type ExternalTorrent,
-  externalTorrentsQuery,
   keepWaiting,
   listMatchFiles,
   type MatchFiles,
@@ -28,16 +26,17 @@ import {
   type RetryKind,
   rejectDownload,
   removeDownload,
-  removeExternalTorrent,
-  rescanExternalTorrents,
+  removeUnmatchedTorrent,
+  rescanUnmatchedTorrents,
   resumeDownload,
   retryDownload,
   retryRemoval,
   StatusFailure,
+  type UnmatchedTorrent,
+  unmatchedTorrentsQuery,
 } from "./api";
 import { LowDiskAlert } from "./BuiltInPanel";
 import { DetailDrawer } from "./DetailDrawer";
-import { ExternalTab } from "./ExternalTab";
 import {
   busyText,
   displayTitle,
@@ -76,6 +75,7 @@ import { parseQueueSearch, type QueueSearch, queuePath, statusKeys } from "./que
 import { type MatchMode, RematchDialog } from "./RematchDialog";
 import { SegmentedControl } from "./Segmented";
 import { removalWarning } from "./seedingGoal";
+import { sortUnmatched, UnmatchedTab } from "./UnmatchedTab";
 
 const SORT_OPTIONS = {
   active: [
@@ -210,7 +210,7 @@ export function DownloadsPage() {
   const setDetailId = (id: string | null) => go({ download: id });
   const [removeConfirm, setRemoveConfirm] = useState<
     | { download: DownloadView; kind: "cancel" | "clear"; deleteFiles: boolean }
-    | { torrent: ExternalTorrent; kind: "clear"; deleteFiles: boolean }
+    | { torrent: UnmatchedTorrent; kind: "clear"; deleteFiles: boolean }
     | null
   >(null);
   const removeTitle =
@@ -240,7 +240,7 @@ export function DownloadsPage() {
 
   const query = useQuery(downloadsListQuery("all"));
   const lowDisk = useQuery(builtInDiskQuery());
-  const scan = useQuery(externalTorrentsQuery());
+  const scan = useQuery(unmatchedTorrentsQuery());
   const allRows = query.data ?? [];
   const refresh = () => queryClient.invalidateQueries({ queryKey: downloadsKeys.lists() });
 
@@ -470,7 +470,7 @@ export function DownloadsPage() {
     },
   });
 
-  const refreshScan = () => queryClient.invalidateQueries({ queryKey: downloadsKeys.external() });
+  const refreshScan = () => queryClient.invalidateQueries({ queryKey: downloadsKeys.unmatched() });
   const torrentVanished = () => {
     dirtyFlash("error", t("That torrent is no longer in the client"));
     void refreshScan();
@@ -478,7 +478,7 @@ export function DownloadsPage() {
 
   const adopt = useMutation({
     mutationFn: (vars: { torrentId: string; mediaItemId: string }) =>
-      adoptExternalTorrent(vars.torrentId, vars.mediaItemId),
+      adoptUnmatchedTorrent(vars.torrentId, vars.mediaItemId),
     onSuccess: () => {
       dirtyFlash("info", t("Download matched and import queued"));
       setSearchOpenFor(null);
@@ -502,7 +502,7 @@ export function DownloadsPage() {
 
   const removeTorrent = useMutation({
     mutationFn: (vars: { id: string; deleteFiles: boolean }) =>
-      removeExternalTorrent(vars.id, vars.deleteFiles),
+      removeUnmatchedTorrent(vars.id, vars.deleteFiles),
     onSuccess: () => {
       setRemoveConfirm(null);
       dirtyFlash("info", t("Removed from the download client"));
@@ -520,9 +520,9 @@ export function DownloadsPage() {
   });
 
   const rescan = useMutation({
-    mutationFn: rescanExternalTorrents,
+    mutationFn: rescanUnmatchedTorrents,
     onSuccess: (data) => {
-      queryClient.setQueryData(downloadsKeys.external(), data);
+      queryClient.setQueryData(downloadsKeys.unmatched(), data);
       dirtyFlash("info", t("Rescanned download clients"));
     },
     onError: (e) => dirtyFlash("error", errorText(e, t("An error occurred"))),
@@ -570,11 +570,7 @@ export function DownloadsPage() {
   }, [clients.data]);
 
   const activeRows = useMemo(() => allRows.filter(isActiveRow), [allRows]);
-  const needsMatching = scan.data?.needs_matching;
-  const issues = useMemo(
-    () => buildIssues(t, needsMatching ?? [], allRows),
-    [t, needsMatching, allRows],
-  );
+  const issues = useMemo(() => buildIssues(t, allRows), [t, allRows]);
   const counts = useMemo(() => issueCounts(issues), [issues]);
   const removedGroups = useMemo(() => removedClientGroups(allRows), [allRows]);
   const importedRows = useMemo(() => allRows.filter(importedInClient), [allRows]);
@@ -583,15 +579,16 @@ export function DownloadsPage() {
   ].sort();
   const viewRows = view === "imported" ? importedRows : activeRows;
 
+  const unmatched = useMemo(() => sortUnmatched(scan.data?.torrents ?? []), [scan.data]);
   const clientOptions = useMemo(() => {
-    const names = new Set<string>();
+    const names = new Set(unmatched.map((torrent) => torrent.client));
     for (const row of allRows) {
       if (row.download_client) {
         names.add(row.download_client);
       }
     }
     return [...names].sort();
-  }, [allRows]);
+  }, [allRows, unmatched]);
 
   const filteredRows = useMemo(() => {
     const filtered = viewRows.filter((row) => {
@@ -620,15 +617,14 @@ export function DownloadsPage() {
     [issues, state.kind, state.client, state.q],
   );
 
-  const external = scan.data?.external;
-  const filteredExternal = useMemo(
+  const filteredUnmatched = useMemo(
     () =>
-      (external ?? []).filter(
+      unmatched.filter(
         (torrent) =>
           (state.client == null || torrent.client === state.client) &&
-          matchesQuery([torrent.title], state.q),
+          matchesQuery([torrent.title, torrent.parsed_title ?? null], state.q),
       ),
-    [external, state.client, state.q],
+    [unmatched, state.client, state.q],
   );
 
   const summary = useMemo(() => summaryOf(activeRows), [activeRows]);
@@ -676,14 +672,6 @@ export function DownloadsPage() {
   }
 
   const emptyState = (() => {
-    if (state.tab === "external") {
-      return {
-        icon: "inbox-stack",
-        title: t("Nothing unmanaged"),
-        description: t("Torrents in your clients that Mydia does not manage will appear here"),
-        clear: false,
-      };
-    }
     if (filtersActive) {
       return {
         icon: "funnel",
@@ -691,6 +679,23 @@ export function DownloadsPage() {
         description: t("Try a different search or clear the filters."),
         clear: true,
       };
+    }
+    if (state.tab === "unmatched") {
+      return scan.data?.scanned_at
+        ? {
+            icon: "inbox-stack",
+            title: t("Nothing unmatched"),
+            description: t(
+              "Torrents in your download clients without a title in your library will appear here",
+            ),
+            clear: false,
+          }
+        : {
+            icon: "inbox-stack",
+            title: t("Not checked yet"),
+            description: t("Mydia looks for unmatched torrents every 2 minutes."),
+            clear: false,
+          };
     }
     if (state.tab === "issues") {
       return {
@@ -716,20 +721,21 @@ export function DownloadsPage() {
     };
   })();
 
+  // The Unmatched tab shows the scan of the clients, the other tabs the downloads.
+  const list = state.tab === "unmatched" ? scan : query;
+  const ready = !list.isLoading && !list.isError;
   const downloadsEmpty = filteredRows.length === 0;
   const listEmpty =
     state.tab === "issues"
       ? filteredIssues.length === 0 && (filtersActive || removedGroups.length === 0)
-      : state.tab === "external"
-        ? filteredExternal.length === 0
+      : state.tab === "unmatched"
+        ? filteredUnmatched.length === 0
         : downloadsEmpty;
   const selectable: DownloadView[] =
     state.tab === "downloads"
       ? filteredRows
       : state.tab === "issues"
-        ? filteredIssues.flatMap((issue) =>
-            issue.kind === "needs_matching" ? [] : [issue.download],
-          )
+        ? filteredIssues.map((issue) => issue.download)
         : [];
   // A selected row that left the list since is out of the user's sight, so no bulk action takes it.
   const selected = selectable.filter((row) => selectedIds.has(row.id));
@@ -907,10 +913,10 @@ export function DownloadsPage() {
       tone: "error" as const,
     },
     {
-      key: "external" as const,
-      label: t("External"),
+      key: "unmatched" as const,
+      label: t("Unmatched"),
       icon: "inbox-stack",
-      count: external?.length ?? 0,
+      count: unmatched.length,
     },
   ];
 
@@ -1075,14 +1081,14 @@ export function DownloadsPage() {
           </div>
         )}
 
-        {query.isLoading && (
+        {list.isLoading && (
           <p className="py-8 text-center text-base-content/60">{t("Loading downloads…")}</p>
         )}
 
-        {query.isError && (
+        {list.isError && (
           <div role="alert" className="alert alert-error mb-4">
             <span>{t("Failed to load downloads")}</span>
-            <button type="button" className="btn btn-sm" onClick={() => void query.refetch()}>
+            <button type="button" className="btn btn-sm" onClick={() => void list.refetch()}>
               {t("Retry")}
             </button>
           </div>
@@ -1099,7 +1105,7 @@ export function DownloadsPage() {
           </div>
         )}
 
-        {!query.isLoading && !query.isError && listEmpty && (
+        {ready && listEmpty && (
           <EmptyState
             icon={emptyState.icon}
             title={emptyState.title}
@@ -1119,7 +1125,7 @@ export function DownloadsPage() {
           />
         )}
 
-        {!query.isLoading && !query.isError && state.tab === "downloads" && !downloadsEmpty && (
+        {ready && state.tab === "downloads" && !downloadsEmpty && (
           <ul id="downloads-list" className="list -mx-3 sm:-mx-4">
             {filteredRows.map((download) => (
               <DownloadRow
@@ -1141,7 +1147,7 @@ export function DownloadsPage() {
           </ul>
         )}
 
-        {!query.isLoading && !query.isError && state.tab === "issues" && (
+        {ready && state.tab === "issues" && (
           <div className="flex flex-col gap-3">
             {removedGroups.map((group) => (
               <RemovedClientAlert
@@ -1170,11 +1176,7 @@ export function DownloadsPage() {
                   selected={selectedIds.has(issue.id)}
                   onToggleSelect={() => toggleSelect(issue.id)}
                   onOpen={() => setDetailId(issue.id)}
-                  onMatchFiles={() => {
-                    if (issue.kind !== "needs_matching") {
-                      openMatchFiles.mutate(issue.download);
-                    }
-                  }}
+                  onMatchFiles={() => openMatchFiles.mutate(issue.download)}
                   onRetryImport={() => retry.mutate({ id: issue.id, kind: "import" })}
                   onRetryDownload={() => retry.mutate({ id: issue.id, kind: "regrab" })}
                   onRetryRemoval={() => retryRemove.mutate(issue.id)}
@@ -1185,30 +1187,17 @@ export function DownloadsPage() {
                   }
                   applyingMapping={applyMapping.isPending}
                   onDismiss={() => dismissIssue(issue.id)}
-                  canEdit={canEdit}
-                  searchOpen={searchOpenFor === issue.id}
-                  matching={adopt.isPending}
-                  onToggleSearch={() => toggleSearch(issue.id)}
-                  onMatch={(mediaItemId) => adopt.mutate({ torrentId: issue.id, mediaItemId })}
-                  onRemoveTorrent={() => {
-                    if (issue.kind === "needs_matching") {
-                      setRemoveConfirm({
-                        torrent: issue.torrent,
-                        kind: "clear",
-                        deleteFiles: true,
-                      });
-                    }
-                  }}
                 />
               ))}
             </ul>
           </div>
         )}
 
-        {!query.isLoading && !query.isError && state.tab === "external" && (
-          <ExternalTab
-            torrents={filteredExternal}
+        {ready && state.tab === "unmatched" && (
+          <UnmatchedTab
+            torrents={filteredUnmatched}
             failedClients={scan.data?.failed_clients ?? []}
+            clientUrls={clientUrls}
             canEdit={canEdit}
             rescanning={rescan.isPending}
             searchOpenFor={searchOpenFor}
@@ -1216,6 +1205,7 @@ export function DownloadsPage() {
             onRescan={() => rescan.mutate()}
             onToggleSearch={toggleSearch}
             onMatch={(torrentId, mediaItemId) => adopt.mutate({ torrentId, mediaItemId })}
+            onRemove={(torrent) => setRemoveConfirm({ torrent, kind: "clear", deleteFiles: false })}
           />
         )}
       </TabBar>
@@ -1244,9 +1234,11 @@ export function DownloadsPage() {
               ? t("Cancel %{title} and remove it from the download client?", {
                   title: removeTitle ?? "",
                 })
-              : t("Remove %{title} from the download client and clear it from Mydia?", {
-                  title: removeTitle ?? "",
-                })}
+              : "torrent" in removeConfirm
+                ? t("Remove %{title} from the download client?", { title: removeTitle ?? "" })
+                : t("Remove %{title} from the download client and clear it from Mydia?", {
+                    title: removeTitle ?? "",
+                  })}
           </p>
           {removalRisk && (
             <p id="remove-confirm-warning" className="alert alert-warning alert-soft mt-4 text-sm">

@@ -1,13 +1,14 @@
 import { serverText } from "../../i18n/serverMessages";
-import type { DownloadView, ExternalTorrent } from "./api";
+import type { DownloadView } from "./api";
 import { displayTitle, type Translate } from "./format";
 
 /**
  * The kinds `DownloadsLive.IssueList` classifies downloads into, in chip order.
- * `needs_matching` rows are client torrents with no download row.
+ * Each is a download of a known title that went wrong. A torrent without a
+ * title is not one: it has not failed, and is listed on the Unmatched tab
+ * (deviation: Elixir also shows some of those here, as `needs_matching`).
  */
 export const ISSUE_KINDS = [
-  "needs_matching",
   "unresolved",
   "import_failed",
   "download_failed",
@@ -22,8 +23,6 @@ export function parseIssueKind(value: string | null | undefined): IssueKind | nu
 
 export function issueKindLabel(t: Translate, kind: IssueKind): string {
   switch (kind) {
-    case "needs_matching":
-      return t("Needs matching");
     case "unresolved":
       return t("Unresolved files");
     case "import_failed":
@@ -42,7 +41,7 @@ export function issueKindLabel(t: Translate, kind: IssueKind): string {
  * outranks everything and a removal still pending outranks the failure before
  * it. A client error on an imported download is not an issue.
  */
-export function issueKind(download: DownloadView): DownloadIssueKind | null {
+export function issueKind(download: DownloadView): IssueKind | null {
   if (download.match_status === "unresolved_files") {
     return "unresolved";
   }
@@ -75,25 +74,22 @@ export function rematchEligible(download: DownloadView): boolean {
   );
 }
 
-type DownloadIssueKind = Exclude<IssueKind, "needs_matching">;
-
-type IssueRow = {
+export type Issue = {
+  kind: IssueKind;
   id: string;
   title: string;
   subtitle: string | null;
   reason: string;
   client: string | null;
   mediaItemId: string | null;
-  updatedAt: string | null;
+  updatedAt: string;
+  download: DownloadView;
 };
-export type DownloadIssue = IssueRow & { kind: DownloadIssueKind; download: DownloadView };
-export type TorrentIssue = IssueRow & { kind: "needs_matching"; torrent: ExternalTorrent };
-export type Issue = DownloadIssue | TorrentIssue;
 
-function reasonFor(t: Translate, kind: DownloadIssueKind, download: DownloadView): string {
+function reasonFor(t: Translate, kind: IssueKind, download: DownloadView): string {
   switch (kind) {
     case "unresolved":
-      return t("Some files could not be matched");
+      return t("Some files could not be imported: no episode matches them");
     case "removal_failed":
       return t("Couldn't remove from %{client}: %{error}", {
         client: download.download_client ?? "",
@@ -115,22 +111,8 @@ function reasonFor(t: Translate, kind: DownloadIssueKind, download: DownloadView
 }
 
 /** `IssueList.build/2`: issue rows ordered by kind (chip order), then newest first. */
-export function buildIssues(
-  t: Translate,
-  needsMatching: ExternalTorrent[],
-  downloads: DownloadView[],
-): Issue[] {
-  const issues: Issue[] = needsMatching.map((torrent) => ({
-    kind: "needs_matching",
-    id: torrent.id,
-    title: torrent.title,
-    subtitle: torrent.parsed_title ? t("Parsed: %{title}", { title: torrent.parsed_title }) : null,
-    reason: t("No library match"),
-    client: torrent.client,
-    mediaItemId: null,
-    updatedAt: null,
-    torrent,
-  }));
+export function buildIssues(t: Translate, downloads: DownloadView[]): Issue[] {
+  const issues: Issue[] = [];
   for (const download of downloads) {
     const kind = issueKind(download);
     if (kind == null) {
@@ -150,7 +132,7 @@ export function buildIssues(
     });
   }
   const order = (kind: IssueKind) => ISSUE_KINDS.indexOf(kind);
-  const time = (issue: Issue) => (issue.updatedAt ? new Date(issue.updatedAt).getTime() : 0);
+  const time = (issue: Issue) => new Date(issue.updatedAt).getTime();
   return issues.sort(
     (a, b) => order(a.kind) - order(b.kind) || time(b) - time(a) || a.title.localeCompare(b.title),
   );

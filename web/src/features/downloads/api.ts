@@ -30,8 +30,8 @@ export type BuiltInConfirm = NonNullable<SaveBuiltInResult["confirm"]>;
 export type SeedingGoal = components["schemas"]["SeedingGoalView"];
 export type TorrentFile = components["schemas"]["TorrentFile"];
 
-export type ExternalTorrents = components["schemas"]["ExternalTorrentsResponse"];
-export type ExternalTorrent = components["schemas"]["ExternalTorrentView"];
+export type UnmatchedTorrents = components["schemas"]["UnmatchedTorrentsResponse"];
+export type UnmatchedTorrent = components["schemas"]["UnmatchedTorrentView"];
 export type MatchFiles = components["schemas"]["MatchFiles"];
 export type MatchFile = components["schemas"]["MatchFile"];
 export type MatchFileChoice = components["schemas"]["MatchFileChoice"];
@@ -54,7 +54,7 @@ export const downloadsKeys = {
   pathMappingSuggestions: () => [...downloadsKeys.all, "path-mappings", "suggestions"] as const,
   builtIn: () => [...downloadsKeys.all, "built-in"] as const,
   builtInDisk: () => [...downloadsKeys.all, "built-in-disk"] as const,
-  external: () => [...downloadsKeys.all, "external"] as const,
+  unmatched: () => [...downloadsKeys.all, "unmatched"] as const,
   files: (id: string) => [...downloadsKeys.all, "files", id] as const,
   blacklist: (failureReason: string, page: number) =>
     [...downloadsKeys.all, "release-blacklist", failureReason, page] as const,
@@ -133,7 +133,7 @@ registerEventInvalidations("downloads.built_in_status", [
 registerEventInvalidations("vpn.status_changed", [downloadsKeys.builtIn()]);
 
 // A new scan of the clients landed, or a torrent left it.
-registerEventInvalidations("download.external_updated", [downloadsKeys.external()]);
+registerEventInvalidations("download.unmatched_updated", [downloadsKeys.unmatched()]);
 
 export function downloadsListQuery(view: DownloadViewFilter) {
   return queryOptions({
@@ -630,29 +630,29 @@ function answered<T>(result: { data?: T; error?: unknown; response: Response }):
   return result.data;
 }
 
-/** The last scan for torrents Mydia does not manage (`ExternalTorrents.get/0`). */
-export function externalTorrentsQuery() {
+/** The last scan for torrents without a library title (`ExternalTorrents.get/0`). */
+export function unmatchedTorrentsQuery() {
   return queryOptions({
-    queryKey: downloadsKeys.external(),
-    queryFn: async () => answered(await api.GET("/api/v1/downloads/external")),
+    queryKey: downloadsKeys.unmatched(),
+    queryFn: async () => answered(await api.GET("/api/v1/downloads/unmatched")),
   });
 }
 
-export async function rescanExternalTorrents(): Promise<ExternalTorrents> {
-  return answered(await api.POST("/api/v1/downloads/external/rescan"));
+export async function rescanUnmatchedTorrents(): Promise<UnmatchedTorrents> {
+  return answered(await api.POST("/api/v1/downloads/unmatched/rescan"));
 }
 
-export async function adoptExternalTorrent(id: string, mediaItemId: string): Promise<void> {
+export async function adoptUnmatchedTorrent(id: string, mediaItemId: string): Promise<void> {
   answered(
-    await api.POST("/api/v1/downloads/external/{id}/adopt", {
+    await api.POST("/api/v1/downloads/unmatched/{id}/adopt", {
       params: { path: { id } },
       body: { media_item_id: mediaItemId },
     }),
   );
 }
 
-export async function removeExternalTorrent(id: string, deleteFiles: boolean): Promise<void> {
-  const { error, response } = await api.POST("/api/v1/downloads/external/{id}/remove", {
+export async function removeUnmatchedTorrent(id: string, deleteFiles: boolean): Promise<void> {
+  const { error, response } = await api.POST("/api/v1/downloads/unmatched/{id}/remove", {
     params: { path: { id } },
     body: { delete_files: deleteFiles },
   });

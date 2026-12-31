@@ -1,5 +1,5 @@
-//! REST routes for deciding by hand what a download is: the torrents Mydia
-//! does not manage, correcting a match before the import, matching the files
+//! REST routes for deciding by hand what a download is: the unmatched
+//! torrents, correcting a match before the import, matching the files
 //! of a failed import and waiting longer for a stalled download.
 #![allow(
     unused_qualifications,
@@ -24,16 +24,16 @@ use uuid::Uuid;
 
 use crate::api::{DownloadResponse, load_row};
 use crate::error::DownloadsError;
-use crate::external_torrents::{ExternalScan, ExternalTorrent};
 use crate::match_files::{MatchFileChoice, MatchFiles};
 use crate::service::Downloads;
+use crate::unmatched::{UnmatchedScan, UnmatchedTorrent};
 
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
-        .route("/external", get(list_external))
-        .route("/external/rescan", post(rescan_external))
-        .route("/external/{id}/adopt", post(adopt_external))
-        .route("/external/{id}/remove", post(remove_external))
+        .route("/unmatched", get(list_unmatched))
+        .route("/unmatched/rescan", post(rescan_unmatched))
+        .route("/unmatched/{id}/adopt", post(adopt_unmatched))
+        .route("/unmatched/{id}/remove", post(remove_unmatched))
         .route("/{id}/match", post(match_download))
         .route(
             "/{id}/match-files",
@@ -44,10 +44,10 @@ pub(crate) fn routes() -> Router<AppState> {
 
 #[derive(OpenApi)]
 #[openapi(paths(
-    list_external,
-    rescan_external,
-    adopt_external,
-    remove_external,
+    list_unmatched,
+    rescan_unmatched,
+    adopt_unmatched,
+    remove_unmatched,
     match_download,
     list_match_files,
     import_match_files,
@@ -57,16 +57,16 @@ pub(crate) struct Doc;
 
 /// A library title a torrent may belong to.
 #[derive(Debug, Serialize, ToSchema)]
-pub(crate) struct ExternalSuggestion {
+pub(crate) struct MatchSuggestion {
     pub media_item_id: Uuid,
     pub title: String,
     /// From 0 to 1.
     pub confidence: f64,
 }
 
-/// A torrent in a download client that Mydia does not manage.
+/// A torrent in a download client that Mydia has not matched to a title.
 #[derive(Debug, Serialize, ToSchema)]
-pub(crate) struct ExternalTorrentView {
+pub(crate) struct UnmatchedTorrentView {
     /// Stable across scans.
     pub id: String,
     pub client: String,
@@ -81,16 +81,13 @@ pub(crate) struct ExternalTorrentView {
     pub ratio: f64,
     /// The client's "External torrents" setting keeps Mydia from adopting it.
     pub excluded_by_policy: bool,
-    pub suggestions: Vec<ExternalSuggestion>,
+    pub suggestions: Vec<MatchSuggestion>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
-pub(crate) struct ExternalTorrentsResponse {
-    /// Movie and TV releases Mydia could not match to a library title.
-    pub needs_matching: Vec<ExternalTorrentView>,
-    /// Everything else.
-    pub external: Vec<ExternalTorrentView>,
-    /// Clients that could not be read, so the lists may be incomplete.
+pub(crate) struct UnmatchedTorrentsResponse {
+    pub torrents: Vec<UnmatchedTorrentView>,
+    /// Clients that could not be read, so the list may be incomplete.
     pub failed_clients: Vec<String>,
     /// Absent until the first scan.
     pub scanned_at: Option<DateTime<Utc>>,
@@ -103,7 +100,7 @@ pub(crate) struct MatchRequest {
 }
 
 #[derive(Debug, Default, Deserialize, ToSchema)]
-pub(crate) struct RemoveExternalRequest {
+pub(crate) struct RemoveUnmatchedRequest {
     #[serde(default)]
     pub delete_files: bool,
 }
@@ -126,8 +123,8 @@ fn library_error(error: &LibraryError) -> DownloadsError {
     }
 }
 
-fn external_view(torrent: ExternalTorrent, visible: &HashSet<Uuid>) -> ExternalTorrentView {
-    ExternalTorrentView {
+fn unmatched_view(torrent: UnmatchedTorrent, visible: &HashSet<Uuid>) -> UnmatchedTorrentView {
+    UnmatchedTorrentView {
         id: torrent.id,
         client: torrent.client_name,
         parsed_title: torrent.parsed.and_then(|parsed| parsed.title),
@@ -143,7 +140,7 @@ fn external_view(torrent: ExternalTorrent, visible: &HashSet<Uuid>) -> ExternalT
             .suggestions
             .into_iter()
             .filter(|suggestion| visible.contains(&suggestion.media_item_id))
-            .map(|suggestion| ExternalSuggestion {
+            .map(|suggestion| MatchSuggestion {
                 media_item_id: suggestion.media_item_id,
                 title: suggestion.title,
                 confidence: suggestion.confidence,
@@ -157,12 +154,11 @@ fn external_view(torrent: ExternalTorrent, visible: &HashSet<Uuid>) -> ExternalT
 async fn scan_response(
     state: &AppState,
     principal: &Principal,
-    scan: ExternalScan,
-) -> Result<Json<ExternalTorrentsResponse>, ApiError> {
+    scan: UnmatchedScan,
+) -> Result<Json<UnmatchedTorrentsResponse>, ApiError> {
     let suggested: Vec<Uuid> = scan
-        .needs_matching
+        .torrents
         .iter()
-        .chain(&scan.external)
         .flat_map(|torrent| &torrent.suggestions)
         .map(|suggestion| suggestion.media_item_id)
         .collect::<HashSet<_>>()
@@ -175,15 +171,12 @@ async fn scan_response(
         .into_iter()
         .map(|item| item.id.0)
         .collect();
-    let views = |torrents: Vec<ExternalTorrent>| {
-        torrents
+    Ok(Json(UnmatchedTorrentsResponse {
+        torrents: scan
+            .torrents
             .into_iter()
-            .map(|torrent| external_view(torrent, &visible))
-            .collect()
-    };
-    Ok(Json(ExternalTorrentsResponse {
-        needs_matching: views(scan.needs_matching),
-        external: views(scan.external),
+            .map(|torrent| unmatched_view(torrent, &visible))
+            .collect(),
         failed_clients: scan.failed_clients,
         scanned_at: scan.scanned_at,
     }))
@@ -241,59 +234,59 @@ async fn check_target(
     }
 }
 
-fn find_torrent(downloads: &Downloads, id: &str) -> Result<ExternalTorrent, DownloadsError> {
+fn find_torrent(downloads: &Downloads, id: &str) -> Result<UnmatchedTorrent, DownloadsError> {
     downloads
-        .find_external_torrent(id)
+        .find_unmatched_torrent(id)
         .ok_or_else(|| DownloadsError::not_found("Torrent"))
 }
 
-/// Lists the torrents in the download clients that Mydia does not manage, as
+/// Lists the torrents in the download clients that have no library title, as
 /// of the last scan.
 #[utoipa::path(
     get,
-    path = "/external",
-    operation_id = "downloads_list_external",
+    path = "/unmatched",
+    operation_id = "downloads_list_unmatched",
     tag = "downloads",
     responses(
-        (status = 200, description = "Unmanaged torrents", body = ExternalTorrentsResponse),
+        (status = 200, description = "Unmatched torrents", body = UnmatchedTorrentsResponse),
         (status = 401, description = "Not signed in")
     )
 )]
-pub(crate) async fn list_external(
+pub(crate) async fn list_unmatched(
     State(state): State<AppState>,
     CurrentUser(principal): CurrentUser,
-) -> Result<Json<ExternalTorrentsResponse>, ApiError> {
-    let scan = Downloads::from_state(&state).external_scan();
+) -> Result<Json<UnmatchedTorrentsResponse>, ApiError> {
+    let scan = Downloads::from_state(&state).unmatched_scan();
     scan_response(&state, &principal, scan).await
 }
 
 /// Reads every torrent client again.
 #[utoipa::path(
     post,
-    path = "/external/rescan",
-    operation_id = "downloads_rescan_external",
+    path = "/unmatched/rescan",
+    operation_id = "downloads_rescan_unmatched",
     tag = "downloads",
     responses(
-        (status = 200, description = "Unmanaged torrents", body = ExternalTorrentsResponse),
+        (status = 200, description = "Unmatched torrents", body = UnmatchedTorrentsResponse),
         (status = 403, description = "Guest or readonly user")
     )
 )]
-pub(crate) async fn rescan_external(
+pub(crate) async fn rescan_unmatched(
     State(state): State<AppState>,
     AtLeast(principal): EditorUser,
-) -> Result<Json<ExternalTorrentsResponse>, ApiError> {
+) -> Result<Json<UnmatchedTorrentsResponse>, ApiError> {
     let reporter = state.services.get::<dyn ErrorReporter>();
     let scan = Downloads::from_state(&state)
-        .refresh_external_torrents(reporter.as_ref())
+        .refresh_unmatched_torrents(reporter.as_ref())
         .await;
     scan_response(&state, &principal, scan).await
 }
 
-/// Matches an unmanaged torrent to a library title and queues its import.
+/// Matches an unmatched torrent to a library title and queues its import.
 #[utoipa::path(
     post,
-    path = "/external/{id}/adopt",
-    operation_id = "downloads_adopt_external",
+    path = "/unmatched/{id}/adopt",
+    operation_id = "downloads_adopt_unmatched",
     tag = "downloads",
     params(("id" = String, Path, description = "Torrent id from the scan")),
     request_body = MatchRequest,
@@ -304,7 +297,7 @@ pub(crate) async fn rescan_external(
         (status = 422, description = "The episode belongs to another show")
     )
 )]
-pub(crate) async fn adopt_external(
+pub(crate) async fn adopt_unmatched(
     State(state): State<AppState>,
     AtLeast(principal): EditorUser,
     Path(id): Path<String>,
@@ -314,37 +307,37 @@ pub(crate) async fn adopt_external(
     let torrent = find_torrent(&downloads, &id)?;
     check_target(&state, &principal, &target).await?;
     let row = downloads
-        .adopt_external_torrent(&torrent, target.media_item_id, target.episode_id)
+        .adopt_unmatched_torrent(&torrent, target.media_item_id, target.episode_id)
         .await?;
     let data = downloads.download_view(row.id.0).await?;
     Ok((StatusCode::CREATED, Json(DownloadResponse { data })))
 }
 
-/// Removes an unmanaged torrent from its client.
+/// Removes an unmatched torrent from its client.
 #[utoipa::path(
     post,
-    path = "/external/{id}/remove",
-    operation_id = "downloads_remove_external",
+    path = "/unmatched/{id}/remove",
+    operation_id = "downloads_remove_unmatched",
     tag = "downloads",
     params(("id" = String, Path, description = "Torrent id from the scan")),
-    request_body = RemoveExternalRequest,
+    request_body = RemoveUnmatchedRequest,
     responses(
         (status = 204, description = "Removed"),
         (status = 404, description = "The torrent is no longer in the client"),
         (status = 503, description = "The client could not remove it")
     )
 )]
-pub(crate) async fn remove_external(
+pub(crate) async fn remove_unmatched(
     State(state): State<AppState>,
     AtLeast(_): EditorUser,
     Path(id): Path<String>,
-    body: Option<Json<RemoveExternalRequest>>,
+    body: Option<Json<RemoveUnmatchedRequest>>,
 ) -> Result<StatusCode, ApiError> {
     let request = body.map(|Json(body)| body).unwrap_or_default();
     let downloads = Downloads::from_state(&state);
     let torrent = find_torrent(&downloads, &id)?;
     downloads
-        .remove_external_torrent(&torrent, request.delete_files)
+        .remove_unmatched_torrent(&torrent, request.delete_files)
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }
