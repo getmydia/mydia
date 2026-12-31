@@ -104,27 +104,6 @@ const SORT_OPTIONS = {
     ["imported_desc", "Imported (newest)"],
     ["imported_asc", "Imported (oldest)"],
   ],
-  get completed() {
-    return this.imported;
-  },
-  all: [
-    ["added_desc", "Newest first"],
-    ["added_asc", "Oldest first"],
-    ["name_asc", "Name (A-Z)"],
-    ["name_desc", "Name (Z-A)"],
-    ["status_asc", "Status"],
-    ["size_desc", "Size (largest)"],
-    ["size_asc", "Size (smallest)"],
-    ["progress_desc", "Progress (most)"],
-    ["progress_asc", "Progress (least)"],
-    ["dlspeed_desc", "Download speed"],
-    ["eta_asc", "ETA (soonest)"],
-    ["ratio_desc", "Ratio (highest)"],
-    ["ratio_asc", "Ratio (lowest)"],
-    ["ulspeed_desc", "Upload speed"],
-    ["imported_desc", "Imported (newest)"],
-    ["imported_asc", "Imported (oldest)"],
-  ],
 } as const;
 
 const STATUS_RANK: Record<string, number> = {
@@ -587,18 +566,8 @@ export function DownloadsPage() {
   );
   const counts = useMemo(() => issueCounts(issues), [issues]);
   const removedGroups = useMemo(() => removedClientGroups(allRows), [allRows]);
-  const viewRows = useMemo(() => {
-    if (view === "active") {
-      return activeRows;
-    }
-    if (view === "completed") {
-      return allRows.filter(importedInClient);
-    }
-    if (view === "imported") {
-      return allRows.filter((row) => row.imported_at != null);
-    }
-    return [...activeRows, ...allRows.filter((row) => row.imported_at != null)];
-  }, [allRows, activeRows, view]);
+  const importedRows = useMemo(() => allRows.filter(importedInClient), [allRows]);
+  const viewRows = view === "imported" ? importedRows : activeRows;
 
   const clientOptions = useMemo(() => {
     const names = new Set<string>();
@@ -649,7 +618,6 @@ export function DownloadsPage() {
   );
 
   const summary = useMemo(() => summaryOf(activeRows), [activeRows]);
-  const inClientCount = useMemo(() => allRows.filter(importedInClient).length, [allRows]);
   const clearableCount = useMemo(
     () =>
       allRows.filter((row) => row.imported_at != null && row.removal_requested_at == null).length,
@@ -722,27 +690,11 @@ export function DownloadsPage() {
         clear: false,
       };
     }
-    if (view === "completed") {
-      return {
-        icon: "check-circle",
-        title: t("No completed downloads"),
-        description: t("Imported downloads that are still in a download client will appear here"),
-        clear: false,
-      };
-    }
     if (view === "imported") {
       return {
         icon: "check-circle",
         title: t("No imported downloads"),
-        description: t("Downloads will appear here once they are imported"),
-        clear: false,
-      };
-    }
-    if (view === "all") {
-      return {
-        icon: "arrow-down-tray",
-        title: t("No downloads"),
-        description: t("Nothing is downloading and nothing imported is still in your clients"),
+        description: t("Imported downloads that are still in a download client will appear here"),
         clear: false,
       };
     }
@@ -1004,23 +956,17 @@ export function DownloadsPage() {
               options={[
                 { value: "active", id: "downloads-view-active", label: t.pt("download", "Active") },
                 {
-                  value: "completed",
-                  id: "downloads-view-completed",
-                  label: t.pt("download", "Completed"),
-                  count: inClientCount,
-                  title: t.nt(
-                    "%{count} imported download is still in its client",
-                    "%{count} imported downloads are still in their client",
-                    inClientCount,
-                    { count: inClientCount },
-                  ),
-                },
-                {
                   value: "imported",
                   id: "downloads-view-imported",
                   label: t.pt("download", "Imported"),
+                  count: importedRows.length,
+                  title: t.nt(
+                    "%{count} imported download is still in its client",
+                    "%{count} imported downloads are still in their client",
+                    importedRows.length,
+                    { count: importedRows.length },
+                  ),
                 },
-                { value: "all", id: "downloads-view-all", label: t("All") },
               ]}
             />
           )}
@@ -1153,7 +1099,7 @@ export function DownloadsPage() {
         )}
 
         {!query.isLoading && !query.isError && state.tab === "downloads" && !downloadsEmpty && (
-          <ul id="downloads-list" className="list">
+          <ul id="downloads-list" className="list -mx-3 sm:-mx-4">
             {filteredRows.map((download) => (
               <DownloadRow
                 key={download.id}
@@ -1193,7 +1139,7 @@ export function DownloadsPage() {
                 }}
               />
             ))}
-            <ul id="issues-list" className="list">
+            <ul id="issues-list" className="list -mx-3 sm:-mx-4">
               {filteredIssues.map((issue) => (
                 <IssueRow
                   key={issue.id}

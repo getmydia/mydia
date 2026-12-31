@@ -669,21 +669,17 @@ function SelectBox({
   checked: boolean;
   onToggle: () => void;
 }) {
+  // Not rendered at zero width: the row's grid would still leave a gap for it.
+  if (!selectionMode) {
+    return null;
+  }
   return (
-    <div
-      className={[
-        "transition-all",
-        selectionMode ? "w-auto opacity-100" : "w-0 opacity-0 overflow-hidden",
-      ].join(" ")}
-    >
-      <input
-        type="checkbox"
-        className="checkbox checkbox-primary checkbox-sm"
-        checked={checked}
-        onChange={onToggle}
-        disabled={!selectionMode}
-      />
-    </div>
+    <input
+      type="checkbox"
+      className="checkbox checkbox-primary checkbox-sm"
+      checked={checked}
+      onChange={onToggle}
+    />
   );
 }
 
@@ -733,7 +729,7 @@ export function DownloadRow({
     <li
       id={`download-${download.id}`}
       className={[
-        "list-row items-center gap-3 py-2.5 hover:bg-base-300/40 transition-colors",
+        "list-row items-center gap-3 px-3 sm:px-4 py-2.5 hover:bg-base-300/40 transition-colors",
         removing && "opacity-60",
       ]
         .filter(Boolean)
@@ -1069,7 +1065,7 @@ export function IssueRow({
   return (
     <li
       id={`issues-${issue.id}`}
-      className="list-row items-center gap-3 py-2.5 hover:bg-base-300/40 transition-colors"
+      className="list-row items-center gap-3 px-3 sm:px-4 py-2.5 hover:bg-base-300/40 transition-colors"
     >
       {issue.kind !== "needs_matching" && (
         <SelectBox selectionMode={selectionMode} checked={selected} onToggle={onToggleSelect} />

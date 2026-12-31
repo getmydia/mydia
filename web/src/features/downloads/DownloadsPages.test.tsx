@@ -266,13 +266,13 @@ test("imported_downloads_show_filter_and_pause_seeding", async () => {
       [`POST /api/v1/downloads/${D2}/resume`]: { body: { data: paused } },
     }),
   );
-  renderApp("/downloads?view=completed");
+  renderApp("/downloads?view=imported");
 
   expect(await screen.findByText("Guarded.2024")).toBeInTheDocument();
   const row = (id: string) => document.getElementById(`download-${id}`)!;
   expect(document.getElementById(`download-status-${D1}`)).toHaveTextContent("Seeding");
   expect(document.getElementById(`download-status-${D2}`)).toHaveTextContent("Paused");
-  // Gone from its client, so only in the Imported history.
+  // Gone from its client, so not listed.
   expect(screen.queryByText("Gone.2024")).not.toBeInTheDocument();
   // Pausing this one would have Remove After Import delete it.
   expect(within(row(D3)).queryByRole("button", { name: "Pause seeding" })).toBeNull();
@@ -322,9 +322,6 @@ test("downloads_page_counts_imported_downloads_still_in_their_client", async () 
   expect(await screen.findByText("Seeding.2024")).toBeInTheDocument();
   expect(screen.getByText("Usenet.2024")).toBeInTheDocument();
   expect(screen.queryByText("Gone.2024")).not.toBeInTheDocument();
-  fireEvent.click(document.getElementById("downloads-view-imported")!);
-  expect(await screen.findByText("Gone.2024")).toBeInTheDocument();
-  expect(document.getElementById("downloads-status-filter")).toBeNull();
 });
 
 test("the_downloads_list_keeps_polling_while_imported_torrents_are_in_their_client", () => {
@@ -1367,8 +1364,6 @@ test("downloads_page_empty_and_error_states", async () => {
   expect(await screen.findByText("Queue is empty")).toBeInTheDocument();
   fireEvent.click(document.getElementById("downloads-view-imported")!);
   expect(await screen.findByText("No imported downloads")).toBeInTheDocument();
-  fireEvent.click(document.getElementById("downloads-view-all")!);
-  expect(await screen.findByText("No downloads")).toBeInTheDocument();
   cleanup();
 
   vi.unstubAllGlobals();

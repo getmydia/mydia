@@ -2132,7 +2132,6 @@ msgstr[1] ""
 msgid "Airs tomorrow"
 msgstr ""
 
-#: web/src/features/downloads/DownloadsPage.tsx
 #: web/src/features/downloads/QueueParts.tsx
 #: web/src/features/indexers/CardigannLibrary.tsx
 #: web/src/features/indexers/SearchPage.tsx
@@ -4108,7 +4107,6 @@ msgid "Complete Series"
 msgstr ""
 
 #: web/src/features/downloads/DetailDrawer.tsx
-#: web/src/features/downloads/DownloadsPage.tsx
 #: web/src/features/downloads/format.ts
 msgctxt "download"
 msgid "Completed"
@@ -6003,10 +6001,6 @@ msgstr ""
 
 #: web/src/features/indexers/SearchPage.tsx
 msgid "Downloads to:"
-msgstr ""
-
-#: web/src/features/downloads/DownloadsPage.tsx
-msgid "Downloads will appear here once they are imported"
 msgstr ""
 
 #: web/src/features/indexers/EngineSection.tsx
@@ -10208,10 +10202,6 @@ msgstr ""
 msgid "No compatible library"
 msgstr ""
 
-#: web/src/features/downloads/DownloadsPage.tsx
-msgid "No completed downloads"
-msgstr ""
-
 #: web/src/features/quality/CustomFormatsPage.tsx
 msgid "No custom formats yet."
 msgstr ""
@@ -10230,10 +10220,6 @@ msgstr ""
 
 #: web/src/features/library/detail/DownloadBanner.tsx
 msgid "No download has been recorded for this episode. Search for a release, or find a file already on disk."
-msgstr ""
-
-#: web/src/features/downloads/DownloadsPage.tsx
-msgid "No downloads"
 msgstr ""
 
 #: web/src/features/downloads/AdminClientsPage.tsx
@@ -10867,10 +10853,6 @@ msgstr ""
 
 #: web/src/features/library/AdminTrashPage.tsx
 msgid "Nothing in the trash."
-msgstr ""
-
-#: web/src/features/downloads/DownloadsPage.tsx
-msgid "Nothing is downloading and nothing imported is still in your clients"
 msgstr ""
 
 #: web/src/features/collections/SmartSpacePage.tsx

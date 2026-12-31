@@ -2,17 +2,14 @@
 import { type IssueKind, parseIssueKind } from "./issues";
 
 export type QueueTab = "downloads" | "issues" | "external";
-export type QueueView = "active" | "completed" | "imported" | "all";
+export type QueueView = "active" | "imported";
 export const STATUS_KEYS = ["downloading", "stalled", "paused", "queued", "importing"] as const;
-export const COMPLETED_STATUS_KEYS = ["seeding", "paused"] as const;
-export type StatusKey = (typeof STATUS_KEYS)[number] | (typeof COMPLETED_STATUS_KEYS)[number];
+export const IMPORTED_STATUS_KEYS = ["seeding", "paused"] as const;
+export type StatusKey = (typeof STATUS_KEYS)[number] | (typeof IMPORTED_STATUS_KEYS)[number];
 
 /** The statuses a view of the Downloads tab can be filtered by. */
 export function statusKeys(view: QueueView): readonly StatusKey[] {
-  if (view === "active") {
-    return STATUS_KEYS;
-  }
-  return view === "completed" ? COMPLETED_STATUS_KEYS : [];
+  return view === "imported" ? IMPORTED_STATUS_KEYS : STATUS_KEYS;
 }
 
 export type QueueSearch = {
@@ -50,7 +47,7 @@ export function validateQueueSearch(raw: Record<string, unknown>): Record<string
 
 /**
  * `ListView.normalize_legacy/1`, `parse_tab/1`, `parse_view/1` and
- * `parse_filters/2`: `status` only exists in the Active and Completed
+ * `parse_filters/2`: `status` only exists in the Active and Imported
  * views of the Downloads tab, each with its own values, and `kind` only on the
  * Issues tab.
  */
@@ -68,8 +65,7 @@ export function parseQueueSearch(raw: Record<string, unknown>): QueueSearch {
   }
   const parsedTab: QueueTab =
     tab === "issues" ? "issues" : tab === "external" ? "external" : "downloads";
-  const parsedView: QueueView =
-    view === "completed" || view === "imported" || view === "all" ? view : "active";
+  const parsedView: QueueView = view === "imported" ? "imported" : "active";
   return {
     tab: parsedTab,
     view: parsedView,
