@@ -1161,7 +1161,7 @@ async fn removal_request_and_clear_all_completed() {
             Some("the client is disabled or no longer configured in Mydia")
         );
 
-        // Imported rows clear through the bulk request.
+        // An import that is in no client is history, which the bulk clear keeps.
         let imported = service
             .create_download(mydia_downloads::history::NewDownload {
                 title: "Imported".to_owned(),
@@ -1181,7 +1181,7 @@ async fn removal_request_and_clear_all_completed() {
                 .clear_all_completed(false, "user", "1")
                 .await
                 .unwrap(),
-            1
+            mydia_downloads::queue::ClearedCompleted::default()
         );
     }
 }

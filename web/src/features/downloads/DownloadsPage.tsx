@@ -38,7 +38,16 @@ import {
 import { LowDiskAlert } from "./BuiltInPanel";
 import { DetailDrawer } from "./DetailDrawer";
 import { ExternalTab } from "./ExternalTab";
-import { busyText, displayTitle, isRemoving, rowState, statusLabel, summaryOf } from "./format";
+import {
+  busyText,
+  displayTitle,
+  importedClientSilent,
+  importedInClient,
+  isRemoving,
+  rowState,
+  statusLabel,
+  summaryOf,
+} from "./format";
 import { HeroIcon } from "./heroIcons";
 import {
   buildIssues,
@@ -63,7 +72,7 @@ import {
   StatsBar,
   TabBar,
 } from "./QueueParts";
-import { parseQueueSearch, type QueueSearch, queuePath } from "./queueSearch";
+import { parseQueueSearch, type QueueSearch, queuePath, statusKeys } from "./queueSearch";
 import { type MatchMode, RematchDialog } from "./RematchDialog";
 import { SegmentedControl } from "./Segmented";
 import { removalWarning } from "./seedingGoal";
@@ -90,24 +99,6 @@ const SORT_OPTIONS = {
     ["status_asc", "Status"],
     ["size_desc", "Size (largest)"],
     ["size_asc", "Size (smallest)"],
-    ["ratio_desc", "Ratio (highest)"],
-    ["ratio_asc", "Ratio (lowest)"],
-    ["ulspeed_desc", "Upload speed"],
-    ["imported_desc", "Imported (newest)"],
-    ["imported_asc", "Imported (oldest)"],
-  ],
-  all: [
-    ["added_desc", "Newest first"],
-    ["added_asc", "Oldest first"],
-    ["name_asc", "Name (A-Z)"],
-    ["name_desc", "Name (Z-A)"],
-    ["status_asc", "Status"],
-    ["size_desc", "Size (largest)"],
-    ["size_asc", "Size (smallest)"],
-    ["progress_desc", "Progress (most)"],
-    ["progress_asc", "Progress (least)"],
-    ["dlspeed_desc", "Download speed"],
-    ["eta_asc", "ETA (soonest)"],
     ["ratio_desc", "Ratio (highest)"],
     ["ratio_asc", "Ratio (lowest)"],
     ["ulspeed_desc", "Upload speed"],
@@ -263,15 +254,21 @@ export function DownloadsPage() {
       dirtyFlash("info", t("The last removal attempt is still finishing. Try again shortly."));
     } else if (message === "already_imported") {
       dirtyFlash("error", t("That download was already imported"));
+    } else if (message === "pause_removes_download") {
+      dirtyFlash(
+        "error",
+        t("Not paused: Remove After Import is on, so Mydia would delete the stopped torrent."),
+      );
+      void refresh();
     } else {
       dirtyFlash("error", fallback);
     }
   };
 
   const pause = useMutation({
-    mutationFn: pauseDownload,
-    onSuccess: () => {
-      dirtyFlash("info", t("Download paused"));
+    mutationFn: (download: DownloadView) => pauseDownload(download.id),
+    onSuccess: (_, download) => {
+      dirtyFlash("info", download.imported_at ? t("Seeding paused") : t("Download paused"));
       void refresh();
     },
     onError: (e) =>
@@ -279,9 +276,9 @@ export function DownloadsPage() {
   });
 
   const resume = useMutation({
-    mutationFn: resumeDownload,
-    onSuccess: () => {
-      dirtyFlash("info", t("Download resumed"));
+    mutationFn: (download: DownloadView) => resumeDownload(download.id),
+    onSuccess: (_, download) => {
+      dirtyFlash("info", download.imported_at ? t("Seeding resumed") : t("Download resumed"));
       void refresh();
     },
     onError: (e) =>
@@ -432,25 +429,35 @@ export function DownloadsPage() {
 
   const clear = useMutation({
     mutationFn: clearCompleted,
-    onSuccess: (count, deleteFiles) => {
-      dirtyFlash(
-        "info",
-        deleteFiles
-          ? t.nt(
-              "Clearing %{count} completed download and deleting its files from disk",
-              "Clearing %{count} completed downloads and deleting their files from disk",
-              count,
-              { count },
-            )
-          : t.nt(
-              "Clearing %{count} completed download",
-              "Clearing %{count} completed downloads",
-              count,
-              {
-                count,
-              },
-            ),
-      );
+    onSuccess: ({ cleared, failed }, deleteFiles) => {
+      if (failed > 0) {
+        dirtyFlash(
+          "error",
+          t.nt(
+            "%{count} completed download could not be removed from its client",
+            "%{count} completed downloads could not be removed from their client",
+            failed,
+            { count: failed },
+          ),
+        );
+      } else {
+        dirtyFlash(
+          "info",
+          deleteFiles
+            ? t.nt(
+                "Removed %{count} completed download from its client and deleted its files from disk",
+                "Removed %{count} completed downloads from their client and deleted their files from disk",
+                cleared,
+                { count: cleared },
+              )
+            : t.nt(
+                "Removed %{count} completed download from its client",
+                "Removed %{count} completed downloads from their client",
+                cleared,
+                { count: cleared },
+              ),
+        );
+      }
       setClearOpen(false);
       setClearDeleteFiles(false);
       void refresh();
@@ -570,15 +577,11 @@ export function DownloadsPage() {
   );
   const counts = useMemo(() => issueCounts(issues), [issues]);
   const removedGroups = useMemo(() => removedClientGroups(allRows), [allRows]);
-  const viewRows = useMemo(() => {
-    if (view === "active") {
-      return activeRows;
-    }
-    if (view === "imported") {
-      return allRows.filter((row) => row.imported_at != null);
-    }
-    return [...activeRows, ...allRows.filter((row) => row.imported_at != null)];
-  }, [allRows, activeRows, view]);
+  const importedRows = useMemo(() => allRows.filter(importedInClient), [allRows]);
+  const silentClients = [
+    ...new Set(allRows.filter(importedClientSilent).map((row) => row.download_client)),
+  ].sort();
+  const viewRows = view === "imported" ? importedRows : activeRows;
 
   const clientOptions = useMemo(() => {
     const names = new Set<string>();
@@ -629,11 +632,7 @@ export function DownloadsPage() {
   );
 
   const summary = useMemo(() => summaryOf(activeRows), [activeRows]);
-  const clearableCount = useMemo(
-    () =>
-      allRows.filter((row) => row.imported_at != null && row.removal_requested_at == null).length,
-    [allRows],
-  );
+  const clearableCount = importedRows.filter((row) => row.removal_requested_at == null).length;
   const detailDownload = detailId ? (allRows.find((row) => row.id === detailId) ?? null) : null;
   const filtersActive = Boolean(state.q || state.client || state.status || state.kind);
 
@@ -705,15 +704,7 @@ export function DownloadsPage() {
       return {
         icon: "check-circle",
         title: t("No imported downloads"),
-        description: t("Imported downloads that are still seeding will appear here"),
-        clear: false,
-      };
-    }
-    if (view === "all") {
-      return {
-        icon: "arrow-down-tray",
-        title: t("No downloads"),
-        description: t("Nothing is downloading and nothing imported is still in your clients"),
+        description: t("Imported downloads that are still in a download client will appear here"),
         clear: false,
       };
     }
@@ -860,8 +851,8 @@ export function DownloadsPage() {
       download={download}
       context={context}
       onDetails={context === "row" ? () => setDetailId(download.id) : undefined}
-      onPause={() => pause.mutate(download.id)}
-      onResume={() => resume.mutate(download.id)}
+      onPause={() => pause.mutate(download)}
+      onResume={() => resume.mutate(download)}
       onCancel={() => setRemoveConfirm({ download, kind: "cancel", deleteFiles: true })}
       onClear={() => setRemoveConfirm({ download, kind: "clear", deleteFiles: true })}
       onRematch={
@@ -978,15 +969,21 @@ export function DownloadsPage() {
                   value: "imported",
                   id: "downloads-view-imported",
                   label: t.pt("download", "Imported"),
+                  count: importedRows.length,
+                  title: t.nt(
+                    "%{count} imported download is still in its client",
+                    "%{count} imported downloads are still in their client",
+                    importedRows.length,
+                    { count: importedRows.length },
+                  ),
                 },
-                { value: "all", id: "downloads-view-all", label: t("All") },
               ]}
             />
           )}
           <FilterBar
             state={state}
             clients={clientOptions}
-            showStatus={state.tab === "downloads" && view === "active"}
+            statuses={state.tab === "downloads" ? statusKeys(view) : []}
             issueCounts={state.tab === "issues" ? counts : null}
             onChange={go}
           />
@@ -1091,6 +1088,17 @@ export function DownloadsPage() {
           </div>
         )}
 
+        {state.tab === "downloads" && view === "imported" && silentClients.length > 0 && (
+          <div id="imported-failed-clients" className="alert alert-warning mb-4">
+            <HeroIcon name="exclamation-triangle" className="w-5 h-5" />
+            <span>
+              {t("Could not read %{clients}. This list may be incomplete.", {
+                clients: silentClients.join(", "),
+              })}
+            </span>
+          </div>
+        )}
+
         {!query.isLoading && !query.isError && listEmpty && (
           <EmptyState
             icon={emptyState.icon}
@@ -1112,7 +1120,7 @@ export function DownloadsPage() {
         )}
 
         {!query.isLoading && !query.isError && state.tab === "downloads" && !downloadsEmpty && (
-          <ul id="downloads-list" className="list">
+          <ul id="downloads-list" className="list -mx-3 sm:-mx-4">
             {filteredRows.map((download) => (
               <DownloadRow
                 key={download.id}
@@ -1152,7 +1160,7 @@ export function DownloadsPage() {
                 }}
               />
             ))}
-            <ul id="issues-list" className="list">
+            <ul id="issues-list" className="list -mx-3 sm:-mx-4">
               {filteredIssues.map((issue) => (
                 <IssueRow
                   key={issue.id}
@@ -1370,8 +1378,8 @@ export function DownloadsPage() {
         >
           <p className="text-base-content/80">
             {t.nt(
-              "This clears %{count} completed download from the queue and removes it from the download client.",
-              "This clears %{count} completed downloads from the queue and removes them from the download client.",
+              "This removes %{count} completed download from its download client.",
+              "This removes %{count} completed downloads from their download client.",
               clearableCount,
               { count: clearableCount },
             )}
@@ -1407,7 +1415,7 @@ export function DownloadsPage() {
               type="button"
               id="clear-completed-submit"
               className={`btn ${clearDeleteFiles ? "btn-error" : "btn-primary"}`}
-              disabled={clear.isPending}
+              disabled={clear.isPending || clearableCount === 0}
               onClick={() => clear.mutate(clearDeleteFiles)}
             >
               {clearDeleteFiles ? t("Clear and Delete Files") : t("Clear Completed")}

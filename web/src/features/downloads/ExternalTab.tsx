@@ -61,9 +61,9 @@ export function ExternalTab({
         </div>
       )}
 
-      <ul id="external-torrents" className="list">
+      <ul id="external-torrents" className="list -mx-3 sm:-mx-4">
         {torrents.map((torrent) => (
-          <li key={torrent.id} id={`external-${torrent.id}`} className="list-row py-3">
+          <li key={torrent.id} id={`external-${torrent.id}`} className="list-row px-3 sm:px-4 py-3">
             <div className="list-col-grow min-w-0">
               <div className="font-medium text-sm truncate">{torrent.title}</div>
               <div className="text-xs opacity-60 flex items-center gap-1.5 mt-0.5">

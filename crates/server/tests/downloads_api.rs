@@ -503,7 +503,8 @@ async fn download_queue_routes_lifecycle() {
             .call("POST", "/api/v1/downloads/clear-completed", None, &user)
             .await;
         assert_eq!(cleared.status, StatusCode::OK, "{}", cleared.body);
-        assert_eq!(cleared.body["cleared"], 1);
+        // The import is in no client, so there is nothing to clear.
+        assert_eq!(cleared.body, json!({"cleared": 0, "failed": 0}));
     }
 }
 

@@ -66,6 +66,12 @@ msgid_plural "%{count} available"
 msgstr[0] ""
 msgstr[1] ""
 
+#: web/src/features/downloads/DownloadsPage.tsx
+msgid "%{count} completed download could not be removed from its client"
+msgid_plural "%{count} completed downloads could not be removed from their client"
+msgstr[0] ""
+msgstr[1] ""
+
 #: web/src/features/library/importModel.ts
 msgid "%{count} conflicting match"
 msgid_plural "%{count} conflicting matches"
@@ -327,6 +333,12 @@ msgstr[1] ""
 #: web/src/features/library/ListingPage.tsx
 msgid "%{count} imported automatically"
 msgstr ""
+
+#: web/src/features/downloads/DownloadsPage.tsx
+msgid "%{count} imported download is still in its client"
+msgid_plural "%{count} imported downloads are still in their client"
+msgstr[0] ""
+msgstr[1] ""
 
 #: web/src/features/metadata/PersonModal.tsx
 msgid "%{count} in your library"
@@ -2126,7 +2138,6 @@ msgstr[1] ""
 msgid "Airs tomorrow"
 msgstr ""
 
-#: web/src/features/downloads/DownloadsPage.tsx
 #: web/src/features/downloads/QueueParts.tsx
 #: web/src/features/indexers/CardigannLibrary.tsx
 #: web/src/features/indexers/SearchPage.tsx
@@ -3878,18 +3889,6 @@ msgid_plural "Cleared %{count} scan results. Dismissed decisions are preserved."
 msgstr[0] ""
 msgstr[1] ""
 
-#: web/src/features/downloads/DownloadsPage.tsx
-msgid "Clearing %{count} completed download"
-msgid_plural "Clearing %{count} completed downloads"
-msgstr[0] ""
-msgstr[1] ""
-
-#: web/src/features/downloads/DownloadsPage.tsx
-msgid "Clearing %{count} completed download and deleting its files from disk"
-msgid_plural "Clearing %{count} completed downloads and deleting their files from disk"
-msgstr[0] ""
-msgstr[1] ""
-
 #: web/src/features/library/DetailPage.tsx
 #: web/src/features/library/detail/HeroColumn.tsx
 msgid "Click to change category"
@@ -4687,6 +4686,7 @@ msgstr ""
 msgid "Could not reach the server. Check your connection and try again."
 msgstr ""
 
+#: web/src/features/downloads/DownloadsPage.tsx
 #: web/src/features/downloads/ExternalTab.tsx
 msgid "Could not read %{clients}. This list may be incomplete."
 msgstr ""
@@ -8067,7 +8067,7 @@ msgid "Imported automatically"
 msgstr ""
 
 #: web/src/features/downloads/DownloadsPage.tsx
-msgid "Imported downloads that are still seeding will appear here"
+msgid "Imported downloads that are still in a download client will appear here"
 msgstr ""
 
 #: web/src/features/library/detail/fileMenu.tsx
@@ -10217,10 +10217,6 @@ msgstr ""
 msgid "No download has been recorded for this episode. Search for a release, or find a file already on disk."
 msgstr ""
 
-#: web/src/features/downloads/DownloadsPage.tsx
-msgid "No downloads"
-msgstr ""
-
 #: web/src/features/downloads/AdminClientsPage.tsx
 msgid "No downloads are waiting on this client."
 msgstr ""
@@ -10774,6 +10770,10 @@ msgstr ""
 msgid "Not monitored (dimmed)"
 msgstr ""
 
+#: web/src/features/downloads/DownloadsPage.tsx
+msgid "Not paused: Remove After Import is on, so Mydia would delete the stopped torrent."
+msgstr ""
+
 #: web/src/features/downloads/BuiltInPanel.tsx
 msgid "Not running"
 msgstr ""
@@ -10848,10 +10848,6 @@ msgstr ""
 
 #: web/src/features/library/AdminTrashPage.tsx
 msgid "Nothing in the trash."
-msgstr ""
-
-#: web/src/features/downloads/DownloadsPage.tsx
-msgid "Nothing is downloading and nothing imported is still in your clients"
 msgstr ""
 
 #: web/src/features/collections/SmartSpacePage.tsx
@@ -11528,6 +11524,10 @@ msgstr ""
 
 #: web/src/features/library/home/Hero.tsx
 msgid "Pause rotation"
+msgstr ""
+
+#: web/src/features/downloads/QueueParts.tsx
+msgid "Pause seeding"
 msgstr ""
 
 #: web/src/features/downloads/format.ts
@@ -13035,6 +13035,18 @@ msgstr ""
 msgid "Remove this source? Plugins installed from it keep running but stop receiving updates."
 msgstr ""
 
+#: web/src/features/downloads/DownloadsPage.tsx
+msgid "Removed %{count} completed download from its client"
+msgid_plural "Removed %{count} completed downloads from their client"
+msgstr[0] ""
+msgstr[1] ""
+
+#: web/src/features/downloads/DownloadsPage.tsx
+msgid "Removed %{count} completed download from its client and deleted its files from disk"
+msgid_plural "Removed %{count} completed downloads from their client and deleted their files from disk"
+msgstr[0] ""
+msgstr[1] ""
+
 #: web/src/features/library/DetailPage.tsx
 msgid "Removed %{count} file from the library, kept on disk"
 msgid_plural "Removed %{count} files from the library, kept on disk"
@@ -13460,6 +13472,10 @@ msgstr ""
 
 #: web/src/features/downloads/QueueParts.tsx
 msgid "Resume download"
+msgstr ""
+
+#: web/src/features/downloads/QueueParts.tsx
+msgid "Resume seeding"
 msgstr ""
 
 #: web/src/features/indexers/AdminIndexersPage.tsx
@@ -14452,6 +14468,14 @@ msgstr ""
 
 #: web/src/features/downloads/seedingGoal.ts
 msgid "Seeding goal met"
+msgstr ""
+
+#: web/src/features/downloads/DownloadsPage.tsx
+msgid "Seeding paused"
+msgstr ""
+
+#: web/src/features/downloads/DownloadsPage.tsx
+msgid "Seeding resumed"
 msgstr ""
 
 #: web/src/features/indexers/TrackerTerms.tsx
@@ -16458,12 +16482,6 @@ msgstr ""
 msgid "This address may be on your local network. Saving it lets the plugin reach that one host."
 msgstr ""
 
-#: web/src/features/downloads/DownloadsPage.tsx
-msgid "This clears %{count} completed download from the queue and removes it from the download client."
-msgid_plural "This clears %{count} completed downloads from the queue and removes them from the download client."
-msgstr[0] ""
-msgstr[1] ""
-
 #: web/src/features/downloads/AdminClientsPage.tsx
 msgid "This client uses the legacy single category %{category} for all content types. Saving will migrate it to per-content-type categories below."
 msgstr ""
@@ -16630,6 +16648,12 @@ msgstr ""
 #: web/src/features/library/AdminTrashPage.tsx
 msgid "This release did not deliver the quality it claimed"
 msgstr ""
+
+#: web/src/features/downloads/DownloadsPage.tsx
+msgid "This removes %{count} completed download from its download client."
+msgid_plural "This removes %{count} completed downloads from their download client."
+msgstr[0] ""
+msgstr[1] ""
 
 #: web/src/features/plugins/PluginInstallModal.tsx
 msgid "This replaces %{name} from %{source}. Future updates will come from %{publisher}."
