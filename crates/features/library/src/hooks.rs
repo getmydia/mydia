@@ -908,11 +908,6 @@ pub trait TorrentRemoval: Send + Sync {
         torrents: &[ClientTorrentRef],
         delete_files: bool,
     ) -> Result<(), String>;
-
-    /// Library files imported from `torrents` were deleted for good while
-    /// their items stay. Called after the rows and the bytes are gone; the
-    /// torrents may still have other files in the library.
-    async fn files_deleted(&self, torrents: &[ClientTorrentRef]) -> Result<(), String>;
 }
 
 /// A subtitle sidecar planned for removal (`DiskRemoval.plan/1`'s

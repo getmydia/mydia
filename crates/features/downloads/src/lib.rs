@@ -37,7 +37,6 @@ mod import_jobs;
 pub mod importer;
 mod item_downloads;
 pub mod jobs;
-pub mod leftovers;
 pub mod manual_search;
 pub mod match_files;
 mod matching_api;
@@ -150,8 +149,10 @@ impl Feature for DownloadsFeature {
         let importer: Arc<dyn DownloadImporter> =
             Arc::new(DownloadsImporter::new((*downloads).clone()));
         services.insert(importer)?;
-        let torrent_removal: Arc<dyn TorrentRemoval> =
-            Arc::new(DownloadsTorrentRemoval::new((*downloads).clone()));
+        let torrent_removal: Arc<dyn TorrentRemoval> = Arc::new(DownloadsTorrentRemoval::new(
+            ctx.db.clone(),
+            ctx.clock.clone(),
+        ));
         services.insert(torrent_removal)?;
         let grab: Arc<dyn mydia_indexers::hooks::DownloadGrab> =
             Arc::new(DownloadsGrab::new((*downloads).clone()));

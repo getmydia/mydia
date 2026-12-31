@@ -17,7 +17,6 @@ import { BuiltInSettingsModal } from "./BuiltInForm";
 import type { Translate } from "./format";
 import { formatDisplayTime } from "./format";
 import { HeroIcon } from "./heroIcons";
-import { LeftoversModal } from "./LeftoversModal";
 
 type Status = NonNullable<BuiltInPanelData["status"]>;
 type Tone = "success" | "warning" | "error" | "neutral";
@@ -119,7 +118,6 @@ export function BuiltInPanel({ onFlash }: { onFlash: (flash: Flash) => void }) {
   const queryClient = useQueryClient();
   const query = useQuery(builtInQuery());
   const [configuring, setConfiguring] = useState(false);
-  const [leftovers, setLeftovers] = useState(false);
 
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: downloadsKeys.builtIn() });
@@ -226,16 +224,6 @@ export function BuiltInPanel({ onFlash }: { onFlash: (flash: Flash) => void }) {
                   {enable.isPending ? t("Enabling...") : t("Enable")}
                 </button>
               )}
-              {running && (
-                <button
-                  id="built-in-leftovers"
-                  type="button"
-                  className="btn btn-sm border-base-content/20"
-                  onClick={() => setLeftovers(true)}
-                >
-                  <HeroIcon name="trash" className="size-4" /> {t("Clean up…")}
-                </button>
-              )}
               <button
                 id="built-in-configure"
                 type="button"
@@ -256,7 +244,6 @@ export function BuiltInPanel({ onFlash }: { onFlash: (flash: Flash) => void }) {
           )}
         </div>
       </div>
-      {leftovers && <LeftoversModal onClose={() => setLeftovers(false)} onFlash={onFlash} />}
       {configuring && (
         <BuiltInSettingsModal
           fields={panel.fields}

@@ -437,9 +437,6 @@ impl Library {
         } else {
             delete_files
         };
-        if delete_files && !file_delete_failed {
-            self.release_torrents([&row]).await;
-        }
         Ok(DeletedMediaFile {
             media_file: row,
             file_delete_failed,
@@ -614,32 +611,9 @@ impl Library {
             .exec(self.db.conn())
             .await?;
         if deleted.rows_affected == 1 {
-            self.release_torrents([&row]).await;
             Ok(())
         } else {
             Err(TrashError::NotTrashed)
-        }
-    }
-
-    /// Tells `downloads` that these files are gone for good, so it can remove
-    /// the torrents nothing in the library needs any more. A file trashed as
-    /// missing is left out: Mydia did not delete it, and its library may only
-    /// be unmounted. A failure is logged: the files are already deleted.
-    async fn release_torrents<'a>(&self, files: impl IntoIterator<Item = &'a media_files::Model>) {
-        let Some(hook) = &self.torrent_removal else {
-            return;
-        };
-        let torrents: HashSet<_> = files
-            .into_iter()
-            .filter(|file| file.trashed_reason.as_deref() != Some(TrashReason::Missing.as_str()))
-            .filter_map(crate::delete::torrent_ref)
-            .collect();
-        if torrents.is_empty() {
-            return;
-        }
-        let torrents: Vec<_> = torrents.into_iter().collect();
-        if let Err(error) = hook.files_deleted(&torrents).await {
-            tracing::warn!(%error, "Could not release the torrents of deleted library files");
         }
     }
 
@@ -706,9 +680,6 @@ impl Library {
                 .await?
                 .rows_affected;
         }
-        let discarded: HashSet<Uuid> = discarded.into_iter().collect();
-        self.release_torrents(expired.iter().filter(|row| discarded.contains(&row.id.0)))
-            .await;
         Ok(count)
     }
 

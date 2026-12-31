@@ -245,35 +245,6 @@ fn decode_base32(value: &str) -> Option<[u8; 20]> {
     out.try_into().ok()
 }
 
-/// Whether a `.torrent` file is marked private (BEP 27); `None` when it cannot
-/// be read.
-pub(crate) fn private_flag(bytes: &[u8]) -> Option<bool> {
-    let info = dictionary_value(bytes, b"info")??;
-    Some(dictionary_value(info, b"private")? == Some(b"i1e".as_slice()))
-}
-
-/// The raw value of `key` in the bencoded dictionary `bytes`: `Some(None)`
-/// when it has no such key, `None` when it is malformed.
-#[expect(
-    clippy::option_option,
-    reason = "a missing key and a malformed file are different answers"
-)]
-fn dictionary_value<'a>(bytes: &'a [u8], key: &[u8]) -> Option<Option<&'a [u8]>> {
-    if bytes.first() != Some(&b'd') {
-        return None;
-    }
-    let mut pos = 1;
-    while *bytes.get(pos)? != b'e' {
-        let (name, start) = parse_bencode_string(bytes, pos)?;
-        let end = skip_bencode_value(bytes, start, 0)?;
-        if name == key {
-            return Some(bytes.get(start..end));
-        }
-        pos = end;
-    }
-    Some(None)
-}
-
 fn hash_from_file(bytes: &[u8]) -> Result<[u8; 20], ClientError> {
     if bytes.first() != Some(&b'd') {
         return Err(ClientError::invalid_torrent(

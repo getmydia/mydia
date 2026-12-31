@@ -82,7 +82,7 @@ applies to new grabs; torrents already running finish where they started.
   `/config/rqbit`. Set it (`MYDIA_TORRENT_DOWNLOAD_PATH`) to a folder in the
   same volume as your libraries, such as `/media/downloads`: an import can then
   hardlink the file instead of copying it. In a container without a volume for
-  `/data`, downloads end up in an unnamed Docker volume on the system drive.
+  `/data`, downloads end up in an unnamed Docker volume.
 - **Seeding target.** Under **Seeding** in the client's settings, set a seed ratio, a seed time in
   minutes, or both; the target is reached when either is. When it is, the
   client pauses the torrent, or removes it from the client once it has been
@@ -97,7 +97,8 @@ applies to new grabs; torrents already running finish where they started.
   Switching to "Remove from client" applies to every imported
   torrent still in the client, including ones you resumed by hand, so those
   already past the target are removed, with their files, within a few
-  minutes. Leave both fields blank for no target.
+  minutes. Leave both fields blank for no target: torrents then seed forever,
+  or, with "Remove from client", go right after the import.
 - **File selection.** Mydia skips the files it would not import (samples,
   trailers, extras and anything that is not a video or subtitle) and keeps
   the videos and subtitles. It normally chooses before adding the torrent,
@@ -173,27 +174,6 @@ page and the Clients page says so. It resumes once space frees up.
 Set the reserve in gigabytes under Configure in the built-in client's panel, or
 with `MYDIA_TORRENT_MIN_FREE_SPACE_GB`. `0` turns the check off. It applies to
 the built-in client only, not to other download clients.
-
-### Leftover downloads
-
-A torrent keeps its files in the download folder after the import, so it can
-seed them. Mydia removes the torrent and those files when:
-
-- it reaches the seeding target and you chose "Remove from client" (above)
-- you delete its movie or show, and choose to delete the files
-- the last library file that came from it is deleted for good: with "Delete
-  permanently", or when it leaves the trash. The torrent then goes within a
-  few minutes, or once its tracker's minimum ratio or seed time is met. A
-  torrent from a private tracker whose rules Mydia does not know stays.
-
-**Clean up…** in the built-in client's panel, under **Admin > Configuration >
-Clients**, lists what is left over anyway, with its size: torrents that no file
-in your library comes from, and files in the download folder that belong to no
-torrent. Nothing is ticked for you, and deleting a leftover never touches a
-file in your library. Files changed in the last ten minutes, and files of a
-download that has not been imported yet, are not listed. When a library or
-another download client uses the download folder itself, only torrents are
-listed.
 
 ### Set it up with environment variables
 

@@ -93,7 +93,7 @@ fn nfo_path_for(path: &str) -> String {
 /// The torrent a media file's flattened metadata names (`Deletion.provenance/1`).
 /// Elixir's `FileMetadata.to_map/1` merges `extra` into the top level, and
 /// the Rust writers store `download_client`/`download_client_id` flat there.
-pub(crate) fn torrent_ref(file: &media_files::Model) -> Option<ClientTorrentRef> {
+fn torrent_ref(file: &media_files::Model) -> Option<ClientTorrentRef> {
     let value: Value = serde_json::from_str(file.metadata.as_deref()?).ok()?;
     let client = value.get("download_client")?.as_str()?;
     let client_id = value.get("download_client_id")?.as_str()?;

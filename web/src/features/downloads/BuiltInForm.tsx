@@ -280,16 +280,16 @@ function BuiltInSettingsForm({
           <legend className="fieldset-legend">{t("Seeding")}</legend>
           <p className="text-sm text-base-content/70">
             {t(
-              "Torrents keep seeding until a target below is reached. With both blank they seed forever; set a ratio of 0 to stop as soon as the download finishes. A tracker's own minimum always applies on top.",
+              "Torrents keep seeding until a target below is reached. With both blank they seed forever, or go right after the import with Remove from client. A tracker's own minimum always applies on top.",
             )}
           </p>
           {textField("seed_ratio", t("Seed ratio"), {
             inputMode: "decimal",
-            placeholder: t("Blank: seed forever"),
+            placeholder: t("Blank: no target"),
           })}
           {textField("seed_time", t("Seed time (minutes)"), {
             type: "number",
-            placeholder: t("Blank: seed forever"),
+            placeholder: t("Blank: no target"),
           })}
           {fieldRow(
             "seed_goal_action",

@@ -25,7 +25,6 @@ on:
       - 'crates/features/downloads/src/built_in/config.rs'
       - 'crates/features/downloads/src/built_in/process.rs'
       - 'crates/features/downloads/src/built_in/watchdog.rs'
-      - 'crates/features/downloads/src/leftovers.rs'
       - 'crates/features/downloads/src/path_mapping.rs'
       - 'crates/features/indexers/src/cardigann/prowlarr/delivery.rs'
       - 'crates/features/library/Cargo.toml'
