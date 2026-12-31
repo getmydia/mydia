@@ -88,6 +88,17 @@ void main() {
     }
   });
 
+  test('a relay that refuses to look says so', () {
+    expect(
+      findServerByClaimCode(
+        _code,
+        findPublic: (_) async => null,
+        askRelay: (_) async => throw RateLimitedException(),
+      ),
+      throwsA(isA<RateLimitedException>()),
+    );
+  });
+
   test('without a network the code is not called invalid', () {
     expect(
       findServerByClaimCode(

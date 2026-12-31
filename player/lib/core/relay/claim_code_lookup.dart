@@ -3,7 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show debugPrint;
 
 import 'claim_resolve_result.dart';
-import 'relay_api_client.dart' show InvalidClaimCodeException;
+import 'relay_api_client.dart'
+    show InvalidClaimCodeException, RateLimitedException;
 
 /// The shortest code a server publishes on the public lookup. Shorter ones
 /// come from servers released before it, which only the relay knows. The same
@@ -39,8 +40,8 @@ Future<ClaimResolveResult> findServerByClaimCode(
     final error = relayError;
     if (!publicDone || error == null || found.isCompleted) return;
     // The public lookup worked and does not know the code. Not reaching the
-    // relay on top of that says nothing new.
-    if (publicMissed) {
+    // relay on top of that says nothing new, unlike the relay refusing to look.
+    if (publicMissed && error.$1 is! RateLimitedException) {
       found.completeError(InvalidClaimCodeException(), error.$2);
     } else {
       found.completeError(error.$1, error.$2);

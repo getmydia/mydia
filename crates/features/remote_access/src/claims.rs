@@ -34,6 +34,7 @@ use mydia_p2p_core::pairing_seal::{self, ClaimPayload, SealedClaim};
 use rand::RngCore as _;
 use sea_orm::{ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, QueryFilter as _, Set};
 use serde_json::json;
+use tokio::task::JoinHandle;
 use uuid::Uuid;
 
 use crate::config::{RemoteAccess, RemoteAccessError};
@@ -184,9 +185,8 @@ impl Claims {
     /// [`CLAIM_TTL`], clears the p2p guess counter (so whoever burned the
     /// last claim cannot keep the owner locked out), then publishes the public
     /// record and registers the sealed claim with the metadata relay
-    /// (`POST <relay>/pairing/v2/claim`, direct, no retry). With the record
-    /// out it does not wait for the relay, so a relay that is down costs
-    /// nothing.
+    /// (`POST <relay>/pairing/v2/claim`, direct, no retry). It returns once
+    /// either has worked, so one that is down or slow costs nothing.
     pub async fn generate(&self, user_id: Uuid) -> Result<ClaimCode, ClaimError> {
         if !self.remote.enabled() {
             return Err(ClaimError::Disabled);
@@ -252,9 +252,15 @@ impl Claims {
                 }
             });
         }
-        let published = self.remote.host().publish_code(&code, &payload).await;
-        let typed_code = published || registration.await.unwrap_or(false);
-        tracing::debug!("Pairing claim created, published={published}, typed_code={typed_code}");
+        // A task of its own: the record must go out even when the relay
+        // answers first.
+        let (remote, published_code) = (self.remote.clone(), code.clone());
+        let publication =
+            tokio::spawn(
+                async move { remote.host().publish_code(&published_code, &payload).await },
+            );
+        let typed_code = either(publication, registration).await;
+        tracing::debug!("Pairing claim created, typed_code={typed_code}");
         Ok(ClaimCode {
             code,
             expires_at: expires_at.get(),
@@ -262,6 +268,15 @@ impl Claims {
             instance_id,
             node_addr,
         })
+    }
+}
+
+/// Whether one of the two answers true, without waiting for the other then.
+async fn either(a: JoinHandle<bool>, b: JoinHandle<bool>) -> bool {
+    tokio::select! {
+        Ok(true) = a => true,
+        Ok(true) = b => true,
+        else => false,
     }
 }
 
@@ -306,4 +321,19 @@ pub fn spawn_startup_sweep(db: Db, clock: Arc<dyn Clock>) {
             Err(error) => tracing::warn!("Expired pairing claim cleanup failed: {error}"),
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn one_success_does_not_wait_for_the_other() {
+        let never = || tokio::spawn(std::future::pending::<bool>());
+        let says = |answer| tokio::spawn(std::future::ready(answer));
+        assert!(either(never(), says(true)).await);
+        assert!(either(says(true), never()).await);
+        assert!(either(says(false), says(true)).await);
+        assert!(!either(says(false), says(false)).await);
+    }
 }

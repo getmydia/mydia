@@ -117,6 +117,25 @@ void main() {
     expect(result.instanceId, isNull);
   });
 
+  test('never sends a code longer than v1 had', () async {
+    final urls = <String>[];
+    final api = RelayApiClient(
+      baseUrl: relayUrl,
+      client: MockClient((request) async {
+        urls.add(request.url.toString());
+        return http.Response('{}', 404);
+      }),
+      pairingKeys: fakeFactory,
+    );
+
+    await expectLater(
+      api.resolveClaimCode('K7RPM2XW'),
+      throwsA(isA<InvalidClaimCodeException>()),
+    );
+    expect(urls, hasLength(1));
+    expect(urls.single, isNot(contains('K7RPM2XW')));
+  });
+
   test('throws InvalidClaimCodeException when both versions 404', () async {
     final client = MockClient((_) async => http.Response('{}', 404));
     final api = RelayApiClient(

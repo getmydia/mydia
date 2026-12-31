@@ -23,7 +23,7 @@
 //!
 //! The salt carries the UTC day, so that work cannot be done once and kept as a
 //! table. The player tries the neighbouring days too, which covers midnight and
-//! a clock that is up to a day off.
+//! a clock set to the wrong time zone.
 
 use iroh::address_lookup::{PkarrError, PkarrRelayClient, N0_DNS_PKARR_RELAY_PROD};
 use iroh::{Endpoint, EndpointAddr, SecretKey};

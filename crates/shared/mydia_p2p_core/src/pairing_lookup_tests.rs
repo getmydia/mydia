@@ -1,7 +1,7 @@
 //! Against a lookup service and a DHT on loopback; nothing here reaches the
 //! public ones.
 
-#![allow(clippy::unwrap_used, reason = "test module")]
+#![expect(clippy::unwrap_used, reason = "test module")]
 
 use super::*;
 use iroh::endpoint::presets;
