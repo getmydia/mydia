@@ -3982,8 +3982,42 @@
 </ul>
 <p>The <strong>Download Directory</strong> field of a client in Mydia does not change where the client saves files, and it does not map paths. For most clients it names the shared folder all the client's downloads land in, so that Mydia never imports that whole folder as one download, and can list a download's files when you match them by hand. Set it even when the paths already match: without it, Mydia cannot recognise the shared folder. It covers that one folder, not the subfolders a client may use for each category. For a debrid client, or a client whose files Mydia fetches from a seedbox, it is the folder Mydia saves the fetched files in.</p>
 <h2 id="remove-after-import">Remove After Import</h2>
-<p>With <strong>Remove After Import</strong> on, Mydia removes a download and its files from the client once it is imported. Usenet downloads are removed right away. qBittorrent, Transmission and rTorrent torrents are removed once the client has stopped them, so the client's own ratio and time limits decide how long they seed.</p>
-<p>A qBittorrent torrent with no seeding limit, neither its own nor a global one, would never stop, so Mydia removes it right after import. It is kept if you force-started it, if you added it again after the import, or if Mydia does not know the tracker's rules and the torrent is private. qBittorrent says whether a torrent is private since version 4.5.1; on an older one, every torrent without known rules waits. When Mydia knows the tracker's seeding rules, it waits until they are met on every torrent client.</p>
+<p>With <strong>Remove After Import</strong> on, Mydia deletes a download and its files from the client once it is imported. Your library keeps its copy. The rule is the same for every client:</p>
+<ul>
+<li>A torrent goes when its seeding limit is reached, or right after the import if it has none.</li>
+<li>A tracker's own seeding rules come first: Mydia waits until they are met.</li>
+<li>A torrent that is private, or may be, stays while Mydia does not know its tracker's rules, unless qBittorrent, Transmission or rTorrent has stopped it.</li>
+<li>Usenet downloads go right after the import.</li>
+</ul>
+<p>It also applies to downloads that were imported before you turned it on.</p>
+<p>Where the limit comes from depends on the client:</p>
+<table>
+<thead>
+<tr>
+<th>Client</th>
+<th>Seeding limit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Built-in client</td>
+<td>The seed ratio and seed time in its settings</td>
+</tr>
+<tr>
+<td>qBittorrent, Transmission</td>
+<td>The torrent's own limit, else the client's global one. A torrent you force-started (qBittorrent) or set to seed forever (Transmission) stays, and so does one you added again after the import.</td>
+</tr>
+<tr>
+<td>rTorrent</td>
+<td>rTorrent does not tell Mydia whether a limit is set, so a torrent goes only once rTorrent has stopped it.</td>
+</tr>
+<tr>
+<td>rqbit</td>
+<td>None</td>
+</tr>
+</tbody>
+</table>
+<p>qBittorrent before 4.5.1 does not say whether a torrent is private, so without known rules its torrents wait until qBittorrent stops them.</p>
 <h2 id="testing-connection">Testing Connection</h2>
 <p>Always test connections before saving:</p>
 <ol>
