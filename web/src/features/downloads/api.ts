@@ -4,6 +4,7 @@ import type { components } from "../../api/schema";
 import { registerEventInvalidations } from "../../app/events";
 import { ApiFailure, check } from "../accounts/adminUi";
 import { errorMessage } from "../accounts/messages";
+import { importedClientSilent } from "./format";
 
 export type DownloadView = components["schemas"]["DownloadView"];
 export type DownloadResponse = components["schemas"]["DownloadResponse"];
@@ -152,14 +153,20 @@ export function downloadsListQuery(view: DownloadViewFilter) {
     // flight (Elixir's `@progress_refresh_interval_ms`).
     refetchInterval: (query) => {
       const rows = query.state.data ?? [];
-      return rows.some(
+      const working = rows.some(
         (row) =>
           row.imported_at == null &&
           ["downloading", "seeding", "checking", "paused", "queued", "grabbing"].includes(
             row.status,
           ),
-      )
-        ? 3000
+      );
+      if (working) {
+        return 3000;
+      }
+      // An imported torrent stopped or started in its client sends no event, nor
+      // does a client that answers again.
+      return rows.some((row) => row.imported_seeding != null || importedClientSilent(row))
+        ? 15_000
         : false;
     },
   });
@@ -414,12 +421,14 @@ export async function dismissDownload(id: string): Promise<void> {
   check(response.ok, error);
 }
 
-export async function clearCompleted(deleteFiles: boolean): Promise<number> {
+export async function clearCompleted(
+  deleteFiles: boolean,
+): Promise<{ cleared: number; failed: number }> {
   const { data, error, response } = await api.POST("/api/v1/downloads/clear-completed", {
     body: { delete_files: deleteFiles },
   });
   check(response.ok, error);
-  return data?.cleared ?? 0;
+  return data ?? { cleared: 0, failed: 0 };
 }
 
 /** `Downloads.clear_downloads_for_removed_client/1`: the Issues tab's "Clear them". */

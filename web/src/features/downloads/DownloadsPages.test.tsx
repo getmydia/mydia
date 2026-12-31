@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { BOOTSTRAP, type Call, renderApp, stubApi, user } from "../../test/app";
-import { downloadsKeys } from "./api";
+import { downloadsKeys, downloadsListQuery } from "./api";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -143,7 +143,7 @@ test("downloads_page_lists_filters_pauses_resumes_cancels_and_clears", async () 
         status: 202,
         body: { data: { ...active, removal_requested_at: "2026-12-16T10:10:00Z" } },
       },
-      "POST /api/v1/downloads/clear-completed": { body: { cleared: 1 } },
+      "POST /api/v1/downloads/clear-completed": { body: { cleared: 1, failed: 0 } },
     }),
   );
 
@@ -215,17 +215,154 @@ test("downloads_page_lists_filters_pauses_resumes_cancels_and_clears", async () 
   expect(await screen.findByText("Arrival.2016.1080p")).toBeInTheDocument();
   fireEvent.click(document.getElementById("downloads-clear-completed")!);
   const clearDialog = await screen.findByRole("dialog");
-  expect(within(clearDialog).getByText(/This clears 1 completed download/)).toBeInTheDocument();
+  expect(
+    within(clearDialog).getByText(/This removes 1 completed download from its/),
+  ).toBeInTheDocument();
   fireEvent.click(document.getElementById("clear-completed-delete-files")!);
   fireEvent.click(within(clearDialog).getByRole("button", { name: "Clear and Delete Files" }));
   expect(
-    await screen.findByText("Clearing 1 completed download and deleting its files from disk"),
+    await screen.findByText(
+      "Removed 1 completed download from its client and deleted its files from disk",
+    ),
   ).toBeInTheDocument();
   expect(
     calls.find((c) => c.method === "POST" && c.path === "/api/v1/downloads/clear-completed")?.body,
   ).toEqual({
     delete_files: true,
   });
+});
+
+test("imported_downloads_show_filter_and_pause_seeding", async () => {
+  const imported = { imported_at: "2026-12-15T12:00:00Z", progress: 100 };
+  const seeding = download({
+    ...imported,
+    title: "Seeding.2024",
+    status: "seeding",
+    imported_seeding: { paused: false, can_pause: true },
+  });
+  // rTorrent reports a stopped torrent as completed.
+  const paused = download({
+    ...imported,
+    id: D2,
+    title: "Paused.2024",
+    status: "completed",
+    imported_seeding: { paused: true, can_pause: true },
+  });
+  const guarded = download({
+    ...imported,
+    id: D3,
+    title: "Guarded.2024",
+    status: "seeding",
+    imported_seeding: { paused: false, can_pause: false },
+  });
+  const gone = download({
+    ...imported,
+    id: "44444444-4444-4444-8444-444444444444",
+    title: "Gone.2024",
+    status: "imported",
+    in_client: false,
+    imported_seeding: null,
+  });
+  const calls = stubApi(
+    baseRoutes({
+      "GET /api/v1/downloads/": { body: { data: [seeding, paused, guarded, gone] } },
+      [`POST /api/v1/downloads/${D1}/pause`]: { body: { data: seeding } },
+      [`POST /api/v1/downloads/${D2}/resume`]: { body: { data: paused } },
+    }),
+  );
+  renderApp("/downloads?view=imported");
+
+  expect(await screen.findByText("Guarded.2024")).toBeInTheDocument();
+  const row = (id: string) => document.getElementById(`download-${id}`)!;
+  expect(document.getElementById(`download-status-${D1}`)).toHaveTextContent("Seeding");
+  expect(document.getElementById(`download-status-${D2}`)).toHaveTextContent("Paused");
+  // Gone from its client, so not listed.
+  expect(screen.queryByText("Gone.2024")).not.toBeInTheDocument();
+  // Pausing this one would have Remove After Import delete it.
+  expect(within(row(D3)).queryByRole("button", { name: "Pause seeding" })).toBeNull();
+
+  fireEvent.click(within(row(D1)).getByRole("button", { name: "Pause seeding" }));
+  expect(await screen.findByText("Seeding paused")).toBeInTheDocument();
+  fireEvent.click(within(row(D2)).getByRole("button", { name: "Resume seeding" }));
+  expect(await screen.findByText("Seeding resumed")).toBeInTheDocument();
+  expect(calls.filter((c) => c.method === "POST").map((c) => c.path)).toEqual([
+    `/api/v1/downloads/${D1}/pause`,
+    `/api/v1/downloads/${D2}/resume`,
+  ]);
+
+  fireEvent.click(document.getElementById("downloads-status-seeding")!);
+  await waitFor(() => expect(screen.queryByText("Paused.2024")).not.toBeInTheDocument());
+  expect(screen.queryByText("Gone.2024")).not.toBeInTheDocument();
+  expect(screen.getByText("Seeding.2024")).toBeInTheDocument();
+  expect(screen.getByText("Guarded.2024")).toBeInTheDocument();
+  fireEvent.click(document.getElementById("downloads-status-paused")!);
+  expect(await screen.findByText("Paused.2024")).toBeInTheDocument();
+  expect(screen.queryByText("Seeding.2024")).not.toBeInTheDocument();
+});
+
+test("downloads_page_counts_imported_downloads_still_in_their_client", async () => {
+  const imported = { imported_at: "2026-12-15T12:00:00Z", progress: 100, size: 2 * 1024 ** 3 };
+  const seeding = download({
+    ...imported,
+    title: "Seeding.2024",
+    status: "seeding",
+    imported_seeding: { paused: false, can_pause: true },
+  });
+  const usenet = download({ ...imported, id: D2, title: "Usenet.2024", status: "completed" });
+  const gone = download({
+    ...imported,
+    id: D3,
+    title: "Gone.2024",
+    status: "imported",
+    in_client: false,
+  });
+  stubApi(baseRoutes({ "GET /api/v1/downloads/": { body: { data: [seeding, usenet, gone] } } }));
+  renderApp("/downloads");
+
+  // Shown with an empty queue too, where nothing else hints at them.
+  const badge = await screen.findByTitle("2 imported downloads are still in their client");
+  expect(badge).toHaveTextContent(/^2$/);
+  fireEvent.click(badge);
+  expect(await screen.findByText("Seeding.2024")).toBeInTheDocument();
+  expect(screen.getByText("Usenet.2024")).toBeInTheDocument();
+  expect(screen.queryByText("Gone.2024")).not.toBeInTheDocument();
+});
+
+test("the_downloads_list_keeps_polling_while_imported_torrents_are_in_their_client", () => {
+  const interval = (rows: ReturnType<typeof download>[]) => {
+    const { refetchInterval } = downloadsListQuery("all");
+    return (refetchInterval as unknown as (query: unknown) => number | false)({
+      state: { data: rows },
+    });
+  };
+  const imported = { status: "paused", imported_at: "2026-12-15T12:00:00Z" };
+  const inClient = (paused: boolean) =>
+    download({ ...imported, imported_seeding: { paused, can_pause: true } });
+  expect(interval([inClient(true)])).toBe(15_000);
+  expect(interval([inClient(false)])).toBe(15_000);
+  expect(interval([download({ ...imported, imported_seeding: null })])).toBe(false);
+  expect(interval([inClient(false), download()])).toBe(3000);
+  // A client that did not answer may answer again; one that is gone will not.
+  const unknown = { ...imported, status: "unknown", in_client: null };
+  expect(interval([download({ ...unknown, client_config_state: "present" })])).toBe(15_000);
+  expect(interval([download({ ...unknown, client_config_state: "removed" })])).toBe(false);
+});
+
+test("imported_view_names_the_clients_that_did_not_answer", async () => {
+  const silent = download({
+    title: "Unknown.2024",
+    status: "unknown",
+    imported_at: "2026-12-15T12:00:00Z",
+    download_client: "qbit",
+    in_client: null,
+    client_config_state: "present",
+  });
+  stubApi(baseRoutes({ "GET /api/v1/downloads/": { body: { data: [silent] } } }));
+  renderApp("/downloads?view=imported");
+  expect(
+    await screen.findByText("Could not read qbit. This list may be incomplete."),
+  ).toBeInTheDocument();
+  expect(screen.queryByText("Unknown.2024")).not.toBeInTheDocument();
 });
 
 test("downloads_page_shows_import_problems_and_detail", async () => {
@@ -1252,8 +1389,6 @@ test("downloads_page_empty_and_error_states", async () => {
   expect(await screen.findByText("Queue is empty")).toBeInTheDocument();
   fireEvent.click(document.getElementById("downloads-view-imported")!);
   expect(await screen.findByText("No imported downloads")).toBeInTheDocument();
-  fireEvent.click(document.getElementById("downloads-view-all")!);
-  expect(await screen.findByText("No downloads")).toBeInTheDocument();
   cleanup();
 
   vi.unstubAllGlobals();

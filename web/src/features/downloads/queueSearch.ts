@@ -2,9 +2,15 @@
 import { type IssueKind, parseIssueKind } from "./issues";
 
 export type QueueTab = "downloads" | "issues" | "external";
-export type QueueView = "active" | "imported" | "all";
+export type QueueView = "active" | "imported";
 export const STATUS_KEYS = ["downloading", "stalled", "paused", "queued", "importing"] as const;
-export type StatusKey = (typeof STATUS_KEYS)[number];
+export const IMPORTED_STATUS_KEYS = ["seeding", "paused"] as const;
+export type StatusKey = (typeof STATUS_KEYS)[number] | (typeof IMPORTED_STATUS_KEYS)[number];
+
+/** The statuses a view of the Downloads tab can be filtered by. */
+export function statusKeys(view: QueueView): readonly StatusKey[] {
+  return view === "imported" ? IMPORTED_STATUS_KEYS : STATUS_KEYS;
+}
 
 export type QueueSearch = {
   tab: QueueTab;
@@ -41,8 +47,9 @@ export function validateQueueSearch(raw: Record<string, unknown>): Record<string
 
 /**
  * `ListView.normalize_legacy/1`, `parse_tab/1`, `parse_view/1` and
- * `parse_filters/2`: `status` only exists in the Active view of the Downloads
- * tab and `kind` only on the Issues tab.
+ * `parse_filters/2`: `status` only exists in the Active and Imported
+ * views of the Downloads tab, each with its own values, and `kind` only on the
+ * Issues tab.
  */
 export function parseQueueSearch(raw: Record<string, unknown>): QueueSearch {
   let tab = text(raw.tab);
@@ -58,8 +65,7 @@ export function parseQueueSearch(raw: Record<string, unknown>): QueueSearch {
   }
   const parsedTab: QueueTab =
     tab === "issues" ? "issues" : tab === "external" ? "external" : "downloads";
-  const parsedView: QueueView =
-    view === "imported" ? "imported" : view === "all" ? "all" : "active";
+  const parsedView: QueueView = view === "imported" ? "imported" : "active";
   return {
     tab: parsedTab,
     view: parsedView,
@@ -67,8 +73,7 @@ export function parseQueueSearch(raw: Record<string, unknown>): QueueSearch {
     client: text(raw.client),
     status:
       parsedTab === "downloads" &&
-      parsedView === "active" &&
-      (STATUS_KEYS as readonly string[]).includes(status ?? "")
+      (statusKeys(parsedView) as readonly string[]).includes(status ?? "")
         ? (status as StatusKey)
         : null,
     kind: parsedTab === "issues" ? parseIssueKind(text(raw.kind)) : null,

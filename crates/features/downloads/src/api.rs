@@ -175,6 +175,7 @@ pub(crate) fn legacy_routes() -> Router<AppState> {
         RematchOutcome,
         ClearCompletedRequest,
         ClearCompletedResponse,
+        ClearRemovedClientResponse,
         ClearRemovedClientRequest,
         PathMappingListResponse,
         PathMappingSuggestionsResponse,
@@ -325,6 +326,13 @@ pub(crate) struct ClearCompletedRequest {
 
 #[derive(Debug, Serialize, ToSchema)]
 pub(crate) struct ClearCompletedResponse {
+    pub cleared: u64,
+    /// Downloads their client did not remove. They stay listed.
+    pub failed: u64,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub(crate) struct ClearRemovedClientResponse {
     pub cleared: u64,
 }
 
@@ -1065,6 +1073,7 @@ pub(crate) async fn load_row(
     responses(
         (status = 200, description = "Paused", body = DownloadResponse),
         (status = 404, description = "Download not found"),
+        (status = 409, description = "`pause_removes_download`: Remove After Import would delete the stopped torrent"),
         (status = 503, description = "Download client unavailable")
     )
 )]
@@ -1369,7 +1378,8 @@ pub(crate) async fn dismiss_download(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Clears all imported downloads (removing them from their clients first).
+/// Removes the imported downloads that are still in a client from it. Imports
+/// that already left their client are not touched.
 #[utoipa::path(
     post,
     path = "/clear-completed",
@@ -1392,10 +1402,13 @@ pub(crate) async fn clear_completed(
         .and_then(|Json(body)| body.delete_files)
         .or(query.delete_files)
         .unwrap_or(false);
-    let cleared = service(&state)
+    let result = service(&state)
         .clear_all_completed(delete_files, "user", &p.user_id.to_string())
         .await?;
-    Ok(Json(ClearCompletedResponse { cleared }))
+    Ok(Json(ClearCompletedResponse {
+        cleared: result.cleared,
+        failed: result.failed,
+    }))
 }
 
 /// Deletes the orphaned downloads that reference a client Mydia no longer
@@ -1407,7 +1420,7 @@ pub(crate) async fn clear_completed(
     tag = "downloads",
     request_body = ClearRemovedClientRequest,
     responses(
-        (status = 200, description = "Cleared count", body = ClearCompletedResponse),
+        (status = 200, description = "Cleared count", body = ClearRemovedClientResponse),
         (status = 401, description = "Not signed in")
     )
 )]
@@ -1415,11 +1428,11 @@ pub(crate) async fn clear_removed_client(
     State(state): State<AppState>,
     AtLeast(_): EditorUser,
     Json(body): Json<ClearRemovedClientRequest>,
-) -> Result<Json<ClearCompletedResponse>, ApiError> {
+) -> Result<Json<ClearRemovedClientResponse>, ApiError> {
     let cleared = service(&state)
         .clear_downloads_for_removed_client(&body.client)
         .await?;
-    Ok(Json(ClearCompletedResponse { cleared }))
+    Ok(Json(ClearRemovedClientResponse { cleared }))
 }
 
 // ── Path mapping endpoints ─────────────────────────────────────────────────

@@ -5,6 +5,10 @@ export type SegmentOption<V extends string> = {
   label: string;
   id?: string;
   icon?: string;
+  /** Shown as a badge after the label, when above 0. */
+  count?: number;
+  /** What the count means. */
+  title?: string;
   className?: string;
 };
 
@@ -56,6 +60,11 @@ export function SegmentedControl<V extends string>({
           >
             {option.icon && <HeroIcon name={option.icon} className="w-4 h-4" />}
             {option.label}
+            {option.count != null && option.count > 0 && (
+              <span className="badge badge-sm tabular-nums" title={option.title}>
+                {option.count}
+              </span>
+            )}
           </button>
         );
       })}

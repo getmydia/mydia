@@ -1327,7 +1327,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Clears all imported downloads (removing them from their clients first). */
+        /**
+         * Removes the imported downloads that are still in a client from it. Imports
+         *     that already left their client are not touched.
+         */
         post: operations["downloads_clear_completed"];
         delete?: never;
         options?: never;
@@ -8623,10 +8626,19 @@ export interface components {
         ClearCompletedResponse: {
             /** Format: int64 */
             cleared: number;
+            /**
+             * Format: int64
+             * @description Downloads their client did not remove. They stay listed.
+             */
+            failed: number;
         };
         ClearRemovedClientRequest: {
             /** @description The name the orphaned downloads reference. */
             client: string;
+        };
+        ClearRemovedClientResponse: {
+            /** Format: int64 */
+            cleared: number;
         };
         /** @description `{"deleted": n}`. */
         ClearedDevices: {
@@ -9235,6 +9247,7 @@ export interface components {
             import_retry_count?: number | null;
             /** Format: date-time */
             imported_at?: string | null;
+            imported_seeding?: null | components["schemas"]["ImportedSeeding"];
             in_client?: boolean | null;
             indexer?: string | null;
             /** Format: date-time */
@@ -10021,6 +10034,16 @@ export interface components {
         ImportThemeRequest: {
             css: string;
             replace?: boolean;
+        };
+        /** @description The seeding of an imported torrent that is still in its client. */
+        ImportedSeeding: {
+            /**
+             * @description False when Remove After Import would take a stopped torrent, files
+             *     included, so pausing it would delete it.
+             */
+            can_pause: boolean;
+            /** @description Stopped in the client: it can be resumed, but uploads nothing. */
+            paused: boolean;
         };
         /** @description API view of a Cardigann definition. */
         IndexerCardigannDefinition: {
@@ -19596,7 +19619,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ClearCompletedResponse"];
+                    "application/json": components["schemas"]["ClearRemovedClientResponse"];
                 };
             };
             /** @description Not signed in */
@@ -20002,6 +20025,13 @@ export interface operations {
             };
             /** @description Download not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `pause_removes_download`: Remove After Import would delete the stopped torrent */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
