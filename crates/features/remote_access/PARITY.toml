@@ -35,7 +35,7 @@ evidence = [
     "mydia-remote-access::integration::claims::claim_code_alphabet_length_and_ttl",
     "mydia-remote-access::integration::claims::relay_registered_false_when_relay_down",
 ]
-notes = "Generated here (6 chars, rejection sampling, 300 s TTL), sealed with `mydia_p2p_core::pairing_seal`, registered with the metadata relay (204 = registered). Every failure is `Failed to generate claim code`, as Elixir's catch-all."
+notes = "Generated here (8 chars, unlike Elixir's 6, because the code is also published as a public record anybody may guess at; rejection sampling, 300 s TTL). Published without a Mydia service through `mydia_p2p_core::pairing_lookup` (no Elixir counterpart) and, for older players, sealed with `mydia_p2p_core::pairing_seal` and registered with the metadata relay, together with the code's first 6 characters, which are all an older TV player can enter and which pairing accepts; `relayRegistered` is true when either worked. Every failure is `Failed to generate claim code`, as Elixir's catch-all."
 
 [[entry]]
 id = "gql:ClaimCode.expiresAt"
@@ -47,7 +47,7 @@ evidence = [
     "mydia-remote-access::integration::claims::claim_code_alphabet_length_and_ttl",
     "mydia-remote-access::integration::claims::relay_registered_false_when_relay_down",
 ]
-notes = "Generated here (6 chars, rejection sampling, 300 s TTL), sealed with `mydia_p2p_core::pairing_seal`, registered with the metadata relay (204 = registered). Every failure is `Failed to generate claim code`, as Elixir's catch-all."
+notes = "Generated here (8 chars, unlike Elixir's 6, because the code is also published as a public record anybody may guess at; rejection sampling, 300 s TTL). Published without a Mydia service through `mydia_p2p_core::pairing_lookup` (no Elixir counterpart) and, for older players, sealed with `mydia_p2p_core::pairing_seal` and registered with the metadata relay, together with the code's first 6 characters, which are all an older TV player can enter and which pairing accepts; `relayRegistered` is true when either worked. Every failure is `Failed to generate claim code`, as Elixir's catch-all."
 
 [[entry]]
 id = "gql:ClaimCode.relayRegistered"
@@ -59,7 +59,7 @@ evidence = [
     "mydia-remote-access::integration::claims::claim_code_alphabet_length_and_ttl",
     "mydia-remote-access::integration::claims::relay_registered_false_when_relay_down",
 ]
-notes = "Generated here (6 chars, rejection sampling, 300 s TTL), sealed with `mydia_p2p_core::pairing_seal`, registered with the metadata relay (204 = registered). Every failure is `Failed to generate claim code`, as Elixir's catch-all."
+notes = "Generated here (8 chars, unlike Elixir's 6, because the code is also published as a public record anybody may guess at; rejection sampling, 300 s TTL). Published without a Mydia service through `mydia_p2p_core::pairing_lookup` (no Elixir counterpart) and, for older players, sealed with `mydia_p2p_core::pairing_seal` and registered with the metadata relay, together with the code's first 6 characters, which are all an older TV player can enter and which pairing accepts; `relayRegistered` is true when either worked. Every failure is `Failed to generate claim code`, as Elixir's catch-all."
 
 [[entry]]
 id = "gql:Mutation.generateClaimCode"
@@ -70,8 +70,11 @@ evidence = [
     "mydia-remote-access::integration::graphql::generate_claim_code_fails_while_disabled",
     "mydia-remote-access::integration::claims::claim_code_alphabet_length_and_ttl",
     "mydia-remote-access::integration::claims::relay_registered_false_when_relay_down",
+    "mydia-remote-access::integration::claims::a_published_code_needs_no_relay",
+    "mydia-remote-access::integration::claims::an_older_tv_player_pairs_with_the_first_six_characters",
+    "mydia-remote-access::integration::claims::a_code_from_before_the_update_still_pairs",
 ]
-notes = "Generated here (6 chars, rejection sampling, 300 s TTL), sealed with `mydia_p2p_core::pairing_seal`, registered with the metadata relay (204 = registered). Every failure is `Failed to generate claim code`, as Elixir's catch-all."
+notes = "Generated here (8 chars, unlike Elixir's 6, because the code is also published as a public record anybody may guess at; rejection sampling, 300 s TTL). Published without a Mydia service through `mydia_p2p_core::pairing_lookup` (no Elixir counterpart) and, for older players, sealed with `mydia_p2p_core::pairing_seal` and registered with the metadata relay, together with the code's first 6 characters, which are all an older TV player can enter and which pairing accepts; `relayRegistered` is true when either worked. Every failure is `Failed to generate claim code`, as Elixir's catch-all."
 
 [[entry]]
 id = "gql:Mutation.registerDeviceNode"
@@ -244,7 +247,7 @@ evidence = [
     "remote_access.spec.ts::pairing_off_notice_and_revoke_device",
     "remote_access.spec.ts::devices_show_platform_icon_and_web_player_tile",
 ]
-notes = "SIMPLIFIED: timestamps render in the user's `time_zone` preference, else UTC, because the instance TZ is not exposed to the SPA (see web/src/features/small_admin/timeDisplay.ts). Device list with revoke, delete and clear inactive, the pairing modal (typed claim code and QR, countdown, closes on `remote_access.claim_consumed`), platform icons, the \"Web\" player tile linking to `/player`, and the relay-connected pairing check (`GET /api/v1/remote-access/status` reports `relay_connected`). The typed code shows only when the relay registered the claim, as Elixir. The e2e server runs with remote access off (no network), so the pairing modal and the relay wait notice are covered by Vitest only."
+notes = "SIMPLIFIED: timestamps render in the user's `time_zone` preference, else UTC, because the instance TZ is not exposed to the SPA (see web/src/features/small_admin/timeDisplay.ts). Device list with revoke, delete and clear inactive, the pairing modal (typed claim code and QR, countdown, closes on `remote_access.claim_consumed`), platform icons, the \"Web\" player tile linking to `/player`, and the relay-connected pairing check (`GET /api/v1/remote-access/status` reports `relay_connected`). The typed code shows only when it was published or the relay registered the claim (Elixir: the relay only). The e2e server runs with remote access off (no network), so the pairing modal and the relay wait notice are covered by Vitest only."
 
 [[entry]]
 id = "route:GET /admin/devices"

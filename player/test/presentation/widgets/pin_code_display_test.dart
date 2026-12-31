@@ -4,7 +4,7 @@ import 'package:player/presentation/widgets/pin_code_display.dart';
 
 void main() {
   group('PinCodeDisplay', () {
-    testWidgets('renders 6 slot boxes by default', (tester) async {
+    testWidgets('renders 8 slot boxes by default', (tester) async {
       await tester.pumpWidget(
         const MaterialApp(
           home: Scaffold(body: PinCodeDisplay(code: '')),
@@ -12,8 +12,8 @@ void main() {
       );
 
       expect(find.byKey(const ValueKey('pin-slot-0-active')), findsOneWidget);
-      expect(find.byKey(const ValueKey('pin-slot-5')), findsOneWidget);
-      expect(find.byKey(const ValueKey('pin-slot-6')), findsNothing);
+      expect(find.byKey(const ValueKey('pin-slot-7')), findsOneWidget);
+      expect(find.byKey(const ValueKey('pin-slot-8')), findsNothing);
     });
 
     testWidgets('displays entered characters in corresponding slots', (

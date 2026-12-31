@@ -13,6 +13,12 @@ class _PairingP2p extends P2pService {
   @override
   Future<void> initialize({List<String>? relayUrls}) async {}
 
+  ClaimResolveResult? published;
+  String? refusal;
+
+  @override
+  Future<ClaimResolveResult?> findPairingCode(String code) async => published;
+
   @override
   Future<void> dial(String endpointAddrJson) async {}
 
@@ -22,11 +28,14 @@ class _PairingP2p extends P2pService {
     required String claimCode,
     required String deviceName,
     required String deviceType,
-  }) async => {
-    'mediaToken': 'media-tok',
-    'accessToken': 'access-tok',
-    'deviceToken': 'device-tok',
-  };
+  }) async {
+    if (refusal case final reason?) throw PairingRefused(reason);
+    return {
+      'mediaToken': 'media-tok',
+      'accessToken': 'access-tok',
+      'deviceToken': 'device-tok',
+    };
+  }
 }
 
 class _Relay extends RelayApiClient {
@@ -35,6 +44,12 @@ class _Relay extends RelayApiClient {
 
   @override
   Future<ClaimResolveResult> resolveClaimCode(String code) async => result;
+}
+
+class _NoRelay extends RelayApiClient {
+  @override
+  Future<ClaimResolveResult> resolveClaimCode(String code) =>
+      throw StateError('the relay was asked');
 }
 
 void main() {
@@ -47,6 +62,48 @@ void main() {
   });
 
   tearDown(() => p2p.dispose());
+
+  test('an 8-character code pairs without the relay', () async {
+    p2p.published = ClaimResolveResult(
+      nodeAddr: _nodeAddr,
+      instanceId: 'inst-1',
+    );
+    final service = PairingService(
+      authStorage: storage,
+      p2pService: p2p,
+      relayClient: _NoRelay(),
+    );
+
+    final result = await service.pairWithClaimCodeOnly(
+      claimCode: 'K7RPM2XW',
+      deviceName: 'Test',
+      platform: 'linux',
+    );
+
+    expect(result.success, isTrue);
+    expect(result.credentials!.serverNodeAddr, _nodeAddr);
+  });
+
+  test('a code the server no longer accepts reads as invalid', () async {
+    p2p.published = ClaimResolveResult(nodeAddr: _nodeAddr);
+    final service = PairingService(authStorage: storage, p2pService: p2p);
+
+    for (final (reason, kind) in [
+      (':expired', PairingFailureKind.invalidCode),
+      (':not_found', PairingFailureKind.invalidCode),
+      (':already_used', PairingFailureKind.invalidCode),
+      (':too_many_attempts', PairingFailureKind.tooManyAttempts),
+      ('Remote access is disabled', PairingFailureKind.other),
+    ]) {
+      p2p.refusal = reason;
+      final result = await service.pairWithClaimCodeOnly(
+        claimCode: 'K7RPM2XW',
+        deviceName: 'Test',
+        platform: 'linux',
+      );
+      expect(result.failure!.kind, kind, reason: reason);
+    }
+  });
 
   group('pairing writes nothing itself', () {
     test('claim code', () async {

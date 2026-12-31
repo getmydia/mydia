@@ -63,7 +63,7 @@ the server from the player first.
 ## Pairing a Device
 
 Pairing uses a **claim code**: a short, single-use code (shown as a QR code or as
-six characters) that you generate on your instance and enter in the player. It
+eight characters) that you generate on your instance and enter in the player. It
 stands in for your instance's cryptographic node identity, which is far too long
 to type, and it is valid for **five minutes** and one use only. After pairing,
 the device holds a long-lived device token and the code is no longer involved.
@@ -72,6 +72,16 @@ To generate one, open **Devices** from your account menu in the sidebar and use
 **Pair a player**.
 Your paired devices are listed on the same page, where you can revoke them
 individually or clear the inactive ones.
+
+The player finds your server by the code alone, on public lookup networks, so
+pairing doesn't depend on Mydia's own services. Both sides need an internet
+connection for that. Without one, scan the QR code on your own network, which
+needs the server to be directly reachable (in Docker, `network_mode: host`).
+
+Older players still work with a newer server, and newer players with an older one,
+as long as Mydia's pairing service is up. An older player on a TV has room for only
+six characters: enter the first six, and it connects by itself. A newer player on a
+TV accepts the six-character code of an older server: enter it and press **Connect**.
 
 See [How Remote Access Works](../explanation/remote-access.md#claim-codes) for
 why the window is so short.

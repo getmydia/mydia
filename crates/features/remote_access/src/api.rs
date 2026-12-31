@@ -142,7 +142,8 @@ pub(crate) struct ClaimQr {
 pub(crate) struct ClaimView {
     code: String,
     expires_at: DateTime<Utc>,
-    /// False: the relay was unreachable, so only the QR code works.
+    /// False: the code could not be published, so only the QR code works.
+    /// Named for the relay, which was once the only way to publish it.
     relay_registered: bool,
     qr: ClaimQr,
 }
@@ -353,7 +354,7 @@ pub(crate) async fn create_claim(
         },
         code: claim.code,
         expires_at: claim.expires_at,
-        relay_registered: claim.relay_registered,
+        relay_registered: claim.typed_code,
     }))
 }
 

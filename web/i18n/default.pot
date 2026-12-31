@@ -16293,10 +16293,6 @@ msgstr ""
 msgid "The preview could not be generated."
 msgstr ""
 
-#: web/src/features/remote_access/PairingPanel.tsx
-msgid "The relay could not be reached, so entering a code by hand will not work. Scan the QR code above instead, or try again in a moment."
-msgstr ""
-
 #: web/src/features/remote_access/AdminRemoteAccessPage.tsx
 msgid "The relay is set by IROH_RELAY_URL and cannot be changed here."
 msgstr ""
@@ -16641,6 +16637,10 @@ msgstr ""
 
 #: web/src/features/collections/SectionPage.tsx
 msgid "This section's rules can't be read, so it has nothing to show. Edit the collection to fix them."
+msgstr ""
+
+#: web/src/features/remote_access/PairingPanel.tsx
+msgid "This server could not publish the code, so entering it by hand will not work. Scan the QR code above instead, or check the server's internet connection and try again."
 msgstr ""
 
 #: web/src/features/media_servers/presentation.ts

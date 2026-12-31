@@ -32,7 +32,7 @@ enum ConnectionMode {
   /// Initial mode selection screen
   selection,
 
-  /// Claim code pairing mode (E2E encrypted via relay)
+  /// Claim code pairing mode
   claimCode,
 
   /// Direct HTTPS connection mode
@@ -44,10 +44,10 @@ enum ClaimCodeStatus {
   /// Waiting for user to enter code
   idle,
 
-  /// Resolving claim code via Relay HTTP API
+  /// Finding the server by its claim code
   resolving,
 
-  /// Looking up the claim code on the relay
+  /// Starting on the claim code
   lookingUp,
 
   /// Connecting to the instance, possibly via an iroh relay
@@ -248,7 +248,7 @@ class LoginController extends _$LoginController {
   /// Attempt to pair using a claim code.
   ///
   /// Uses the PairingService to:
-  /// 1. Resolve the claim code on the relay to get the server's node address
+  /// 1. Find the server's node address by the claim code
   /// 2. Dial that node over p2p
   /// 3. Submit the claim code and register this device
   /// 4. Save the server as a Mydia account

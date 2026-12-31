@@ -8,10 +8,13 @@
 
 import 'dart:async';
 import 'dart:convert';
+
 import 'frb_generated.dart';
 import 'lib.dart';
 import 'media_names.dart';
+
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_web.dart';
+
 import 'smb.dart';
 
 abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
@@ -23,10 +26,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   });
 
   CrossPlatformFinalizerArg
-      get rust_arc_decrement_strong_count_HlsStreamHandlePtr => wire
-          .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle;
+  get rust_arc_decrement_strong_count_HlsStreamHandlePtr => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle;
 
-  CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_P2PHostPtr => wire
+  CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_P2PHostPtr => wire
       .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost;
 
   @protected
@@ -34,58 +38,67 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   HlsStreamHandle
-      dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
-          dynamic raw);
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
+    dynamic raw,
+  );
 
   @protected
   P2PHost
-      dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-          dynamic raw);
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+    dynamic raw,
+  );
 
   @protected
   HlsStreamHandle
-      dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
-          dynamic raw);
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
+    dynamic raw,
+  );
 
   @protected
   P2PHost
-      dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-          dynamic raw);
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+    dynamic raw,
+  );
 
   @protected
   HlsStreamHandle
-      dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
-          dynamic raw);
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
+    dynamic raw,
+  );
 
   @protected
   P2PHost
-      dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-          dynamic raw);
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+    dynamic raw,
+  );
 
   @protected
   RustStreamSink<String> dco_decode_StreamSink_String_Sse(dynamic raw);
 
   @protected
   RustStreamSink<FlutterInboundControlRequest>
-      dco_decode_StreamSink_flutter_inbound_control_request_Sse(dynamic raw);
+  dco_decode_StreamSink_flutter_inbound_control_request_Sse(dynamic raw);
 
   @protected
   RustStreamSink<FlutterInboundPeerFilesRequest>
-      dco_decode_StreamSink_flutter_inbound_peer_files_request_Sse(dynamic raw);
+  dco_decode_StreamSink_flutter_inbound_peer_files_request_Sse(dynamic raw);
 
   @protected
   RustStreamSink<FlutterInboundPeerSyncRequest>
-      dco_decode_StreamSink_flutter_inbound_peer_sync_request_Sse(dynamic raw);
+  dco_decode_StreamSink_flutter_inbound_peer_sync_request_Sse(dynamic raw);
 
   @protected
   RustStreamSink<FlutterPeerFileGrantRequest>
-      dco_decode_StreamSink_flutter_peer_file_grant_request_Sse(dynamic raw);
+  dco_decode_StreamSink_flutter_peer_file_grant_request_Sse(dynamic raw);
 
   @protected
   String dco_decode_String(dynamic raw);
 
   @protected
   bool dco_decode_bool(dynamic raw);
+
+  @protected
+  ClaimPayload dco_decode_box_autoadd_claim_payload(dynamic raw);
 
   @protected
   double dco_decode_box_autoadd_f_32(dynamic raw);
@@ -104,62 +117,73 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   FlutterGraphQLRequest dco_decode_box_autoadd_flutter_graph_ql_request(
-      dynamic raw);
+    dynamic raw,
+  );
 
   @protected
   FlutterHlsRequest dco_decode_box_autoadd_flutter_hls_request(dynamic raw);
 
   @protected
   FlutterLoadContentRequest dco_decode_box_autoadd_flutter_load_content_request(
-      dynamic raw);
+    dynamic raw,
+  );
 
   @protected
   FlutterPairingRequest dco_decode_box_autoadd_flutter_pairing_request(
-      dynamic raw);
+    dynamic raw,
+  );
 
   @protected
   FlutterPeerFileGrant dco_decode_box_autoadd_flutter_peer_file_grant(
-      dynamic raw);
+    dynamic raw,
+  );
 
   @protected
   FlutterPeerFileGrantAnswer
-      dco_decode_box_autoadd_flutter_peer_file_grant_answer(dynamic raw);
+  dco_decode_box_autoadd_flutter_peer_file_grant_answer(dynamic raw);
 
   @protected
   FlutterPeerFilesRequest dco_decode_box_autoadd_flutter_peer_files_request(
-      dynamic raw);
+    dynamic raw,
+  );
 
   @protected
   FlutterPeerFilesResponse dco_decode_box_autoadd_flutter_peer_files_response(
-      dynamic raw);
+    dynamic raw,
+  );
 
   @protected
   FlutterPeerSyncRequest dco_decode_box_autoadd_flutter_peer_sync_request(
-      dynamic raw);
+    dynamic raw,
+  );
 
   @protected
   FlutterPeerSyncResponse dco_decode_box_autoadd_flutter_peer_sync_response(
-      dynamic raw);
+    dynamic raw,
+  );
 
   @protected
   FlutterPlaybackSnapshot dco_decode_box_autoadd_flutter_playback_snapshot(
-      dynamic raw);
+    dynamic raw,
+  );
 
   @protected
   FlutterRemoteControlRequest
-      dco_decode_box_autoadd_flutter_remote_control_request(dynamic raw);
+  dco_decode_box_autoadd_flutter_remote_control_request(dynamic raw);
 
   @protected
   FlutterRemoteControlResponse
-      dco_decode_box_autoadd_flutter_remote_control_response(dynamic raw);
+  dco_decode_box_autoadd_flutter_remote_control_response(dynamic raw);
 
   @protected
   FlutterTargetCapabilities dco_decode_box_autoadd_flutter_target_capabilities(
-      dynamic raw);
+    dynamic raw,
+  );
 
   @protected
   FlutterWireIndexPage dco_decode_box_autoadd_flutter_wire_index_page(
-      dynamic raw);
+    dynamic raw,
+  );
 
   @protected
   int dco_decode_box_autoadd_i_32(dynamic raw);
@@ -235,19 +259,23 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   FlutterInboundControlRequest dco_decode_flutter_inbound_control_request(
-      dynamic raw);
+    dynamic raw,
+  );
 
   @protected
   FlutterInboundPeerFilesRequest dco_decode_flutter_inbound_peer_files_request(
-      dynamic raw);
+    dynamic raw,
+  );
 
   @protected
   FlutterInboundPeerSyncRequest dco_decode_flutter_inbound_peer_sync_request(
-      dynamic raw);
+    dynamic raw,
+  );
 
   @protected
   FlutterLoadContentRequest dco_decode_flutter_load_content_request(
-      dynamic raw);
+    dynamic raw,
+  );
 
   @protected
   FlutterNetworkStats dco_decode_flutter_network_stats(dynamic raw);
@@ -263,11 +291,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   FlutterPeerFileGrantAnswer dco_decode_flutter_peer_file_grant_answer(
-      dynamic raw);
+    dynamic raw,
+  );
 
   @protected
   FlutterPeerFileGrantRequest dco_decode_flutter_peer_file_grant_request(
-      dynamic raw);
+    dynamic raw,
+  );
 
   @protected
   FlutterPeerFilesRequest dco_decode_flutter_peer_files_request(dynamic raw);
@@ -289,11 +319,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   FlutterRemoteControlRequest dco_decode_flutter_remote_control_request(
-      dynamic raw);
+    dynamic raw,
+  );
 
   @protected
   FlutterRemoteControlResponse dco_decode_flutter_remote_control_response(
-      dynamic raw);
+    dynamic raw,
+  );
 
   @protected
   FlutterSealedClaim dco_decode_flutter_sealed_claim(dynamic raw);
@@ -342,19 +374,23 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<FlutterWirePeerMember> dco_decode_list_flutter_wire_peer_member(
-      dynamic raw);
+    dynamic raw,
+  );
 
   @protected
   List<FlutterWirePinRecord> dco_decode_list_flutter_wire_pin_record(
-      dynamic raw);
+    dynamic raw,
+  );
 
   @protected
   List<FlutterWireSharedAccount> dco_decode_list_flutter_wire_shared_account(
-      dynamic raw);
+    dynamic raw,
+  );
 
   @protected
   List<FlutterWireWatchRecord> dco_decode_list_flutter_wire_watch_record(
-      dynamic raw);
+    dynamic raw,
+  );
 
   @protected
   List<Uint8List> dco_decode_list_list_prim_u_8_strict(dynamic raw);
@@ -367,6 +403,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
+
+  @protected
+  ClaimPayload? dco_decode_opt_box_autoadd_claim_payload(dynamic raw);
 
   @protected
   double? dco_decode_opt_box_autoadd_f_32(dynamic raw);
@@ -393,11 +432,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PairingKeys dco_decode_pairing_keys(dynamic raw);
 
   @protected
-  (
-    P2PHost,
-    String
-  ) dco_decode_record_auto_owned_rust_opaque_flutter_rust_bridgefor_generated_rust_auto_opaque_inner_p_2_p_host_string(
-      dynamic raw);
+  (P2PHost, String)
+  dco_decode_record_auto_owned_rust_opaque_flutter_rust_bridgefor_generated_rust_auto_opaque_inner_p_2_p_host_string(
+    dynamic raw,
+  );
 
   @protected
   (String, String) dco_decode_record_string_string(dynamic raw);
@@ -425,63 +463,79 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   HlsStreamHandle
-      sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
-          SseDeserializer deserializer);
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
+    SseDeserializer deserializer,
+  );
 
   @protected
   P2PHost
-      sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-          SseDeserializer deserializer);
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+    SseDeserializer deserializer,
+  );
 
   @protected
   HlsStreamHandle
-      sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
-          SseDeserializer deserializer);
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
+    SseDeserializer deserializer,
+  );
 
   @protected
   P2PHost
-      sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-          SseDeserializer deserializer);
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+    SseDeserializer deserializer,
+  );
 
   @protected
   HlsStreamHandle
-      sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
-          SseDeserializer deserializer);
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
+    SseDeserializer deserializer,
+  );
 
   @protected
   P2PHost
-      sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-          SseDeserializer deserializer);
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+    SseDeserializer deserializer,
+  );
 
   @protected
   RustStreamSink<String> sse_decode_StreamSink_String_Sse(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   RustStreamSink<FlutterInboundControlRequest>
-      sse_decode_StreamSink_flutter_inbound_control_request_Sse(
-          SseDeserializer deserializer);
+  sse_decode_StreamSink_flutter_inbound_control_request_Sse(
+    SseDeserializer deserializer,
+  );
 
   @protected
   RustStreamSink<FlutterInboundPeerFilesRequest>
-      sse_decode_StreamSink_flutter_inbound_peer_files_request_Sse(
-          SseDeserializer deserializer);
+  sse_decode_StreamSink_flutter_inbound_peer_files_request_Sse(
+    SseDeserializer deserializer,
+  );
 
   @protected
   RustStreamSink<FlutterInboundPeerSyncRequest>
-      sse_decode_StreamSink_flutter_inbound_peer_sync_request_Sse(
-          SseDeserializer deserializer);
+  sse_decode_StreamSink_flutter_inbound_peer_sync_request_Sse(
+    SseDeserializer deserializer,
+  );
 
   @protected
   RustStreamSink<FlutterPeerFileGrantRequest>
-      sse_decode_StreamSink_flutter_peer_file_grant_request_Sse(
-          SseDeserializer deserializer);
+  sse_decode_StreamSink_flutter_peer_file_grant_request_Sse(
+    SseDeserializer deserializer,
+  );
 
   @protected
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
   bool sse_decode_bool(SseDeserializer deserializer);
+
+  @protected
+  ClaimPayload sse_decode_box_autoadd_claim_payload(
+    SseDeserializer deserializer,
+  );
 
   @protected
   double sse_decode_box_autoadd_f_32(SseDeserializer deserializer);
@@ -491,78 +545,96 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   FfiSmbCredentials sse_decode_box_autoadd_ffi_smb_credentials(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FfiSmbEntry sse_decode_box_autoadd_ffi_smb_entry(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FfiSmbTarget sse_decode_box_autoadd_ffi_smb_target(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterGraphQLRequest sse_decode_box_autoadd_flutter_graph_ql_request(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterHlsRequest sse_decode_box_autoadd_flutter_hls_request(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterLoadContentRequest sse_decode_box_autoadd_flutter_load_content_request(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterPairingRequest sse_decode_box_autoadd_flutter_pairing_request(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterPeerFileGrant sse_decode_box_autoadd_flutter_peer_file_grant(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterPeerFileGrantAnswer
-      sse_decode_box_autoadd_flutter_peer_file_grant_answer(
-          SseDeserializer deserializer);
+  sse_decode_box_autoadd_flutter_peer_file_grant_answer(
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterPeerFilesRequest sse_decode_box_autoadd_flutter_peer_files_request(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterPeerFilesResponse sse_decode_box_autoadd_flutter_peer_files_response(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterPeerSyncRequest sse_decode_box_autoadd_flutter_peer_sync_request(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterPeerSyncResponse sse_decode_box_autoadd_flutter_peer_sync_response(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterPlaybackSnapshot sse_decode_box_autoadd_flutter_playback_snapshot(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterRemoteControlRequest
-      sse_decode_box_autoadd_flutter_remote_control_request(
-          SseDeserializer deserializer);
+  sse_decode_box_autoadd_flutter_remote_control_request(
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterRemoteControlResponse
-      sse_decode_box_autoadd_flutter_remote_control_response(
-          SseDeserializer deserializer);
+  sse_decode_box_autoadd_flutter_remote_control_response(
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterTargetCapabilities sse_decode_box_autoadd_flutter_target_capabilities(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterWireIndexPage sse_decode_box_autoadd_flutter_wire_index_page(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   int sse_decode_box_autoadd_i_32(SseDeserializer deserializer);
@@ -602,7 +674,8 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   FfiSmbCredentials sse_decode_ffi_smb_credentials(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FfiSmbEntry sse_decode_ffi_smb_entry(SseDeserializer deserializer);
@@ -618,133 +691,164 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   FlutterConnectionType sse_decode_flutter_connection_type(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterDiskSpace sse_decode_flutter_disk_space(SseDeserializer deserializer);
 
   @protected
   FlutterGraphQLRequest sse_decode_flutter_graph_ql_request(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterGraphQLResponse sse_decode_flutter_graph_ql_response(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterHlsRequest sse_decode_flutter_hls_request(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterHlsResponse sse_decode_flutter_hls_response(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterHlsResponseHeader sse_decode_flutter_hls_response_header(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterInboundControlRequest sse_decode_flutter_inbound_control_request(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterInboundPeerFilesRequest sse_decode_flutter_inbound_peer_files_request(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterInboundPeerSyncRequest sse_decode_flutter_inbound_peer_sync_request(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterLoadContentRequest sse_decode_flutter_load_content_request(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterNetworkStats sse_decode_flutter_network_stats(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterPairingRequest sse_decode_flutter_pairing_request(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterPairingResponse sse_decode_flutter_pairing_response(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterPeerFileGrant sse_decode_flutter_peer_file_grant(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterPeerFileGrantAnswer sse_decode_flutter_peer_file_grant_answer(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterPeerFileGrantRequest sse_decode_flutter_peer_file_grant_request(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterPeerFilesRequest sse_decode_flutter_peer_files_request(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterPeerFilesResponse sse_decode_flutter_peer_files_response(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterPeerSyncRequest sse_decode_flutter_peer_sync_request(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterPeerSyncResponse sse_decode_flutter_peer_sync_response(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterPlaybackSnapshot sse_decode_flutter_playback_snapshot(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterPlaybackState sse_decode_flutter_playback_state(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterRemoteControlRequest sse_decode_flutter_remote_control_request(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterRemoteControlResponse sse_decode_flutter_remote_control_response(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterSealedClaim sse_decode_flutter_sealed_claim(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterTargetCapabilities sse_decode_flutter_target_capabilities(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterTrackInfo sse_decode_flutter_track_info(SseDeserializer deserializer);
 
   @protected
   FlutterWireIndexPage sse_decode_flutter_wire_index_page(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterWirePeerMember sse_decode_flutter_wire_peer_member(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterWirePinRecord sse_decode_flutter_wire_pin_record(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterWireSharedAccount sse_decode_flutter_wire_shared_account(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   FlutterWireWatchRecord sse_decode_flutter_wire_watch_record(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   int sse_decode_i_32(SseDeserializer deserializer);
@@ -757,7 +861,8 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<FfiCandidate> sse_decode_list_ffi_candidate(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<FfiParsed> sse_decode_list_ffi_parsed(SseDeserializer deserializer);
@@ -767,37 +872,49 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<FlutterTrackInfo> sse_decode_list_flutter_track_info(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<FlutterWirePeerMember> sse_decode_list_flutter_wire_peer_member(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<FlutterWirePinRecord> sse_decode_list_flutter_wire_pin_record(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<FlutterWireSharedAccount> sse_decode_list_flutter_wire_shared_account(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<FlutterWireWatchRecord> sse_decode_list_flutter_wire_watch_record(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<Uint8List> sse_decode_list_list_prim_u_8_strict(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
   List<(String, String)> sse_decode_list_record_string_string(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
+  ClaimPayload? sse_decode_opt_box_autoadd_claim_payload(
+    SseDeserializer deserializer,
+  );
 
   @protected
   double? sse_decode_opt_box_autoadd_f_32(SseDeserializer deserializer);
@@ -807,7 +924,8 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   FfiSmbEntry? sse_decode_opt_box_autoadd_ffi_smb_entry(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   int? sse_decode_opt_box_autoadd_i_32(SseDeserializer deserializer);
@@ -825,15 +943,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PairingKeys sse_decode_pairing_keys(SseDeserializer deserializer);
 
   @protected
-  (
-    P2PHost,
-    String
-  ) sse_decode_record_auto_owned_rust_opaque_flutter_rust_bridgefor_generated_rust_auto_opaque_inner_p_2_p_host_string(
-      SseDeserializer deserializer);
+  (P2PHost, String)
+  sse_decode_record_auto_owned_rust_opaque_flutter_rust_bridgefor_generated_rust_auto_opaque_inner_p_2_p_host_string(
+    SseDeserializer deserializer,
+  );
 
   @protected
   (String, String) sse_decode_record_string_string(
-      SseDeserializer deserializer);
+    SseDeserializer deserializer,
+  );
 
   @protected
   int sse_decode_u_16(SseDeserializer deserializer);
@@ -855,61 +973,81 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_AnyhowException(
-      AnyhowException self, SseSerializer serializer);
+    AnyhowException self,
+    SseSerializer serializer,
+  );
 
   @protected
   void
-      sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
-          HlsStreamHandle self, SseSerializer serializer);
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
+    HlsStreamHandle self,
+    SseSerializer serializer,
+  );
 
   @protected
   void
-      sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-          P2PHost self, SseSerializer serializer);
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+    P2PHost self,
+    SseSerializer serializer,
+  );
 
   @protected
   void
-      sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
-          HlsStreamHandle self, SseSerializer serializer);
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
+    HlsStreamHandle self,
+    SseSerializer serializer,
+  );
 
   @protected
   void
-      sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-          P2PHost self, SseSerializer serializer);
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+    P2PHost self,
+    SseSerializer serializer,
+  );
 
   @protected
   void
-      sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
-          HlsStreamHandle self, SseSerializer serializer);
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
+    HlsStreamHandle self,
+    SseSerializer serializer,
+  );
 
   @protected
   void
-      sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-          P2PHost self, SseSerializer serializer);
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+    P2PHost self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_StreamSink_String_Sse(
-      RustStreamSink<String> self, SseSerializer serializer);
+    RustStreamSink<String> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_StreamSink_flutter_inbound_control_request_Sse(
-      RustStreamSink<FlutterInboundControlRequest> self,
-      SseSerializer serializer);
+    RustStreamSink<FlutterInboundControlRequest> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_StreamSink_flutter_inbound_peer_files_request_Sse(
-      RustStreamSink<FlutterInboundPeerFilesRequest> self,
-      SseSerializer serializer);
+    RustStreamSink<FlutterInboundPeerFilesRequest> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_StreamSink_flutter_inbound_peer_sync_request_Sse(
-      RustStreamSink<FlutterInboundPeerSyncRequest> self,
-      SseSerializer serializer);
+    RustStreamSink<FlutterInboundPeerSyncRequest> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_StreamSink_flutter_peer_file_grant_request_Sse(
-      RustStreamSink<FlutterPeerFileGrantRequest> self,
-      SseSerializer serializer);
+    RustStreamSink<FlutterPeerFileGrantRequest> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_String(String self, SseSerializer serializer);
@@ -918,94 +1056,142 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_claim_payload(
+    ClaimPayload self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_f_32(double self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_ffi_match(
-      FfiMatch self, SseSerializer serializer);
+    FfiMatch self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_ffi_smb_credentials(
-      FfiSmbCredentials self, SseSerializer serializer);
+    FfiSmbCredentials self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_ffi_smb_entry(
-      FfiSmbEntry self, SseSerializer serializer);
+    FfiSmbEntry self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_ffi_smb_target(
-      FfiSmbTarget self, SseSerializer serializer);
+    FfiSmbTarget self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_flutter_graph_ql_request(
-      FlutterGraphQLRequest self, SseSerializer serializer);
+    FlutterGraphQLRequest self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_flutter_hls_request(
-      FlutterHlsRequest self, SseSerializer serializer);
+    FlutterHlsRequest self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_flutter_load_content_request(
-      FlutterLoadContentRequest self, SseSerializer serializer);
+    FlutterLoadContentRequest self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_flutter_pairing_request(
-      FlutterPairingRequest self, SseSerializer serializer);
+    FlutterPairingRequest self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_flutter_peer_file_grant(
-      FlutterPeerFileGrant self, SseSerializer serializer);
+    FlutterPeerFileGrant self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_flutter_peer_file_grant_answer(
-      FlutterPeerFileGrantAnswer self, SseSerializer serializer);
+    FlutterPeerFileGrantAnswer self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_flutter_peer_files_request(
-      FlutterPeerFilesRequest self, SseSerializer serializer);
+    FlutterPeerFilesRequest self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_flutter_peer_files_response(
-      FlutterPeerFilesResponse self, SseSerializer serializer);
+    FlutterPeerFilesResponse self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_flutter_peer_sync_request(
-      FlutterPeerSyncRequest self, SseSerializer serializer);
+    FlutterPeerSyncRequest self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_flutter_peer_sync_response(
-      FlutterPeerSyncResponse self, SseSerializer serializer);
+    FlutterPeerSyncResponse self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_flutter_playback_snapshot(
-      FlutterPlaybackSnapshot self, SseSerializer serializer);
+    FlutterPlaybackSnapshot self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_flutter_remote_control_request(
-      FlutterRemoteControlRequest self, SseSerializer serializer);
+    FlutterRemoteControlRequest self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_flutter_remote_control_response(
-      FlutterRemoteControlResponse self, SseSerializer serializer);
+    FlutterRemoteControlResponse self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_flutter_target_capabilities(
-      FlutterTargetCapabilities self, SseSerializer serializer);
+    FlutterTargetCapabilities self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_flutter_wire_index_page(
-      FlutterWireIndexPage self, SseSerializer serializer);
+    FlutterWireIndexPage self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_i_32(int self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_i_64(
-      PlatformInt64 self, SseSerializer serializer);
+    PlatformInt64 self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_pairing_keys(
-      PairingKeys self, SseSerializer serializer);
+    PairingKeys self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer);
@@ -1036,7 +1222,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_ffi_smb_credentials(
-      FfiSmbCredentials self, SseSerializer serializer);
+    FfiSmbCredentials self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_ffi_smb_entry(FfiSmbEntry self, SseSerializer serializer);
@@ -1046,142 +1234,210 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_ffi_smb_error_kind(
-      FfiSmbErrorKind self, SseSerializer serializer);
+    FfiSmbErrorKind self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_ffi_smb_target(FfiSmbTarget self, SseSerializer serializer);
 
   @protected
   void sse_encode_flutter_connection_type(
-      FlutterConnectionType self, SseSerializer serializer);
+    FlutterConnectionType self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_flutter_disk_space(
-      FlutterDiskSpace self, SseSerializer serializer);
+    FlutterDiskSpace self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_flutter_graph_ql_request(
-      FlutterGraphQLRequest self, SseSerializer serializer);
+    FlutterGraphQLRequest self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_flutter_graph_ql_response(
-      FlutterGraphQLResponse self, SseSerializer serializer);
+    FlutterGraphQLResponse self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_flutter_hls_request(
-      FlutterHlsRequest self, SseSerializer serializer);
+    FlutterHlsRequest self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_flutter_hls_response(
-      FlutterHlsResponse self, SseSerializer serializer);
+    FlutterHlsResponse self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_flutter_hls_response_header(
-      FlutterHlsResponseHeader self, SseSerializer serializer);
+    FlutterHlsResponseHeader self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_flutter_inbound_control_request(
-      FlutterInboundControlRequest self, SseSerializer serializer);
+    FlutterInboundControlRequest self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_flutter_inbound_peer_files_request(
-      FlutterInboundPeerFilesRequest self, SseSerializer serializer);
+    FlutterInboundPeerFilesRequest self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_flutter_inbound_peer_sync_request(
-      FlutterInboundPeerSyncRequest self, SseSerializer serializer);
+    FlutterInboundPeerSyncRequest self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_flutter_load_content_request(
-      FlutterLoadContentRequest self, SseSerializer serializer);
+    FlutterLoadContentRequest self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_flutter_network_stats(
-      FlutterNetworkStats self, SseSerializer serializer);
+    FlutterNetworkStats self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_flutter_pairing_request(
-      FlutterPairingRequest self, SseSerializer serializer);
+    FlutterPairingRequest self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_flutter_pairing_response(
-      FlutterPairingResponse self, SseSerializer serializer);
+    FlutterPairingResponse self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_flutter_peer_file_grant(
-      FlutterPeerFileGrant self, SseSerializer serializer);
+    FlutterPeerFileGrant self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_flutter_peer_file_grant_answer(
-      FlutterPeerFileGrantAnswer self, SseSerializer serializer);
+    FlutterPeerFileGrantAnswer self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_flutter_peer_file_grant_request(
-      FlutterPeerFileGrantRequest self, SseSerializer serializer);
+    FlutterPeerFileGrantRequest self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_flutter_peer_files_request(
-      FlutterPeerFilesRequest self, SseSerializer serializer);
+    FlutterPeerFilesRequest self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_flutter_peer_files_response(
-      FlutterPeerFilesResponse self, SseSerializer serializer);
+    FlutterPeerFilesResponse self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_flutter_peer_sync_request(
-      FlutterPeerSyncRequest self, SseSerializer serializer);
+    FlutterPeerSyncRequest self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_flutter_peer_sync_response(
-      FlutterPeerSyncResponse self, SseSerializer serializer);
+    FlutterPeerSyncResponse self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_flutter_playback_snapshot(
-      FlutterPlaybackSnapshot self, SseSerializer serializer);
+    FlutterPlaybackSnapshot self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_flutter_playback_state(
-      FlutterPlaybackState self, SseSerializer serializer);
+    FlutterPlaybackState self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_flutter_remote_control_request(
-      FlutterRemoteControlRequest self, SseSerializer serializer);
+    FlutterRemoteControlRequest self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_flutter_remote_control_response(
-      FlutterRemoteControlResponse self, SseSerializer serializer);
+    FlutterRemoteControlResponse self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_flutter_sealed_claim(
-      FlutterSealedClaim self, SseSerializer serializer);
+    FlutterSealedClaim self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_flutter_target_capabilities(
-      FlutterTargetCapabilities self, SseSerializer serializer);
+    FlutterTargetCapabilities self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_flutter_track_info(
-      FlutterTrackInfo self, SseSerializer serializer);
+    FlutterTrackInfo self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_flutter_wire_index_page(
-      FlutterWireIndexPage self, SseSerializer serializer);
+    FlutterWireIndexPage self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_flutter_wire_peer_member(
-      FlutterWirePeerMember self, SseSerializer serializer);
+    FlutterWirePeerMember self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_flutter_wire_pin_record(
-      FlutterWirePinRecord self, SseSerializer serializer);
+    FlutterWirePinRecord self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_flutter_wire_shared_account(
-      FlutterWireSharedAccount self, SseSerializer serializer);
+    FlutterWireSharedAccount self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_flutter_wire_watch_record(
-      FlutterWireWatchRecord self, SseSerializer serializer);
+    FlutterWireWatchRecord self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
@@ -1194,87 +1450,127 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_ffi_candidate(
-      List<FfiCandidate> self, SseSerializer serializer);
+    List<FfiCandidate> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_ffi_parsed(
-      List<FfiParsed> self, SseSerializer serializer);
+    List<FfiParsed> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_ffi_smb_entry(
-      List<FfiSmbEntry> self, SseSerializer serializer);
+    List<FfiSmbEntry> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_flutter_track_info(
-      List<FlutterTrackInfo> self, SseSerializer serializer);
+    List<FlutterTrackInfo> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_flutter_wire_peer_member(
-      List<FlutterWirePeerMember> self, SseSerializer serializer);
+    List<FlutterWirePeerMember> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_flutter_wire_pin_record(
-      List<FlutterWirePinRecord> self, SseSerializer serializer);
+    List<FlutterWirePinRecord> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_flutter_wire_shared_account(
-      List<FlutterWireSharedAccount> self, SseSerializer serializer);
+    List<FlutterWireSharedAccount> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_flutter_wire_watch_record(
-      List<FlutterWireWatchRecord> self, SseSerializer serializer);
+    List<FlutterWireWatchRecord> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_list_prim_u_8_strict(
-      List<Uint8List> self, SseSerializer serializer);
+    List<Uint8List> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_prim_u_8_strict(
-      Uint8List self, SseSerializer serializer);
+    Uint8List self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_record_string_string(
-      List<(String, String)> self, SseSerializer serializer);
+    List<(String, String)> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_claim_payload(
+    ClaimPayload? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_f_32(double? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_ffi_match(
-      FfiMatch? self, SseSerializer serializer);
+    FfiMatch? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_ffi_smb_entry(
-      FfiSmbEntry? self, SseSerializer serializer);
+    FfiSmbEntry? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_i_32(int? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_i_64(
-      PlatformInt64? self, SseSerializer serializer);
+    PlatformInt64? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_list_prim_u_8_strict(
-      Uint8List? self, SseSerializer serializer);
+    Uint8List? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_pairing_keys(PairingKeys self, SseSerializer serializer);
 
   @protected
   void
-      sse_encode_record_auto_owned_rust_opaque_flutter_rust_bridgefor_generated_rust_auto_opaque_inner_p_2_p_host_string(
-          (P2PHost, String) self, SseSerializer serializer);
+  sse_encode_record_auto_owned_rust_opaque_flutter_rust_bridgefor_generated_rust_auto_opaque_inner_p_2_p_host_string(
+    (P2PHost, String) self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_record_string_string(
-      (String, String) self, SseSerializer serializer);
+    (String, String) self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_u_16(int self, SseSerializer serializer);
@@ -1300,29 +1596,37 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 class RustLibWire implements BaseWire {
   RustLibWire.fromExternalLibrary(ExternalLibrary lib);
 
-  void rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
-          int ptr) =>
-      wasmModule
-          .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
-              ptr);
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
+        ptr,
+      );
 
-  void rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
-          int ptr) =>
-      wasmModule
-          .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
-              ptr);
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
+        ptr,
+      );
 
-  void rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-          int ptr) =>
-      wasmModule
-          .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-              ptr);
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+        ptr,
+      );
 
-  void rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-          int ptr) =>
-      wasmModule
-          .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-              ptr);
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+        ptr,
+      );
 }
 
 @JS('wasm_bindgen')
@@ -1332,18 +1636,22 @@ external RustLibWasmModule get wasmModule;
 @anonymous
 extension type RustLibWasmModule._(JSObject _) implements JSObject {
   external void
-      rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
-          int ptr);
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
+    int ptr,
+  );
 
   external void
-      rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
-          int ptr);
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
+    int ptr,
+  );
 
   external void
-      rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-          int ptr);
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+    int ptr,
+  );
 
   external void
-      rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-          int ptr);
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+    int ptr,
+  );
 }

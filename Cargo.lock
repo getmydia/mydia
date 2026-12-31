@@ -5486,8 +5486,10 @@ dependencies = [
  "hex",
  "hkdf",
  "iroh",
+ "iroh-dns",
  "iroh-relay",
  "n0-future",
+ "n0-mainline",
  "serde",
  "serde_bytes",
  "serde_cbor",
@@ -5571,6 +5573,26 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-time",
+]
+
+[[package]]
+name = "n0-mainline"
+version = "0.8.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "07057caa12abfa1c0cd0b8eb4fe80611c6f353d42b015dde1bc48994aef56d2b"
+dependencies = [
+ "crc",
+ "dyn-clone",
+ "ed25519-dalek",
+ "futures-core",
+ "hex",
+ "lru 0.19.2",
+ "n0-error",
+ "noq-udp",
+ "rand 0.10.5",
+ "sha1_smol",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

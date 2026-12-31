@@ -11,6 +11,7 @@ import 'package:player/native/lib.dart';
 
 import '../logging/log_sink.dart';
 import 'media_route.dart';
+import '../relay/claim_resolve_result.dart';
 import 'relay_list.dart';
 import 'watched_peers.dart';
 
@@ -924,7 +925,20 @@ class P2pService {
     return await _host!.getNodeAddr();
   }
 
-  /// Send a pairing request to a specific peer.
+  /// The address a server published for [code], found without Mydia's relay.
+  /// Null when no server published it; throws when the lookup did not work.
+  Future<ClaimResolveResult?> findPairingCode(String code) async {
+    final host = await _requireHost();
+    final found = await host.findPairingCode(code: code);
+    if (found == null) return null;
+    return ClaimResolveResult(
+      nodeAddr: found.nodeAddr,
+      instanceId: found.instanceId,
+    );
+  }
+
+  /// Send a pairing request to a specific peer. Throws [PairingRefused] when
+  /// the server turns it down.
   /// The peer can be either a node_id string or an EndpointAddr JSON.
   Future<Map<String, dynamic>> sendPairingRequest({
     required String peer,
@@ -952,7 +966,7 @@ class P2pService {
         'deviceToken': res.deviceToken,
       };
     } else {
-      throw Exception(res.error ?? "Pairing failed");
+      throw PairingRefused(res.error ?? 'Pairing failed');
     }
   }
 

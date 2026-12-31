@@ -1,7 +1,7 @@
 /// Device pairing service using P2P.
 ///
 /// This service orchestrates the complete device pairing flow using
-/// iroh-based P2P networking with relay-based discovery.
+/// iroh-based P2P networking.
 library;
 
 import 'dart:async';
@@ -11,6 +11,8 @@ import 'package:flutter/foundation.dart';
 
 import '../auth/auth_storage.dart';
 import '../p2p/p2p_service.dart';
+import '../relay/claim_code_lookup.dart';
+import '../relay/claim_resolve_result.dart' show PairingRefused;
 import '../relay/relay_api_client.dart';
 
 /// Data parsed from a QR code for device pairing.
@@ -69,6 +71,7 @@ abstract class _StorageKeys {
   static const mediaTokenExpiry = 'pairing_media_token_expiry';
   static const accessToken = 'pairing_access_token';
   static const deviceToken = 'pairing_device_token';
+
   /// Written by older players; still deleted on sign-out.
   static const directUrls = 'pairing_direct_urls';
   static const certFingerprint = 'pairing_cert_fingerprint';
@@ -201,7 +204,7 @@ class PairingCredentials {
 ///
 /// This service handles the complete pairing flow using P2P:
 /// - QR code pairing: Uses node_addr from QR to connect directly
-/// - Claim code pairing: Uses relay API to get node_addr, then dials directly
+/// - Claim code pairing: Looks up node_addr by the code, then dials directly
 class PairingService {
   PairingService({
     AuthStorage? authStorage,
@@ -213,11 +216,12 @@ class PairingService {
   final P2pService? _p2pService;
   final RelayApiClient? _relayClient;
 
-  /// Pairs this device using a claim code via relay API lookup.
+  /// Pairs this device using a claim code.
   ///
   /// This method:
-  /// 1. Resolves the claim code to get the server's EndpointAddr via relay API
-  /// 2. Initializes the P2P host
+  /// 1. Initializes the P2P host
+  /// 2. Finds the server's EndpointAddr by the code: on the public lookup,
+  ///    which needs nothing Mydia runs, or else on the relay
   /// 3. Dials the server using the EndpointAddr
   /// 4. Sends a pairing request
   /// 5. Returns the credentials; the caller decides where they are stored
@@ -242,17 +246,21 @@ class PairingService {
         return PairingResult.failure(PairingFailureKind.serviceUnavailable);
       }
 
-      // 1. Resolve claim code via relay API to get server's EndpointAddr
+      // 1. Initialize the P2P host
+      onStatusUpdate?.call(PairingStep.initializing);
+      await p2pService.initialize();
+
+      // 2. Find the server's EndpointAddr by the code
       onStatusUpdate?.call(PairingStep.resolvingCode);
       final relayClient = _relayClient ?? RelayApiClient();
-      final resolveResult = await relayClient.resolveClaimCode(claimCode);
+      final resolveResult = await findServerByClaimCode(
+        claimCode,
+        findPublic: p2pService.findPairingCode,
+        askRelay: relayClient.resolveClaimCode,
+      );
       debugPrint(
         '[PairingService] Resolved node_addr: ${resolveResult.nodeAddr}',
       );
-
-      // 2. Initialize the P2P host
-      onStatusUpdate?.call(PairingStep.initializing);
-      await p2pService.initialize();
 
       // 3. Dial the server using EndpointAddr
       onStatusUpdate?.call(PairingStep.connecting);
@@ -310,6 +318,8 @@ class PairingService {
       return PairingResult.failure(PairingFailureKind.tooManyAttempts);
     } on ServerNotOnlineException {
       return PairingResult.failure(PairingFailureKind.serverOffline);
+    } on PairingRefused catch (e) {
+      return _refused(e);
     } on TimeoutException catch (e) {
       debugPrint('[PairingService] Timeout: $e');
       return PairingResult.failure(PairingFailureKind.timedOut);
@@ -395,6 +405,8 @@ class PairingService {
 
       onStatusUpdate?.call(PairingStep.succeeded);
       return PairingResult.success(credentials, isP2PMode: true);
+    } on PairingRefused catch (e) {
+      return _refused(e);
     } on TimeoutException catch (e) {
       debugPrint('[PairingService] Timeout: $e');
       return PairingResult.failure(PairingFailureKind.timedOut);
@@ -402,6 +414,25 @@ class PairingService {
       debugPrint('[PairingService] Error: $e');
       return PairingResult.failure(PairingFailureKind.other, detail: '$e');
     }
+  }
+
+  /// What the server's reason means to the viewer. A code can lead to its
+  /// server for longer than the server accepts it, so an expired or used one
+  /// is refused here.
+  PairingResult _refused(PairingRefused refusal) {
+    debugPrint('[PairingService] Refused: $refusal');
+    return switch (refusal.reason) {
+      ':not_found' ||
+      ':expired' ||
+      ':already_used' => PairingResult.failure(PairingFailureKind.invalidCode),
+      ':too_many_attempts' => PairingResult.failure(
+        PairingFailureKind.tooManyAttempts,
+      ),
+      final reason => PairingResult.failure(
+        PairingFailureKind.other,
+        detail: reason,
+      ),
+    };
   }
 
   /// Detects the current platform.

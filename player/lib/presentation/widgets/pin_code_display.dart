@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/relay/claim_code_lookup.dart' show publicClaimCodeLength;
 import '../../core/theme/colors.dart';
 import '../../core/theme/palette.dart';
 
@@ -12,7 +13,7 @@ class PinCodeDisplay extends StatelessWidget {
   const PinCodeDisplay({
     super.key,
     required this.code,
-    this.length = 6,
+    this.length = publicClaimCodeLength,
     this.hasError = false,
     this.isLoading = false,
   });

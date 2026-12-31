@@ -17,6 +17,7 @@ mod host;
 mod logging;
 #[cfg(all(test, feature = "host"))]
 mod loopback_tests;
+pub mod pairing_lookup;
 pub mod pairing_seal;
 pub mod peer_files;
 pub mod peer_sync;

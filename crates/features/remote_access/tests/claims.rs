@@ -40,6 +40,16 @@ async fn device_count(env: &Env) -> u64 {
         .unwrap()
 }
 
+/// Waits for work the service leaves in the background.
+async fn eventually(done: impl Fn() -> bool) {
+    let waited = tokio::time::timeout(Duration::from_secs(10), async {
+        while !done() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    });
+    assert!(waited.await.is_ok(), "it did not happen in time");
+}
+
 #[test]
 fn generated_codes_use_the_whole_alphabet_only() {
     let mut seen = HashSet::new();
@@ -63,7 +73,7 @@ async fn claim_code_alphabet_length_and_ttl() {
         let user = env.user().await;
 
         let claim = env.claims().generate(user.user_id).await.unwrap();
-        assert_eq!(claim.code.len(), 6, "{backend:?}");
+        assert_eq!(claim.code.len(), 8, "{backend:?}");
         assert!(
             claim
                 .code
@@ -73,7 +83,7 @@ async fn claim_code_alphabet_length_and_ttl() {
             claim.code
         );
         assert_eq!(claim.expires_at, env.now() + TimeDelta::seconds(300));
-        assert!(claim.relay_registered);
+        assert!(claim.typed_code);
         assert_eq!(claim.node_addr, NODE_ADDR);
         let instance_id = env
             .remote()
@@ -90,19 +100,24 @@ async fn claim_code_alphabet_length_and_ttl() {
         assert_eq!(row.expires_at, UtcSeconds::new(claim.expires_at));
         assert_eq!(row.used_at, None);
 
-        // The relay got the lookup key and a seal only the code opens.
+        // The relay got, for the code and for the six characters an older TV
+        // player can enter, the lookup key and a seal only that code opens.
+        eventually(|| relay.claims.lock().unwrap().len() == 2).await;
         let posted = relay.claims.lock().unwrap().clone();
-        assert_eq!(posted.len(), 1);
-        let lookup_key = posted[0]["lookup_key"].as_str().unwrap();
-        assert_eq!(row.lookup_key.as_deref(), Some(lookup_key));
         assert_eq!(
-            lookup_key,
-            pairing_seal::lookup_key_for(&claim.code).unwrap()
+            row.lookup_key,
+            Some(pairing_seal::lookup_key_for(&claim.code).unwrap())
         );
-        let opened =
-            pairing_seal::open_claim(&claim.code, posted[0]["sealed"].as_str().unwrap()).unwrap();
-        assert_eq!(opened.node_addr, NODE_ADDR);
-        assert_eq!(opened.instance_id, instance_id);
+        for code in [&claim.code[..], &claim.code[..6]] {
+            let lookup_key = pairing_seal::lookup_key_for(code).unwrap();
+            let entry = posted
+                .iter()
+                .find(|entry| entry["lookup_key"] == lookup_key)
+                .unwrap();
+            let opened = pairing_seal::open_claim(code, entry["sealed"].as_str().unwrap()).unwrap();
+            assert_eq!(opened.node_addr, NODE_ADDR);
+            assert_eq!(opened.instance_id, instance_id);
+        }
     }
 }
 
@@ -111,7 +126,7 @@ async fn relay_registered_false_when_relay_down() {
     let env = Env::new(mydia_db::Backend::Sqlite, &closed_port()).await;
     let user = env.user().await;
     let claim = env.claims().generate(user.user_id).await.unwrap();
-    assert!(!claim.relay_registered);
+    assert!(!claim.typed_code);
     // QR pairing still works: the claim is stored.
     claim_row(&env, &claim.code).await;
 
@@ -124,8 +139,18 @@ async fn relay_registered_false_when_relay_down() {
             .generate(user.user_id)
             .await
             .unwrap()
-            .relay_registered
+            .typed_code
     );
+}
+
+#[tokio::test]
+async fn a_published_code_needs_no_relay() {
+    let env = Env::new(mydia_db::Backend::Sqlite, &closed_port()).await;
+    let user = env.user().await;
+    let codes = env.remote().host().simulate_publishing(NODE_ADDR);
+    let claim = env.claims().generate(user.user_id).await.unwrap();
+    assert!(claim.typed_code);
+    assert_eq!(*codes.lock().unwrap(), [claim.code]);
 }
 
 #[tokio::test]
@@ -212,16 +237,14 @@ async fn pairing_issues_tokens_and_consumes_the_claim() {
             user.user_id,
             "{backend:?}"
         );
-        // The relay entry is deleted in the background.
-        for _ in 0..100 {
-            if !relay.deleted.lock().unwrap().is_empty() {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
+        // The relay entries are deleted in the background.
+        eventually(|| relay.deleted.lock().unwrap().len() == 2).await;
         assert_eq!(
             relay.deleted.lock().unwrap().clone(),
-            vec![row.lookup_key.clone().unwrap()]
+            vec![
+                row.lookup_key.clone().unwrap(),
+                pairing_seal::lookup_key_for(&claim.code[..6]).unwrap()
+            ]
         );
 
         // A second use of the code fails; no device is added.
@@ -233,6 +256,63 @@ async fn pairing_issues_tokens_and_consumes_the_claim() {
         // No live claim is left, so the request is refused before lookup.
         assert_eq!(again.error.as_deref(), Some(":not_found"));
         assert_eq!(device_count(&env).await, 1);
+    }
+}
+
+/// A TV player released before 8-character codes submits at the sixth.
+#[tokio::test]
+async fn an_older_tv_player_pairs_with_the_first_six_characters() {
+    for backend in backends() {
+        let env = Env::new(backend, &closed_port()).await;
+        let user = env.user().await;
+        let claim = env.claims().generate(user.user_id).await.unwrap();
+        let six = &claim.code[..6];
+
+        // Neither fewer characters nor a pattern is a short form.
+        for wrong in [&claim.code[..5], &claim.code[..7], "%%%%%%", "______"] {
+            assert_eq!(
+                env.pairing().complete(wrong, "TV", "android").await,
+                Err(PairingError::NotFound),
+                "{backend:?} {wrong}"
+            );
+        }
+
+        let paired = env.pairing().complete(six, "TV", "android").await.unwrap();
+        assert_eq!(paired.user_id, user.user_id);
+        let row = claim_row(&env, &claim.code).await;
+        assert_eq!(row.device_id, Some(DbUuid(paired.device_id)));
+
+        // The whole code is used up with it. Another claim keeps the lookup going.
+        env.claims().generate(user.user_id).await.unwrap();
+        for used in [six, &claim.code] {
+            assert_eq!(
+                env.pairing().complete(used, "TV", "android").await,
+                Err(PairingError::AlreadyUsed),
+                "{backend:?}"
+            );
+        }
+    }
+}
+
+/// A 6-character claim made before the server was updated.
+#[tokio::test]
+async fn a_code_from_before_the_update_still_pairs() {
+    for backend in backends() {
+        let env = Env::new(backend, &closed_port()).await;
+        let user = env.user().await;
+        let claim = env.claims().generate(user.user_id).await.unwrap();
+        pairing_claims::Entity::update_many()
+            .col_expr(pairing_claims::Column::Code, "OLD234".into())
+            .filter(pairing_claims::Column::Code.eq(&claim.code))
+            .exec(env.db.db().conn())
+            .await
+            .unwrap();
+        assert!(
+            env.pairing()
+                .complete("OLD234", "TV", "android")
+                .await
+                .is_ok()
+        );
     }
 }
 

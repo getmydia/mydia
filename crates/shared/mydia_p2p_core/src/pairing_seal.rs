@@ -26,6 +26,9 @@ use sha2::Sha256;
 /// else to go on. So a stolen relay dump can be attacked offline: one Argon2id
 /// search over the code space opens every entry in that snapshot at once.
 ///
+/// Servers older than 1.0.0-beta.6 make six-character codes; newer ones make
+/// eight, which multiplies every figure below by 961.
+///
 /// Six characters from a 31-symbol alphabet is 31^6 = 887,503,681 candidates,
 /// about 29.7 bits. At 64 MiB and t=3 that search costs roughly 3.3-3.9
 /// CPU-years, and the 300-second TTL means a snapshot holds very few live
@@ -124,9 +127,9 @@ struct DerivedKeys {
     seal_key: [u8; 32],
 }
 
-/// One Argon2 pass, split by domain separation. Argon2 is the expensive step and
-/// deriving twice would double the cost on a phone for no benefit.
-fn derive(code: &str) -> Result<DerivedKeys, PairingSealError> {
+/// Argon2id over the normalized code. The expensive step, and the only thing
+/// that makes a short code costly to search for.
+fn stretch(code: &str, salt: &[u8]) -> Result<[u8; SEED_LEN], PairingSealError> {
     let normalized = normalize_code(code);
     if normalized.is_empty() {
         return Err(PairingSealError::EmptyCode);
@@ -144,18 +147,31 @@ fn derive(code: &str) -> Result<DerivedKeys, PairingSealError> {
 
     let mut seed = [0u8; SEED_LEN];
     argon
-        .hash_password_into(normalized.as_bytes(), ARGON2_SALT, &mut seed)
+        .hash_password_into(normalized.as_bytes(), salt, &mut seed)
         .map_err(|_| PairingSealError::Derivation)?;
+    Ok(seed)
+}
 
+/// Two independent keys from one [`stretch`], named by `infos`.
+pub(crate) fn derive_pair(
+    code: &str,
+    salt: &[u8],
+    infos: [&[u8]; 2],
+) -> Result<[[u8; 32]; 2], PairingSealError> {
+    let seed = stretch(code, salt)?;
     let hk = Hkdf::<Sha256>::from_prk(&seed).map_err(|_| PairingSealError::Derivation)?;
+    let mut keys = [[0u8; 32]; 2];
+    for (key, info) in keys.iter_mut().zip(infos) {
+        hk.expand(info, key)
+            .map_err(|_| PairingSealError::Derivation)?;
+    }
+    Ok(keys)
+}
 
-    let mut lookup_key = [0u8; 32];
-    let mut seal_key = [0u8; 32];
-    hk.expand(INFO_LOOKUP, &mut lookup_key)
-        .map_err(|_| PairingSealError::Derivation)?;
-    hk.expand(INFO_SEAL, &mut seal_key)
-        .map_err(|_| PairingSealError::Derivation)?;
-
+/// One Argon2 pass, split by domain separation. Deriving twice would double the
+/// cost on a phone for no benefit.
+fn derive(code: &str) -> Result<DerivedKeys, PairingSealError> {
+    let [lookup_key, seal_key] = derive_pair(code, ARGON2_SALT, [INFO_LOOKUP, INFO_SEAL])?;
     Ok(DerivedKeys {
         lookup_key,
         seal_key,
@@ -171,13 +187,27 @@ pub fn lookup_key_for(code: &str) -> Result<String, PairingSealError> {
 pub fn seal_claim(code: &str, payload: &ClaimPayload) -> Result<SealedClaim, PairingSealError> {
     let keys = derive(code)?;
     let lookup_key = hex::encode(keys.lookup_key);
+    let sealed = seal(&keys.seal_key, &lookup_key, payload)?;
+    Ok(SealedClaim { lookup_key, sealed })
+}
 
+pub fn open_claim(code: &str, sealed: &str) -> Result<ClaimPayload, PairingSealError> {
+    let keys = derive(code)?;
+    open(&keys.seal_key, &hex::encode(keys.lookup_key), sealed)
+}
+
+/// Encrypts `payload` under `key`, bound to the place it is stored at.
+pub(crate) fn seal(
+    key: &[u8; 32],
+    index: &str,
+    payload: &ClaimPayload,
+) -> Result<String, PairingSealError> {
     let plaintext = serde_cbor::to_vec(payload).map_err(|_| PairingSealError::Encode)?;
 
     let mut nonce_bytes = [0u8; NONCE_LEN];
     getrandom::fill(&mut nonce_bytes).map_err(|_| PairingSealError::Derivation)?;
 
-    let cipher = ChaCha20Poly1305::new(&Key::from(keys.seal_key));
+    let cipher = ChaCha20Poly1305::new(&Key::from(*key));
     let ciphertext = cipher
         .encrypt(
             &Nonce::from(nonce_bytes),
@@ -186,7 +216,7 @@ pub fn seal_claim(code: &str, payload: &ClaimPayload) -> Result<SealedClaim, Pai
                 // Defence in depth. The seal key is already code-specific, so a
                 // relocated blob fails on the key alone; binding the index in
                 // costs nothing and documents the intent.
-                aad: lookup_key.as_bytes(),
+                aad: index.as_bytes(),
             },
         )
         .map_err(|_| PairingSealError::Encode)?;
@@ -198,17 +228,15 @@ pub fn seal_claim(code: &str, payload: &ClaimPayload) -> Result<SealedClaim, Pai
     if blob.len() > MAX_SEALED_BYTES {
         return Err(PairingSealError::Encode);
     }
-
-    Ok(SealedClaim {
-        lookup_key,
-        sealed: URL_SAFE_NO_PAD.encode(&blob),
-    })
+    Ok(URL_SAFE_NO_PAD.encode(&blob))
 }
 
-pub fn open_claim(code: &str, sealed: &str) -> Result<ClaimPayload, PairingSealError> {
-    let keys = derive(code)?;
-    let lookup_key = hex::encode(keys.lookup_key);
-
+/// Opens what [`seal`] made with the same `key` and `index`.
+pub(crate) fn open(
+    key: &[u8; 32],
+    index: &str,
+    sealed: &str,
+) -> Result<ClaimPayload, PairingSealError> {
     let blob = URL_SAFE_NO_PAD
         .decode(sealed)
         .map_err(|_| PairingSealError::Decode)?;
@@ -220,13 +248,13 @@ pub fn open_claim(code: &str, sealed: &str) -> Result<ClaimPayload, PairingSealE
     let (nonce_bytes, ciphertext) = blob.split_at(NONCE_LEN);
     let nonce = Nonce::try_from(nonce_bytes).map_err(|_| PairingSealError::Decode)?;
 
-    let cipher = ChaCha20Poly1305::new(&Key::from(keys.seal_key));
+    let cipher = ChaCha20Poly1305::new(&Key::from(*key));
     let plaintext = cipher
         .decrypt(
             &nonce,
             Payload {
                 msg: ciphertext,
-                aad: lookup_key.as_bytes(),
+                aad: index.as_bytes(),
             },
         )
         .map_err(|_| PairingSealError::Open)?;

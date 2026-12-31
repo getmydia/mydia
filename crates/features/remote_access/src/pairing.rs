@@ -25,17 +25,17 @@ use mydia_events::{Audience, Event, EventBus};
 use mydia_http::AppState;
 use mydia_net::Client;
 use mydia_p2p_core::PairingResponse;
-use mydia_p2p_core::pairing_seal::normalize_code;
+use mydia_p2p_core::pairing_seal::{self, normalize_code};
 use rand::RngCore as _;
 use sea_orm::sea_query::Expr;
 use sea_orm::{
     ActiveModelTrait as _, ColumnTrait as _, ConnectionTrait, EntityTrait as _,
-    PaginatorTrait as _, QueryFilter as _, Set,
+    PaginatorTrait as _, QueryFilter as _, QueryOrder as _, Set,
 };
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::claims::GUESS_BUCKET;
+use crate::claims::{CODE_ALPHABET, GUESS_BUCKET, SHORT_CODE_LENGTH, short_code};
 use crate::config::RemoteAccess;
 use crate::entities::{pairing_claims, remote_devices};
 use crate::relays;
@@ -322,15 +322,16 @@ impl Pairing {
     /// background (the relay expires it anyway) and tells the owner's pages.
     fn after_commit(&self, consumed: &Consumed) {
         if let Some(lookup_key) = consumed.lookup_key.clone() {
-            let url = format!(
-                "{}/pairing/v2/claim/{lookup_key}",
-                relays::metadata_relay_url(&self.config.current())
-            );
+            let relay_url = relays::metadata_relay_url(&self.config.current());
             let net = self.net.clone();
+            let short = short_code(&consumed.code).map(str::to_owned);
             tokio::spawn(async move {
-                match net.delete(&url, RELAY_TIMEOUT).await {
-                    Ok(204 | 404) => {}
-                    other => tracing::debug!("Sealed claim cleanup did not complete: {other:?}"),
+                delete_sealed(&net, &relay_url, &lookup_key).await;
+                let Some(short) = short else { return };
+                let derived =
+                    tokio::task::spawn_blocking(move || pairing_seal::lookup_key_for(&short));
+                if let Ok(Ok(lookup_key)) = derived.await {
+                    delete_sealed(&net, &relay_url, &lookup_key).await;
                 }
             });
         }
@@ -340,12 +341,44 @@ impl Pairing {
     }
 }
 
+async fn delete_sealed(net: &Client, relay_url: &str, lookup_key: &str) {
+    let url = format!("{relay_url}/pairing/v2/claim/{lookup_key}");
+    match net.delete(&url, RELAY_TIMEOUT).await {
+        Ok(204 | 404) => {}
+        other => tracing::debug!("Sealed claim cleanup did not complete: {other:?}"),
+    }
+}
+
 /// A claim consumed by a new device.
 #[derive(Debug, Clone)]
 struct Consumed {
     device_id: Uuid,
     user_id: Uuid,
+    code: String,
     lookup_key: Option<String>,
+}
+
+/// The claim `code` names: the whole code, or the short form an older TV
+/// player sends ([`SHORT_CODE_LENGTH`]). Of two claims sharing a short form,
+/// the newer: the relay holds that one's address.
+async fn find_claim<C: ConnectionTrait>(
+    txn: &C,
+    code: &str,
+) -> Result<Option<pairing_claims::Model>, sea_orm::DbErr> {
+    let exact = pairing_claims::Entity::find()
+        .filter(pairing_claims::Column::Code.eq(code))
+        .one(txn)
+        .await?;
+    // Only code characters may reach the LIKE pattern.
+    let short = code.len() == SHORT_CODE_LENGTH && code.bytes().all(|b| CODE_ALPHABET.contains(&b));
+    if exact.is_some() || !short {
+        return Ok(exact);
+    }
+    pairing_claims::Entity::find()
+        .filter(pairing_claims::Column::Code.starts_with(code))
+        .order_by_desc(pairing_claims::Column::ExpiresAt)
+        .one(txn)
+        .await
 }
 
 /// The transaction body: `Ok(Err(_))` is a refusal the caller rolls back.
@@ -357,11 +390,7 @@ async fn consume<C: ConnectionTrait>(
     token_hash: String,
     now: UtcSeconds,
 ) -> Result<Result<Consumed, PairingError>, DbError> {
-    let Some(claim) = pairing_claims::Entity::find()
-        .filter(pairing_claims::Column::Code.eq(code))
-        .one(txn)
-        .await?
-    else {
+    let Some(claim) = find_claim(txn, code).await? else {
         return Ok(Err(PairingError::NotFound));
     };
     if claim.used_at.is_some() {
@@ -423,6 +452,7 @@ async fn consume<C: ConnectionTrait>(
     Ok(Ok(Consumed {
         device_id,
         user_id: claim.user_id.0,
+        code: claim.code,
         lookup_key: claim.lookup_key,
     }))
 }

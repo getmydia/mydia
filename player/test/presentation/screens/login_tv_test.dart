@@ -148,17 +148,34 @@ void main() {
         expect(_findPinCodeText('3'), findsOneWidget);
       });
 
-      testWidgets('entering 6 characters triggers pairWithClaimCode', (
+      testWidgets('entering 8 characters triggers pairWithClaimCode', (
         tester,
       ) async {
         final fakeController = _FakeLoginController();
         await _pumpLoginScreen(tester, controller: fakeController);
 
-        for (final char in ['A', 'B', 'C', 'D', 'E', 'F']) {
+        for (final char in 'ABCDEFGH'.split('')) {
           await tester.tap(find.byKey(ValueKey('tv-key-$char')));
           await tester.pump();
         }
 
+        expect(fakeController.submittedClaimCode, equals('ABCDEFGH'));
+      });
+
+      testWidgets('a 6-character code of an older server is sent by Connect', (
+        tester,
+      ) async {
+        final fakeController = _FakeLoginController();
+        await _pumpLoginScreen(tester, controller: fakeController);
+
+        for (final char in 'ABCDEF'.split('')) {
+          await tester.tap(find.byKey(ValueKey('tv-key-$char')));
+          await tester.pump();
+        }
+        expect(fakeController.submittedClaimCode, isNull);
+
+        await tester.tap(find.text('Connect'));
+        await tester.pump();
         expect(fakeController.submittedClaimCode, equals('ABCDEF'));
       });
 
@@ -210,21 +227,21 @@ void main() {
           );
         await _pumpLoginScreen(tester, controller: fakeController);
 
-        for (final char in ['A', 'B', 'C', 'D', 'E', 'F']) {
+        for (final char in 'ABCDEFGH'.split('')) {
           await tester.tap(find.byKey(ValueKey('tv-key-$char')));
           await tester.pump();
         }
 
-        expect(fakeController.submittedClaimCode, equals('ABCDEF'));
+        expect(fakeController.submittedClaimCode, equals('ABCDEFGH'));
         expect(find.text('Invalid or expired claim code'), findsOneWidget);
 
         final pinDisplay = tester.widget<PinCodeDisplay>(
           find.byType(PinCodeDisplay),
         );
-        expect(pinDisplay.code, equals('ABCDEF'));
+        expect(pinDisplay.code, equals('ABCDEFGH'));
         expect(pinDisplay.hasError, isTrue);
 
-        for (final char in ['A', 'B', 'C', 'D', 'E', 'F']) {
+        for (final char in 'ABCDEFGH'.split('')) {
           expect(_findPinCodeText(char), findsOneWidget);
         }
       });
@@ -280,12 +297,12 @@ void main() {
           final fakeController = _FakeLoginController();
           await _pumpLoginScreen(tester, controller: fakeController);
 
-          for (final char in ['A', 'B', 'C', 'D', 'E', 'F']) {
+          for (final char in 'ABCDEFGH'.split('')) {
             await tester.tap(find.byKey(ValueKey('tv-key-$char')));
             await tester.pump();
           }
 
-          expect(fakeController.submittedClaimCode, equals('ABCDEF'));
+          expect(fakeController.submittedClaimCode, equals('ABCDEFGH'));
 
           // Simulate in-flight loading
           fakeController.setLoading(true);
@@ -296,7 +313,7 @@ void main() {
           await tester.pump();
 
           // Characters are preserved because deletion is blocked during loading
-          for (final char in ['A', 'B', 'C', 'D', 'E', 'F']) {
+          for (final char in 'ABCDEFGH'.split('')) {
             expect(_findPinCodeText(char), findsOneWidget);
           }
 
@@ -304,7 +321,7 @@ void main() {
           await tester.binding.handlePopRoute();
           await tester.pump();
 
-          for (final char in ['A', 'B', 'C', 'D', 'E', 'F']) {
+          for (final char in 'ABCDEFGH'.split('')) {
             expect(_findPinCodeText(char), findsOneWidget);
           }
         },

@@ -43,6 +43,10 @@ iroh-relay = { version = "1.7.0", default-features = false, features = [
   "tls-ring-ml-kem",
 ] }
 
+# The signed records pairing codes are published as (`pairing_lookup`). Must be
+# the version iroh itself uses: `PkarrRelayClient` takes its `SignedPacket`.
+iroh-dns = { version = "1.7.0", default-features = false }
+
 # Task spawning and timers. n0-future is iroh's own native/browser split, so
 # the same code runs on a tokio runtime natively and on the browser event loop
 # in wasm.
@@ -95,6 +99,9 @@ iroh = { version = "1.7.0", features = [
   "tls-ring-ml-kem",
 ] }
 iroh-relay = { version = "1.7.0", features = ["metrics", "tls-ring-ml-kem"] }
+# BitTorrent's DHT, the second place a pairing code's record is published. UDP,
+# so a browser has only the first.
+n0-mainline = "0.8.1"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 tokio = { version = "1.49", features = ["sync", "macros"] }
