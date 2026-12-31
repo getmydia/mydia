@@ -81,7 +81,7 @@ windows_server=(
   'crates/features/downloads/src/built_in/config.rs'
   'crates/features/downloads/src/built_in/process.rs'
   'crates/features/downloads/src/built_in/watchdog.rs'
-  'crates/features/downloads/src/path_mapping.rs'
+  'crates/features/downloads/src/leftovers.rs' 'crates/features/downloads/src/path_mapping.rs'
   'crates/features/indexers/src/cardigann/prowlarr/delivery.rs'
   'crates/features/library/src/entities/media_files.rs' 'crates/features/library/src/files.rs'
   'crates/features/remote_access/src/certificates.rs' 'crates/features/streaming/src/hls/args.rs'
