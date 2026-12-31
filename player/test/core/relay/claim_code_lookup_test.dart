@@ -72,20 +72,41 @@ void main() {
     expect((await found).nodeAddr, 'public');
   });
 
-  test('an unknown code is invalid, also with the relay down', () {
-    for (final relayError in [
-      InvalidClaimCodeException(),
-      Exception('Network error connecting to relay'),
-    ]) {
-      expect(
-        findServerByClaimCode(
-          _code,
-          findPublic: (_) async => null,
-          askRelay: (_) async => throw relayError,
-        ),
-        throwsA(isA<InvalidClaimCodeException>()),
-      );
-    }
+  test('a code neither lookup knows is invalid', () {
+    expect(
+      findServerByClaimCode(
+        _code,
+        findPublic: (_) async => null,
+        askRelay: (_) async => throw InvalidClaimCodeException(),
+      ),
+      throwsA(isA<InvalidClaimCodeException>()),
+    );
+  });
+
+  test('a code is not called invalid while the relay is down', () {
+    expect(
+      findServerByClaimCode(
+        _code,
+        findPublic: (_) async => null,
+        askRelay: (_) async => throw Exception('no relay'),
+      ),
+      throwsA(
+        isA<Exception>().having((e) => '$e', 'text', contains('no relay')),
+      ),
+    );
+  });
+
+  test('a code is not called invalid when the public lookup failed', () {
+    expect(
+      findServerByClaimCode(
+        _code,
+        findPublic: (_) async => throw Exception('no lookup'),
+        askRelay: (_) async => throw InvalidClaimCodeException(),
+      ),
+      throwsA(
+        isA<Exception>().having((e) => '$e', 'text', contains('no lookup')),
+      ),
+    );
   });
 
   test('a relay that refuses to look says so', () {

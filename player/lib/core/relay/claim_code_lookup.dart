@@ -3,8 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show debugPrint;
 
 import 'claim_resolve_result.dart';
-import 'relay_api_client.dart'
-    show InvalidClaimCodeException, RateLimitedException;
+import 'relay_api_client.dart' show InvalidClaimCodeException;
 
 /// The shortest code a server publishes on the public lookup. Shorter ones
 /// come from servers released before it, which only the relay knows. The same
@@ -21,6 +20,10 @@ const Duration relayHeadStart = Duration(seconds: 5);
 /// public lookup, or one that could not publish. It is asked when the public
 /// lookup misses, fails, or takes longer than [headStart], and the first of the
 /// two to find the server wins.
+///
+/// A server shows its code when either way worked, so the code is only invalid
+/// when both answered that they do not know it. Otherwise the error is that of
+/// the lookup that could not answer.
 Future<ClaimResolveResult> findServerByClaimCode(
   String code, {
   required Future<ClaimResolveResult?> Function(String code) findPublic,
@@ -31,21 +34,18 @@ Future<ClaimResolveResult> findServerByClaimCode(
   if (length < publicClaimCodeLength) return askRelay(code);
 
   final found = Completer<ClaimResolveResult>();
-  var publicMissed = false;
+  (Object, StackTrace)? publicError;
   (Object, StackTrace)? relayError;
   var publicDone = false;
   var relayAsked = false;
 
   void giveUpWhenBothFailed() {
-    final error = relayError;
-    if (!publicDone || error == null || found.isCompleted) return;
-    // The public lookup worked and does not know the code. Not reaching the
-    // relay on top of that says nothing new, unlike the relay refusing to look.
-    if (publicMissed && error.$1 is! RateLimitedException) {
-      found.completeError(InvalidClaimCodeException(), error.$2);
-    } else {
-      found.completeError(error.$1, error.$2);
-    }
+    final fromRelay = relayError;
+    if (!publicDone || fromRelay == null || found.isCompleted) return;
+    final (error, stack) = fromRelay.$1 is InvalidClaimCodeException
+        ? publicError ?? fromRelay
+        : fromRelay;
+    found.completeError(error, stack);
   }
 
   Future<void> relay() async {
@@ -69,8 +69,8 @@ Future<ClaimResolveResult> findServerByClaimCode(
         if (!found.isCompleted) found.complete(result);
         return;
       }
-      publicMissed = true;
-    } catch (e) {
+    } catch (e, stack) {
+      publicError = (e, stack);
       debugPrint('[Pairing] Public code lookup failed: $e');
     } finally {
       publicDone = true;
