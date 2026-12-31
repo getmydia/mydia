@@ -204,14 +204,18 @@ pub(crate) async fn solve_noting_dispatch(
 }
 
 /// How long FlareSolverr may take for a request sent now. It goes on after a
-/// caller with a `deadline` has left, so it is told to stop by then too.
-fn solve_limit_ms(settings: &FlareSolverrSettings, deadline: Option<tokio::time::Instant>) -> u64 {
+/// caller with a `deadline` has left, so it is told to stop by then too. `None`
+/// when it is too late to ask.
+fn solve_limit_ms(
+    settings: &FlareSolverrSettings,
+    deadline: Option<tokio::time::Instant>,
+) -> Option<u64> {
     let Some(deadline) = deadline else {
-        return settings.max_timeout_ms;
+        return Some(settings.max_timeout_ms);
     };
     let left = deadline.saturating_duration_since(tokio::time::Instant::now());
     let left = u64::try_from(left.as_millis()).unwrap_or(u64::MAX);
-    settings.max_timeout_ms.min(left.max(1))
+    (left > 0).then(|| settings.max_timeout_ms.min(left))
 }
 
 async fn solve_with(
@@ -253,8 +257,9 @@ async fn solve_with(
         .await
         .map_err(|_| FlareSolverrFailure::Busy)?
         .map_err(|_| FlareSolverrFailure::Busy)?;
-    dispatched();
     let limit = || solve_limit_ms(settings, deadline);
+    body["maxTimeout"] = json!(limit().ok_or(FlareSolverrFailure::Busy)?);
+    dispatched();
     let result = request_with_retry(net, &endpoint, body, limit, receive_timeout).await;
     drop(permit);
     result
@@ -267,14 +272,18 @@ async fn request_with_retry(
     net: &Client,
     endpoint: &str,
     mut body: Value,
-    limit_ms: impl Fn() -> u64 + Send,
+    limit_ms: impl Fn() -> Option<u64> + Send,
     receive_timeout: Duration,
 ) -> Result<SolvedResponse, FlareSolverrFailure> {
-    body["maxTimeout"] = json!(limit_ms());
     match post_to_flaresolverr(net, endpoint, &body, receive_timeout).await {
-        Err(FlareSolverrFailure::TabCrashed | FlareSolverrFailure::ChallengeTimeout) => {
+        Err(
+            failure @ (FlareSolverrFailure::TabCrashed | FlareSolverrFailure::ChallengeTimeout),
+        ) => {
             tokio::time::sleep(Duration::from_secs(1)).await;
-            body["maxTimeout"] = json!(limit_ms());
+            let Some(limit) = limit_ms() else {
+                return Err(failure);
+            };
+            body["maxTimeout"] = json!(limit);
             post_to_flaresolverr(net, endpoint, &body, receive_timeout).await
         }
         result => result,

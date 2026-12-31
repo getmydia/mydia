@@ -811,8 +811,19 @@ async fn a_lost_last_attempt_does_not_stop_the_schedule() {
             .unwrap();
         let lost = e.jobs.insert(once.new_job(json!({}))).await.unwrap();
         claim(&e, &engine, lost.job.id).await;
+        // Already waiting again but not discarded yet, as in the middle of the
+        // reset. It neither stands in for a new job nor costs that one its turn.
+        let waiting = "UPDATE oban_jobs SET state = 'available'";
+        execute_all(e.db.db(), &[waiting]).await;
+        for conflict in [false, true] {
+            let tick = engine.cron_tick(t0()).await.unwrap();
+            assert_eq!(tick[0].conflict, conflict, "{backend:?}");
+            assert_ne!(tick[0].job.id, lost.job.id);
+            assert_eq!(tick[0].job.state, JobState::Available);
+        }
+        engine.drain("default").await.unwrap();
         e.clock.advance(TimeDelta::minutes(61));
-        assert_eq!(engine.reset_stale_executing().await.unwrap(), 1);
+        assert_eq!(engine.reset_stale_executing().await.unwrap(), 0);
         let row = e.jobs.get(lost.job.id).await.unwrap().unwrap();
         assert_eq!(row.state, JobState::Discarded, "{backend:?}");
         assert_eq!(row.discarded_at, Some(e.jobs.clock().now()));

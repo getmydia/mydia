@@ -377,7 +377,12 @@ impl Engine {
     async fn outstanding(&self, entry: &CronEntry) -> Result<Option<Job>, JobsError> {
         let jobs = &self.inner.jobs;
         let mut live = jobs.live_jobs(entry.worker.name).await?;
-        live.retain(|job| job.args == entry.args && job.state != JobState::Scheduled);
+        // A waiting job without attempts left never runs; the next reset discards it.
+        live.retain(|job| {
+            job.args == entry.args
+                && job.state != JobState::Scheduled
+                && (job.state == JobState::Executing || job.attempt < job.max_attempts)
+        });
         if live.is_empty() {
             return Ok(None);
         }
