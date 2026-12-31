@@ -22,6 +22,7 @@ the same check on the crate the server is built with.
 ## Bumping
 
 When the `tailscale` crates are bumped, remove this directory, its
-`[patch.crates-io]` entry and the other mentions of `vendor/ts_tunnel`. If
-`tailscale_tunnel.rs` then fails, the release still has the bug: copy the new
+`[patch.crates-io]` entry, the other mentions of `vendor/ts_tunnel`, and
+`patchedCrate` and `keepPatchedCrate` under `nix/`. If `tailscale_tunnel.rs`
+then fails, the release still has the bug: copy the new
 version here and apply the patch again.
