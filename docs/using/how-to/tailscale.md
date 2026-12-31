@@ -1,6 +1,6 @@
 # Use Mydia Over Tailscale
 
-[Tailscale](https://tailscale.com) puts your devices on a private network, so you can open Mydia away from home without exposing it to the internet. Mydia needs no settings for this.
+[Tailscale](https://tailscale.com) puts your devices on a private network, so you can open Mydia away from home without exposing it to the internet. Mydia needs no settings for this, or can [connect itself](#connect-mydia-itself-experimental).
 
 ## Which one do you need?
 
@@ -59,6 +59,26 @@ Do not use `tailscale funnel` for this: it puts Mydia on the public internet.
 
 If you sign in with SSO, set `OIDC_REDIRECT_URI` to the address you use. See [SSO / OIDC](sso-oidc.md#redirect-uri).
 
+## Connect Mydia itself (experimental)
+
+Instead of installing Tailscale on the server, you can let Mydia join your tailnet as a device of its own. It then has its own name, needs no published port, and gets its HTTPS certificate by itself.
+
+1. In Mydia, open **Admin › System › Settings** and turn on **Connect Tailscale**.
+2. Select **Approve this server in Tailscale** and sign in to your tailnet.
+3. For HTTPS, open **DNS** in the Tailscale admin console and enable MagicDNS and **HTTPS Certificates**. Mydia asks [Let's Encrypt](https://letsencrypt.org/repository/) for the certificate, usually within a minute.
+4. Open the address that the setting shows, such as `https://mydia.tail1234.ts.net`, from a device with Tailscale.
+
+Good to know:
+
+- Mydia asks for the name `mydia`. If your tailnet already has a device with that name, Tailscale adds a number, such as `mydia-1`. The setting always shows the address your server got, and the certificate is for that name.
+- It is only for the web interface. Paired players keep their own connection.
+- A single download or video in the browser is slower than with Tailscale on the server, above all over long distances.
+- Mydia's proxy and VPN settings do not apply to this connection.
+- Mydia keeps its place in your tailnet in the `tailscale` folder of its data folder (`/config/tailscale` in Docker). To disconnect it for good, turn the setting off and remove the device in the Tailscale admin console.
+- In access rules, allow ports 80 and 443 of the device.
+
+For Headscale, set `MYDIA_TAILSCALE_CONTROL_URL` to your server's address. Headscale has to give devices both an IPv4 and an IPv6 address, so set both `prefixes.v4` and `prefixes.v6` in its configuration.
+
 ## Use the player over Tailscale
 
 A player paired with a code or QR code connects peer-to-peer and does not need Tailscale. It finds the server by its identity, not by an address.
@@ -74,6 +94,7 @@ You can also watch in the browser, at the same address as the web interface.
 | What happens | What to check |
 |---|---|
 | The page does not open | Tailscale is connected on both devices, and the address has `http://` and `:4000`. If other services on the same server open, check that Mydia's port is published and that your tailnet's access rules allow port 4000 |
+| The address from **Connect Tailscale** does not open | Use it without a port, as the setting shows it. The setting shows the server as connected, and your tailnet's access rules allow ports 80 and 443 of the device. The checks for port 4000 do not apply here |
 | The IP address works but the name does not | MagicDNS is on in the Tailscale admin console, and the device accepts Tailscale's DNS settings |
 | `https://…:4000` fails | Use `http://` with port 4000, or set up [HTTPS](#add-https) and leave the port out |
 | Pages open, but keep reconnecting or ignore clicks | On 0.21 and earlier, set `PHX_CHECK_ORIGIN` as above |

@@ -145,10 +145,26 @@ const withFields = <T extends { fields: ReturnType<typeof field>[] }>(
   over: Record<string, Record<string, unknown>>,
 ) => ({ ...view, fields: view.fields.map((f) => ({ ...f, ...over[f.name] })) });
 
+/** The Tailscale section's data in a state, with what that state adds. */
+const tailscale = (state: string, status: Record<string, unknown> = {}, source = "database") => ({
+  enabled: state !== "off",
+  enabled_source: source,
+  status: {
+    state,
+    login_url: null,
+    url: null,
+    addresses: [],
+    https: "disabled",
+    error: null,
+    ...status,
+  },
+});
+
 function base(extra: Record<string, unknown> = {}) {
   return {
     "GET /api/v1/vpn/settings": { body: VPN },
     "GET /api/v1/vpn/proxy": { body: PROXY },
+    "GET /api/v1/remote-access/tailscale": { body: tailscale("off") },
     "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
     "GET /api/v1/accounts/me": { body: user() },
     "GET /api/v1/health": { body: { status: "ok", version: "0.1.0" } },
@@ -958,4 +974,90 @@ test("player_off_hides_the_playback_settings", async () => {
   await waitFor(() => expect(document.getElementById("settings-streaming")).toBeNull());
   expect(document.getElementById("language-row-playback-audio")).toBeNull();
   expect(document.getElementById("language-row-subtitle-playback")).toBeNull();
+});
+
+test("the_tailscale_switch_connects_and_offers_the_login_page", async () => {
+  let view = tailscale("off", {}, "default");
+  const calls = stubApi(
+    base({
+      "GET /api/v1/remote-access/tailscale": () => ({ body: view }),
+      "PUT /api/v1/remote-access/tailscale": () => {
+        view = tailscale("needs_login", { login_url: "https://login.tailscale.test/a/1" });
+        return { body: view };
+      },
+    }),
+  );
+  renderApp("/admin/settings");
+  expect(await screen.findByRole("heading", { name: "Tailscale" })).toBeInTheDocument();
+  expect(rowOf("tailscale-state").textContent).toBe("Off");
+  fireEvent.click(screen.getByRole("checkbox", { name: "Connect Tailscale" }));
+  const login = await screen.findByRole("link", { name: "Approve this server in Tailscale" });
+  expect(login).toHaveAttribute("href", "https://login.tailscale.test/a/1");
+  expect(screen.getByText("Waiting for your approval")).toBeInTheDocument();
+  expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ enabled: true });
+});
+
+test("a_tailscale_status_newer_than_the_save_is_kept", async () => {
+  let view = tailscale("off", {}, "default");
+  stubApi(
+    base({
+      "GET /api/v1/remote-access/tailscale": () => ({ body: view }),
+      "PUT /api/v1/remote-access/tailscale": () => {
+        view = tailscale("needs_login", { login_url: "https://login.tailscale.test/a/1" });
+        return { body: tailscale("connecting") };
+      },
+    }),
+  );
+  renderApp("/admin/settings");
+  fireEvent.click(await screen.findByRole("checkbox", { name: "Connect Tailscale" }));
+  expect(
+    await screen.findByRole("link", { name: "Approve this server in Tailscale" }),
+  ).toBeInTheDocument();
+});
+
+test("a_failed_tailscale_status_shows_an_error_with_retry", async () => {
+  let failing = true;
+  stubApi(
+    base({
+      "GET /api/v1/remote-access/tailscale": () =>
+        failing
+          ? { status: 500, body: { error: { code: "internal", message: "Internal server error" } } }
+          : { body: tailscale("off") },
+    }),
+  );
+  renderApp("/admin/settings");
+  const retry = await screen.findByRole("button", { name: "Retry" });
+  expect(screen.getByRole("heading", { name: "Tailscale" })).toBeInTheDocument();
+  failing = false;
+  fireEvent.click(retry);
+  expect(await screen.findByRole("checkbox", { name: "Connect Tailscale" })).toBeInTheDocument();
+});
+
+test("the_tailscale_row_links_to_the_address_and_explains_https", async () => {
+  const url = "http://mydia.tail1234.ts.net";
+  let view = tailscale("online", { url, addresses: ["100.64.0.7"] });
+  stubApi(base({ "GET /api/v1/remote-access/tailscale": () => ({ body: view }) }));
+  renderApp("/admin/settings");
+  expect(await screen.findByRole("link", { name: url })).toHaveAttribute("href", url);
+  expect(rowOf("tailscale-https").textContent).toContain("Turn on HTTPS Certificates");
+  expect(rowOf("tailscale-players").textContent).toContain("Paired players do not need this");
+  cleanup();
+
+  view = tailscale("online", { url, https: "failed", error: "rate limited" });
+  renderApp("/admin/settings");
+  await screen.findByRole("link", { name: url });
+  expect(rowOf("tailscale-https").textContent).toContain("rate limited");
+  cleanup();
+
+  view = tailscale(
+    "online",
+    { url: url.replace("http", "https"), https: "ready" },
+    "environment_variable",
+  );
+  renderApp("/admin/settings");
+  await screen.findByRole("link", { name: "https://mydia.tail1234.ts.net" });
+  expect(document.getElementById("tailscale-https")).toBeNull();
+  // The variable decides, so there is no switch.
+  expect(screen.queryByRole("checkbox", { name: "Connect Tailscale" })).not.toBeInTheDocument();
+  expect(within(rowOf("tailscale-row")).getByText("ENV")).toBeInTheDocument();
 });

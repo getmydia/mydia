@@ -19,7 +19,7 @@ use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
 use rustls::sign::CertifiedKey;
 
 use super::store::StoredCertificate;
-use super::{Acme, AcmeSettings};
+use super::{Acme, AcmeSettings, Validation};
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_ANSWER: usize = 1024 * 1024;
@@ -187,13 +187,31 @@ impl Acme {
             if authorization.status == AuthorizationStatus::Valid {
                 continue;
             }
-            let mut challenge = authorization
-                .challenge(ChallengeType::TlsAlpn01)
-                .ok_or(Error::Unsupported("the TLS-ALPN-01 challenge"))?;
-            answering.with(
-                challenge_certificate(&settings.domain, &challenge.key_authorization())
-                    .map_err(|e| Error::Other(e.into()))?,
-            );
+            let mut challenge = match &self.validation {
+                Validation::TlsAlpn => {
+                    let challenge = authorization
+                        .challenge(ChallengeType::TlsAlpn01)
+                        .ok_or(Error::Unsupported("the TLS-ALPN-01 challenge"))?;
+                    answering.with(
+                        challenge_certificate(&settings.domain, &challenge.key_authorization())
+                            .map_err(|e| Error::Other(e.into()))?,
+                    );
+                    challenge
+                }
+                Validation::Dns(publisher) => {
+                    let challenge = authorization
+                        .challenge(ChallengeType::Dns01)
+                        .ok_or(Error::Unsupported("the DNS-01 challenge"))?;
+                    publisher
+                        .publish(
+                            &format!("_acme-challenge.{}", settings.domain),
+                            &challenge.key_authorization().dns_value(),
+                        )
+                        .await
+                        .map_err(|e| Error::Other(e.into()))?;
+                    challenge
+                }
+            };
             challenge.set_ready().await?;
         }
         if order.poll_ready(&POLL).await? != OrderStatus::Ready {

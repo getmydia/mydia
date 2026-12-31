@@ -16,6 +16,8 @@ pub mod pairing;
 mod public_ip;
 pub mod relays;
 pub mod settings;
+pub mod tailscale;
+pub mod tls;
 
 use std::sync::Arc;
 
@@ -35,6 +37,7 @@ pub use crate::devices::{DeviceError, DeviceInfo, Devices};
 pub use crate::host::{P2pHandler, P2pHost, Peer};
 pub use crate::p2p::RequestHandler;
 pub use crate::pairing::{ClaimConsumed, Paired, Pairing, PairingError};
+pub use crate::tailscale::Tailscale;
 
 use crate::hooks_impl::{Directory, Identity};
 
@@ -47,7 +50,8 @@ use crate::hooks_impl::{Directory, Identity};
 /// p2p host while remote access is on (restarting it when a
 /// `remote_access.*` setting changes), with [`RequestHandler`] answering
 /// peer requests, and sweeps expired claims after 5 s,
-/// and `stop` shuts the host down.
+/// and `stop` shuts the host down. [`Tailscale`], started by the server with
+/// its router, serves the web interface on the user's tailnet.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct RemoteAccessFeature;
 
@@ -91,6 +95,11 @@ impl Feature for RemoteAccessFeature {
         let acme = Arc::new(Acme::new(&ctx.config.current(), ctx.clock.clone()));
         services.insert::<dyn CertificateHealthSource>(acme.clone())?;
         services.insert(acme)?;
+        services.insert(Arc::new(Tailscale::new(
+            ctx.config.clone(),
+            ctx.clock.clone(),
+            ctx.events.clone(),
+        )))?;
         services.insert(remote)
     }
 
@@ -109,7 +118,11 @@ impl Feature for RemoteAccessFeature {
             acme.stop();
         }
         let remote = state.services.get::<RemoteAccess>();
+        let tailscale = state.services.get::<Tailscale>();
         Box::pin(async move {
+            if let Some(tailscale) = tailscale {
+                tailscale.stop().await;
+            }
             if let Some(remote) = remote {
                 remote.shutdown().await;
             }

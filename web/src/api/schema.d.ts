@@ -6730,6 +6730,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/remote-access/tailscale": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The server's connection to the user's tailnet. */
+        get: operations["remote_access_get_tailscale"];
+        /** Turns the connection on or off, then answers as `GET /tailscale`. */
+        put: operations["remote_access_update_tailscale"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/requests": {
         parameters: {
             query?: never;
@@ -14851,6 +14869,44 @@ export interface components {
             counts: components["schemas"]["SystemCounts"];
             database: components["schemas"]["SystemDatabaseStatus"];
             system: components["schemas"]["SystemInfo"];
+        };
+        /**
+         * @description Where the trusted certificate stands.
+         * @enum {string}
+         */
+        TailscaleHttps: "disabled" | "pending" | "ready" | "failed";
+        /**
+         * @description Where the setting's value comes from, as the settings page names it.
+         * @enum {string}
+         */
+        TailscaleSource: "environment_variable" | "database" | "yaml" | "default";
+        /**
+         * @description Where the connection stands.
+         * @enum {string}
+         */
+        TailscaleState: "off" | "connecting" | "needs_login" | "online" | "error";
+        /** @description The connection to the user's tailnet. */
+        TailscaleStatus: {
+            /** @description The device's addresses on the tailnet, while `online`. */
+            addresses: string[];
+            /** @description Why the connection or the certificate failed. */
+            error?: string | null;
+            https: components["schemas"]["TailscaleHttps"];
+            /** @description Tailscale's page to approve this device, while `needs_login`. */
+            login_url?: string | null;
+            state: components["schemas"]["TailscaleState"];
+            /** @description The web interface's address on the tailnet, while `online`. */
+            url?: string | null;
+        };
+        /** @description Turns the connection on or off. */
+        TailscaleUpdate: {
+            enabled: boolean;
+        };
+        /** @description The Tailscale setting and connection. */
+        TailscaleView: {
+            enabled: boolean;
+            enabled_source: components["schemas"]["TailscaleSource"];
+            status: components["schemas"]["TailscaleStatus"];
         };
         /** @description Input for [`ImportListsService::test_connection`]. */
         TestConnectionInput: {
@@ -31615,6 +31671,78 @@ export interface operations {
             };
             /** @description Not signed in */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remote_access_get_tailscale: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The setting and the connection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TailscaleView"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remote_access_update_tailscale: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TailscaleUpdate"];
+            };
+        };
+        responses: {
+            /** @description The setting and the connection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TailscaleView"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin, or the setting is set by its environment variable */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

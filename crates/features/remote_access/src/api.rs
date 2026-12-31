@@ -11,7 +11,8 @@
 //!   Settings are written through
 //!   `mydia_settings::Settings`; a relay URL that is not `https` (or holds
 //!   a comma, which the stored row cannot keep) is refused before anything
-//!   is written, with the config API's 422 body.
+//!   is written, with the config API's 422 body. `GET /tailscale` and
+//!   `PUT /tailscale` are in [`crate::tailscale::api`].
 #![allow(
     unused_qualifications,
     reason = "the `utoipa::path` expansion qualifies the `params` type"
@@ -39,6 +40,7 @@ use crate::claims::{ClaimError, Claims};
 use crate::config::RemoteAccess;
 use crate::devices::{DeviceError, DeviceInfo, Devices};
 use crate::settings;
+use crate::tailscale::api as tailscale;
 
 /// Routes under `/api/v1/remote-access`.
 pub(crate) fn routes() -> Router<AppState> {
@@ -50,6 +52,10 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/claims", post(create_claim))
         .route("/status", get(status))
         .route("/config", get(get_config).put(update_config))
+        .route(
+            "/tailscale",
+            get(tailscale::get_tailscale).put(tailscale::update_tailscale),
+        )
 }
 
 #[derive(OpenApi)]
@@ -62,7 +68,9 @@ pub(crate) fn routes() -> Router<AppState> {
         create_claim,
         status,
         get_config,
-        update_config
+        update_config,
+        tailscale::get_tailscale,
+        tailscale::update_tailscale
     ),
     components(schemas(
         DeviceView,
@@ -71,7 +79,9 @@ pub(crate) fn routes() -> Router<AppState> {
         ClaimQr,
         StatusView,
         ConfigView,
-        ConfigUpdate
+        ConfigUpdate,
+        tailscale::TailscaleView,
+        tailscale::TailscaleUpdate
     )),
     tags((name = "remote-access", description = "Paired devices and remote access"))
 )]
@@ -176,7 +186,7 @@ pub(crate) struct ConfigUpdate {
     relay_urls: Option<Vec<String>>,
 }
 
-fn unavailable() -> ApiError {
+pub(crate) fn unavailable() -> ApiError {
     ApiError::new(
         ErrorKind::Internal,
         "internal",
@@ -423,7 +433,7 @@ pub(crate) async fn get_config(
 const ENV_LOCKED: &str = "Cannot update setting controlled by environment variable. \
                           Remove the environment variable to allow UI/API configuration.";
 
-fn settings_error(error: SettingsError) -> Response {
+pub(crate) fn settings_error(error: SettingsError) -> Response {
     match error {
         SettingsError::EnvControlled { .. } | SettingsError::ReadOnly { .. } => {
             (StatusCode::FORBIDDEN, Json(json!({ "error": ENV_LOCKED }))).into_response()

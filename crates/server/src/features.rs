@@ -377,6 +377,13 @@ mod tests {
                 "remote_access",
             ),
             (
+                "tailscale.enabled",
+                &["MYDIA_TAILSCALE_ENABLED"],
+                "bool",
+                Some("false"),
+                "general",
+            ),
+            (
                 "metadata.language",
                 &["METADATA_LANGUAGE"],
                 "string",

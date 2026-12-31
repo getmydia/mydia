@@ -5,6 +5,7 @@ import type { components } from "../../api/schema";
 import { copyText } from "../../app/clipboard";
 import { showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
+import { AppLink } from "../accounts/kit";
 import { AdminPage } from "../small_admin/AdminPage";
 import { Hero } from "../small_admin/Hero";
 import { AdminSection, ConfigSourceBadge } from "../small_admin/kit";
@@ -339,20 +340,14 @@ export function AdminRemoteAccessPage() {
                 <div className="text-xs">
                   <span className="font-semibold">{t("Tip:")}</span>{" "}
                   {t(
-                    "Use %{tailscale} to open Mydia in a browser from anywhere, for example at %{example}. It needs no settings here.",
-                    {
-                      tailscale: "Tailscale",
-                      example: "http://mydia.tail1234.ts.net:4000",
-                    },
+                    "Players connect by themselves, so they do not need Tailscale. To open this web interface from anywhere, connect the server to your Tailscale network.",
                   )}{" "}
-                  <a
-                    href="https://tailscale.com"
-                    target="_blank"
-                    rel="noopener"
+                  <AppLink
+                    to="/admin/settings#tailscale-settings"
                     className="link link-info font-medium"
                   >
-                    {t("About Tailscale")}
-                  </a>
+                    {t("Tailscale settings")}
+                  </AppLink>
                 </div>
               </div>
             </>
