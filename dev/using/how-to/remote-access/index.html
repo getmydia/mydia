@@ -1763,10 +1763,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#direct-urls" class="md-nav__link">
+  <a href="#connecting-to-an-address-instead" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Direct URLs
+        Connecting to an address instead
       
     </span>
   </a>
@@ -3791,10 +3791,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#direct-urls" class="md-nav__link">
+  <a href="#connecting-to-an-address-instead" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Direct URLs
+        Connecting to an address instead
       
     </span>
   </a>
@@ -3934,19 +3934,12 @@ follow without being re-paired. Clear the field to go back to Mydia's relays.</p
 way, iroh's public relays stay in the list as additional candidates. iroh uses
 the lowest-latency relay as its home relay, so a public relay can carry traffic
 when it is closer than yours.</p>
-<h3 id="direct-urls">Direct URLs</h3>
-<p>Direct URLs are addresses where a player could reach the server without the relay.
-Current versions of the player do not use them: a paired player always connects
-peer-to-peer. To connect to an address instead, choose <strong>Direct Server</strong> on the
-player's sign-in screen. The page lists:</p>
-<ul>
-<li>Its local addresses, written as <code>sslip.io</code> names that resolve to the address:
-  <code>http://192-168-1-100.sslip.io:4000</code> and
-  <code>https://192-168-1-100.sslip.io:4443</code></li>
-<li>Its public IPv4 address in the same form, unless <code>PUBLIC_IP_ENABLED=false</code></li>
-<li><code>EXTERNAL_URL</code> and <code>ADDITIONAL_DIRECT_URLS</code> (comma-separated), if set</li>
-<li>URLs you add under <strong>Admin › System › Remote Access › Direct URLs</strong></li>
-</ul>
+<h3 id="connecting-to-an-address-instead">Connecting to an address instead</h3>
+<p>A paired player always connects peer-to-peer, directly where the networks allow
+it. To use a fixed address instead, such as a <a href="../tailscale/">Tailscale</a> or public
+one, choose <strong>Direct Server</strong> on the player's sign-in screen and sign in with your
+Mydia username and password. If the player is already paired with the server, remove
+the server from the player first.</p>
 <h2 id="pairing-a-device">Pairing a Device</h2>
 <p>Pairing uses a <strong>claim code</strong>: a short, single-use code (shown as a QR code or as
 six characters) that you generate on your instance and enter in the player. It
@@ -3983,8 +3976,7 @@ why the window is so short.</p>
 <li><strong>Network change</strong> - reconnection after network switch</li>
 <li><strong>Long disconnects</strong> - may require re-pairing</li>
 </ol>
-<p>The retry and path-selection logic lives in the player, not the server. See
-<a href="../../reference/api/#connection-manager">API Reference</a> for where to find it.</p>
+<p>The retry and path-selection logic lives in the player, not the server.</p>
 <h2 id="next-steps">Next Steps</h2>
 <ul>
 <li><a href="../../explanation/remote-access/">How Remote Access Works</a> - The peer-to-peer design, what infrastructure it depends on, and why claim codes expire so quickly</li>

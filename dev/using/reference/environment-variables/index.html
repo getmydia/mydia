@@ -1917,23 +1917,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Server Configuration">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#port-configuration-notes" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Port Configuration Notes
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -4019,23 +4002,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Server Configuration">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#port-configuration-notes" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Port Configuration Notes
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -4514,7 +4480,7 @@ Before 1.0 these were <code>SECRET_KEY_BASE</code> and <code>GUARDIAN_SECRET_KEY
 </tr>
 <tr>
 <td><code>HTTPS_PORT</code></td>
-<td>HTTPS server port (also used for URL generation)</td>
+<td>HTTPS server port</td>
 <td><code>4443</code></td>
 </tr>
 <tr>
@@ -4547,11 +4513,6 @@ regardless of what you set here. If you serve Mydia over plain http, set
 <code>OIDC_REDIRECT_URI</code> explicitly. See
 <a href="../../how-to/sso-oidc/#redirect-uri">SSO / OIDC</a>.</p>
 </div>
-<h3 id="port-configuration-notes">Port Configuration Notes</h3>
-<p>The <code>PORT</code> and <code>HTTPS_PORT</code> environment variables serve dual purposes:
-1. <strong>Server binding</strong> - The ports on which the HTTP and HTTPS servers listen
-2. <strong>URL generation</strong> - Used to generate direct access URLs (e.g., sslip.io URLs for remote access)</p>
-<p>This simplifies configuration by eliminating the need for separate port variables for URL generation.</p>
 <h2 id="media-library">Media Library</h2>
 <table>
 <thead>
@@ -5599,11 +5560,13 @@ before raising it. The minimum is also settable under <strong>Admin &gt; System 
 <td>UDP port for direct peer-to-peer connections (enables hole punching)</td>
 <td>Random</td>
 </tr>
+<tr>
+<td><code>PUBLIC_IP_ENABLED</code></td>
+<td>Look up the server's public IP address and add it to the addresses paired players connect to. <code>false</code> or <code>0</code> turns it off</td>
+<td><code>true</code></td>
+</tr>
 </tbody>
 </table>
-<p>| <code>EXTERNAL_URL</code> | Address players can reach this server at directly, such as <code>https://mydia.example.com</code>, offered to them first | - |
-| <code>ADDITIONAL_DIRECT_URLS</code> | More such addresses, comma-separated | - |
-| <code>PUBLIC_IP_ENABLED</code> | Look up the server's public IP address and offer it to players too. <code>false</code> or <code>0</code> turns it off | <code>true</code> |</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>Keep the keypair file with your backups. Without it the node ID changes and paired devices can't reconnect.</p>

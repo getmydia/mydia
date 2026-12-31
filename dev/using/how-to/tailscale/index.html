@@ -3750,7 +3750,7 @@
 </tr>
 </tbody>
 </table>
-<p><strong>Admin › System › Remote Access</strong> is only for the player app. Nothing on that page, <strong>Direct URLs</strong> included, changes how a browser reaches Mydia, so you do not need to add your Tailscale address there.</p>
+<p><strong>Admin › System › Remote Access</strong> is only for the player app. Nothing on that page changes how a browser reaches Mydia.</p>
 <h2 id="open-the-web-interface">Open the web interface</h2>
 <ol>
 <li>Install Tailscale on the server that runs Mydia and on your phone or computer, and sign in to the same tailnet on both.</li>
@@ -3791,6 +3791,7 @@
 <h2 id="use-the-player-over-tailscale">Use the player over Tailscale</h2>
 <p>A player paired with a code or QR code connects peer-to-peer and does not need Tailscale. It finds the server by its identity, not by an address.</p>
 <p>To connect over Tailscale instead, choose <strong>Direct Server</strong> on the player's sign-in screen. Enter the same address as in the browser, such as <code>http://server-name.tail1234.ts.net:4000</code>, with your Mydia username and password. The player then talks only to that address, so Tailscale has to be connected whenever you watch away from home. This works with remote access turned off.</p>
+<p>If the player is already paired with this server, remove the server from the player first. Otherwise it keeps connecting peer-to-peer.</p>
 <p>You can also watch in the browser, at the same address as the web interface.</p>
 <h2 id="troubleshooting">Troubleshooting</h2>
 <table>
