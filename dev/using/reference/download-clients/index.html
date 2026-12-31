@@ -2098,6 +2098,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#seeding-after-import" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Seeding After Import
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#stalled-downloads" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3895,6 +3906,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#seeding-after-import" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Seeding After Import
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#stalled-downloads" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4344,6 +4366,10 @@ process left behind when gluetun restarts.</p>
 </tr>
 </tbody>
 </table>
+<h2 id="seeding-after-import">Seeding After Import</h2>
+<p>The <strong>Imported</strong> view of the Downloads page lists every imported download that is still in a client, and the number on its button is how many there are. Finished Usenet downloads that their client still holds are listed too. Delete the ones you no longer need from there, or remove them all from their clients with <strong>Clear completed</strong> in the <strong>More actions</strong> menu. A download leaves the view once its client no longer has it, and <strong>Activity</strong> shows its import for 90 days.</p>
+<p>Each torrent is labelled <strong>Seeding</strong> or <strong>Paused</strong>, and the view can show only one of the two. <strong>Pause seeding</strong> stops the upload and keeps the torrent and its files, and <strong>Resume seeding</strong> starts it again.</p>
+<p><strong>Pause seeding</strong> is not offered for qBittorrent, Transmission and rTorrent while <strong>Remove After Import</strong> is on, because Mydia removes a stopped torrent from those clients, files included.</p>
 <h2 id="stalled-downloads">Stalled Downloads</h2>
 <p>Mydia watches byte progress on every active download and acts in two stages.</p>
 <p><strong>Stage 1: flagged as stalled.</strong> A download that makes no byte progress for the client's <strong>Stalled Timeout</strong> (default 60 minutes) is flagged with a yellow "Stalled" badge on the Downloads screen. This is a warning, not a verdict. The download keeps its place in the queue, and if bytes start moving again the flag clears itself.</p>
