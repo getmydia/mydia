@@ -421,6 +421,13 @@ pub struct ClientConfig {
 }
 
 impl ClientConfig {
+    /// Whether Remove After Import deletes an imported torrent, files included,
+    /// once it is stopped.
+    #[must_use]
+    pub const fn removes_stopped(&self) -> bool {
+        self.remove_completed && self.client_type.seed_aware()
+    }
+
     pub fn adapter_config(&self) -> crate::clients::AdapterConfig {
         crate::clients::AdapterConfig {
             client_type: self.client_type,

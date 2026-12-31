@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { BOOTSTRAP, type Call, renderApp, stubApi, user } from "../../test/app";
-import { downloadsKeys } from "./api";
+import { downloadsKeys, downloadsListQuery } from "./api";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -294,6 +294,22 @@ test("imported_downloads_show_filter_and_pause_seeding", async () => {
   fireEvent.click(document.getElementById("downloads-status-paused")!);
   expect(await screen.findByText("Paused.2024")).toBeInTheDocument();
   expect(screen.queryByText("Seeding.2024")).not.toBeInTheDocument();
+});
+
+test("the_downloads_list_keeps_polling_while_imported_torrents_are_in_their_client", () => {
+  const interval = (rows: ReturnType<typeof download>[]) => {
+    const { refetchInterval } = downloadsListQuery("all");
+    return (refetchInterval as unknown as (query: unknown) => number | false)({
+      state: { data: rows },
+    });
+  };
+  const imported = { status: "paused", imported_at: "2026-12-15T12:00:00Z" };
+  const inClient = (paused: boolean) =>
+    download({ ...imported, imported_seeding: { paused, can_pause: true } });
+  expect(interval([inClient(true)])).toBe(15_000);
+  expect(interval([inClient(false)])).toBe(15_000);
+  expect(interval([download({ ...imported, imported_seeding: null })])).toBe(false);
+  expect(interval([inClient(false), download()])).toBe(3000);
 });
 
 test("downloads_page_shows_import_problems_and_detail", async () => {

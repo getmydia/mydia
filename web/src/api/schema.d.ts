@@ -20018,6 +20018,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description `pause_removes_download`: Remove After Import would delete the stopped torrent */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Download client unavailable */
             503: {
                 headers: {

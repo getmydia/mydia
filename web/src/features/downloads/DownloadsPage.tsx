@@ -263,6 +263,12 @@ export function DownloadsPage() {
       dirtyFlash("info", t("The last removal attempt is still finishing. Try again shortly."));
     } else if (message === "already_imported") {
       dirtyFlash("error", t("That download was already imported"));
+    } else if (message === "pause_removes_download") {
+      dirtyFlash(
+        "error",
+        t("Not paused: Remove After Import is on, so Mydia would delete the stopped torrent."),
+      );
+      void refresh();
     } else {
       dirtyFlash("error", fallback);
     }

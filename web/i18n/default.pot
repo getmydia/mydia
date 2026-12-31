@@ -10774,6 +10774,10 @@ msgstr ""
 msgid "Not monitored (dimmed)"
 msgstr ""
 
+#: web/src/features/downloads/DownloadsPage.tsx
+msgid "Not paused: Remove After Import is on, so Mydia would delete the stopped torrent."
+msgstr ""
+
 #: web/src/features/downloads/BuiltInPanel.tsx
 msgid "Not running"
 msgstr ""

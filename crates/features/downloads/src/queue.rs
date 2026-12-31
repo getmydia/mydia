@@ -226,6 +226,9 @@ impl Downloads {
         let (config, adapter) = self.client_for_name(client_name).await?.ok_or_else(|| {
             DownloadsError::unavailable(format!("client_not_found: {client_name}"))
         })?;
+        if download.imported_at.is_some() && config.removes_stopped() {
+            return Err(DownloadsError::conflict("pause_removes_download"));
+        }
         adapter
             .pause_torrent(
                 &self.adapter_config(&config),

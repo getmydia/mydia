@@ -412,7 +412,7 @@ fn imported_seeding(view: &DownloadView, config: &ClientConfig) -> Option<Import
     };
     Some(ImportedSeeding {
         paused,
-        can_pause: !(config.remove_completed && client.seed_aware()),
+        can_pause: !config.removes_stopped(),
     })
 }
 

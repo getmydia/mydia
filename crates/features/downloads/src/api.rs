@@ -1065,6 +1065,7 @@ pub(crate) async fn load_row(
     responses(
         (status = 200, description = "Paused", body = DownloadResponse),
         (status = 404, description = "Download not found"),
+        (status = 409, description = "`pause_removes_download`: Remove After Import would delete the stopped torrent"),
         (status = 503, description = "Download client unavailable")
     )
 )]

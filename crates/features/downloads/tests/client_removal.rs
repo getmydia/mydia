@@ -77,6 +77,7 @@ impl RtorrentTorrent {
 struct RtorrentState {
     torrent: Arc<Mutex<RtorrentTorrent>>,
     erased: Arc<Mutex<Vec<String>>>,
+    stopped: Arc<AtomicUsize>,
 }
 
 impl RtorrentState {
@@ -84,6 +85,7 @@ impl RtorrentState {
         Self {
             torrent: Arc::new(Mutex::new(torrent)),
             erased: Arc::default(),
+            stopped: Arc::default(),
         }
     }
 }
@@ -145,6 +147,10 @@ async fn rtorrent_rpc(State(state): State<RtorrentState>, body: Bytes) -> Respon
                 .unwrap_or("")
                 .to_owned();
             state.erased.lock().unwrap().push(id);
+            rtorrent_xml("<i8>0</i8>")
+        }
+        "d.stop" => {
+            state.stopped.fetch_add(1, Ordering::SeqCst);
             rtorrent_xml("<i8>0</i8>")
         }
         _ => rtorrent_xml("<i8>0</i8>"),
@@ -880,6 +886,12 @@ async fn imported_torrents_say_whether_they_seed_and_can_be_paused() {
                 })
             };
             assert_eq!(view(row.id.0).await, expected(false), "{backend:?}");
+            let paused = ctx.service.pause_download(row.clone(), "user", "1").await;
+            assert_eq!(paused.is_err(), remove_completed, "{backend:?}: {paused:?}");
+            assert_eq!(
+                state.stopped.load(Ordering::SeqCst),
+                usize::from(!remove_completed)
+            );
             // rTorrent reports a stopped finished torrent as completed.
             *state.torrent.lock().unwrap() = RtorrentTorrent::completed();
             assert_eq!(view(row.id.0).await, expected(true), "{backend:?}");
