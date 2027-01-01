@@ -86,7 +86,8 @@
 /* Badges grow with their text. daisyUI 5 fixes `.badge` at
    `height: var(--size)` but lets the label wrap, so a long one (a release's
    quality on a phone, #1376) painted outside the fill. A one-line badge keeps
-   its height. daisyUI's rules sit in sublayers nested inside `utilities`, which
+   its height: at the inherited line height the text of a `.badge-xs` is a pixel
+   taller than the badge, which then stands out beside one with an icon. daisyUI's rules sit in sublayers nested inside `utilities`, which
    a rule directly in that layer outranks; `:where()` keeps its specificity at
    zero, so a Tailwind height utility on a badge still wins. The mobile layout
    sweep's `spilled_text` check catches a regression. */
@@ -94,6 +95,7 @@
   :where(.badge) {
     height: auto;
     min-height: var(--size);
+    line-height: 1.25;
   }
 }
 

@@ -86,6 +86,12 @@ const DOT: Record<Status, string> = {
   missing: "status-error",
   upcoming: "bg-base-content/30",
 };
+const BAR: Record<Status, string> = {
+  downloaded: "bg-success",
+  downloading: "bg-info",
+  missing: "bg-error",
+  upcoming: "bg-base-content/30",
+};
 const BADGE: Record<Status, string> = {
   downloaded: "badge-success",
   downloading: "badge-info",
@@ -338,21 +344,21 @@ function WeekGrid({
               title={e.media_item_title}
               className={`group flex flex-col overflow-hidden rounded-lg bg-base-100 shadow-sm ring-1 ring-base-content/10 transition duration-150 hover:-translate-y-0.5 hover:shadow-md ${dim(e)}`}
             >
-              <div className="relative">
-                <Thumb entry={e} className="w-full" iconClass="h-5 w-5" />
-                <StatusDot
-                  status={e.status}
-                  className="absolute top-1.5 right-1.5 ring-2 ring-base-100"
-                  labelled
+              <Thumb entry={e} className="w-full" iconClass="h-5 w-5" />
+              <div className="flex gap-1.5 p-1.5">
+                <span
+                  className={`w-1 shrink-0 rounded-full ${BAR[e.status]}`}
+                  role="img"
+                  aria-label={statusLabel(t, e.status)}
                 />
-              </div>
-              <div className="min-w-0 p-1.5">
-                <p className="truncate text-xs font-semibold transition-colors group-hover:text-primary">
-                  {e.media_item_title}
-                </p>
-                <p className="truncate text-xs text-base-content/60">
-                  {e.type === "episode" ? episodeCode(e) : t("Movie")}
-                </p>
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-semibold transition-colors group-hover:text-primary">
+                    {e.media_item_title}
+                  </p>
+                  <p className="truncate text-xs text-base-content/60">
+                    {e.type === "episode" ? episodeCode(e) : t("Movie")}
+                  </p>
+                </div>
               </div>
             </Nav>
           ))}

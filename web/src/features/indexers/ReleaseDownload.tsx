@@ -415,7 +415,7 @@ function DownloadDialog({
         </div>
       ) : (
         <fieldset className="form-control mb-4">
-          <legend className="label">
+          <legend className="label mb-1">
             <span className="label-text font-semibold">{t.pt("media type", "Type")}</span>
           </legend>
           <div className="join w-full">
@@ -433,9 +433,7 @@ function DownloadDialog({
             ))}
           </div>
           {mediaType === null && (
-            <span className="label-text-alt mt-1 text-base-content/60">
-              {t("Choose a type to continue.")}
-            </span>
+            <p className="mt-1 text-xs text-base-content/60">{t("Choose a type to continue.")}</p>
           )}
         </fieldset>
       )}

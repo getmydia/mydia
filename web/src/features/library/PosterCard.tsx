@@ -164,7 +164,7 @@ const STATE_ICON: Record<State, IconName> = {
   upcoming: "clock",
   tba: "question-mark-circle",
 };
-const MUTED = "badge-outline opacity-60";
+const MUTED = "badge-outline border-2 opacity-60";
 
 /** `AvailabilityStatus.color/1`: an unmonitored item keeps its hue, faded. */
 function statusColor(s: Availability): string {
@@ -202,7 +202,7 @@ export function StatusBadge({
   const t = useT();
   const label = statusLabel(t, status);
   return (
-    <span className={`tooltip ${className}`} data-tip={tip ?? label}>
+    <span className={`tooltip inline-flex ${className}`} data-tip={tip ?? label}>
       <span
         className={`badge badge-${size} ${statusColor(status)}`}
         role="img"
