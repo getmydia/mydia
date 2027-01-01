@@ -1,61 +1,42 @@
 ---
-// The Docker Compose steps. Install.astro fills in the generated secrets.
+// The Docker Compose steps, and guides for systems with a web page for apps.
 import { composeYaml } from '../data/compose';
-import { SHOW_INSTALL_PICKER } from '../data/platforms';
 import CodeBlock from './CodeBlock.astro';
 import InstallPicker from './InstallPicker.astro';
 
-// Steps 1 and 2 read differently when the page has filled in generated
-// keys. `body` is what renders without JavaScript, where nothing is filled in.
 const steps = [
   {
-    title: 'Generate secret keys',
-    body: 'Run openssl rand -base64 48 twice, once for SECRET_KEY_BASE and once for GUARDIAN_SECRET_KEY.',
-    withSecrets: 'Both keys in the Compose file below were generated in your browser. Turn off the toggle to use your own.',
-  },
-  {
     title: 'Create docker-compose.yml',
-    body: 'Save the Compose file below as docker-compose.yml, paste both secret keys into it, and set the media volume path to your library directory.',
-    withSecrets: 'Save the Compose file below as docker-compose.yml and set the media volume path to your library directory.',
+    body: 'Save the Compose file below as docker-compose.yml and set the media volume path to your library directory.',
   },
   {
     title: 'Start Mydia Server',
-    body: 'Run docker compose up -d, then open http://localhost:4000 to create your admin account.',
+    body: 'Run docker compose up -d, then open http://localhost:4000 to create your admin account. Mydia generates its secret keys on the first start and keeps them in ./config.',
   },
 ];
-
-const Wrapper = SHOW_INSTALL_PICKER ? InstallPicker : Fragment;
 ---
 
-<Wrapper>
+<InstallPicker>
   <ol class="space-y-4 mb-8">
     {steps.map((step, i) => (
       <li class="flex gap-4">
         <span class="w-8 h-8 rounded-full bg-primary/10 text-primary font-semibold flex items-center justify-center flex-shrink-0">{i + 1}</span>
         <div>
           <h3 class="font-semibold">{step.title}</h3>
-          <p class="text-base-content/60 text-sm" data-step-text data-without={step.body} data-with={step.withSecrets ?? step.body}>{step.body}</p>
+          <p class="text-base-content/60 text-sm">{step.body}</p>
         </div>
       </li>
     ))}
   </ol>
 
-  <div class="hidden flex-wrap items-center justify-between gap-2 mb-2" data-secrets-controls>
-    <label class="flex items-center gap-2 text-sm text-base-content/70 cursor-pointer">
-      <input type="checkbox" class="toggle toggle-primary toggle-sm" checked data-secrets-toggle />
-      Fill in generated secret keys
-    </label>
-    <button type="button" class="btn btn-xs btn-ghost" data-secrets-regenerate>Regenerate</button>
-  </div>
-
   <CodeBlock code={composeYaml} />
 
   <div class="text-center mt-8">
     <a
-      href="https://docs.mydia.dev/latest/"
+      href="https://docs.mydia.dev/latest/using/how-to/install-docker-compose/"
       target="_blank"
       rel="noopener noreferrer"
       class="btn btn-primary"
     >Docker guide</a>
   </div>
-</Wrapper>
+</InstallPicker>

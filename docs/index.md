@@ -4,8 +4,8 @@
 
 A modern, self-hosted media management platform for tracking, organizing, and monitoring your media library.
 
-!!! warning "Early Development"
-    Mydia is still in version 0.x.x and is subject to major changes from version to version. Feedback is welcome! Expect bugs and please open [issues](https://github.com/getmydia/mydia/issues) or [feature requests](https://github.com/getmydia/mydia/issues/new).
+!!! info "Mydia 1.0"
+    Mydia 1.0 is a stable release, and it is still improving. Please open [issues](https://github.com/getmydia/mydia/issues) for anything that goes wrong, or [feature requests](https://github.com/getmydia/mydia/issues/new). If you run 0.21 or older, read [Upgrade to the Rust server](using/how-to/upgrade-to-rust.md) first.
 
 ## Features
 

@@ -13,9 +13,8 @@ not an option.
 | Windows, x86-64 | [`mydia-server-windows-x64.zip`](https://github.com/getmydia/mydia/releases/latest/download/mydia-server-windows-x64.zip) |
 
 These links point at the newest stable release. For a beta, open its page under
-[Releases](https://github.com/getmydia/mydia/releases). Mydia 0.21 and earlier,
-and `1.0.0-beta.1`, have no server downloads, so the links work once the first
-stable release after 0.21 is out.
+[Releases](https://github.com/getmydia/mydia/releases). Mydia 0.21 and earlier
+have no server downloads.
 
 Each archive holds a single program, with the admin UI and the web player built
 in.

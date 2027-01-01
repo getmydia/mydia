@@ -1,8 +1,7 @@
 import type { ServerFile } from '../lib/release-assets';
 
 const DOWNLOAD = 'https://mydia.dev/download';
-// The guide reaches `latest` with 1.0 (docs/contributing/releasing.md).
-export const STANDALONE_GUIDE = 'https://docs.mydia.dev/dev/using/how-to/install-binary/';
+export const STANDALONE_GUIDE = 'https://docs.mydia.dev/latest/using/how-to/install-binary/';
 
 export const INSTALL_SCRIPT = '/install-server.sh';
 export const scriptCommands = {

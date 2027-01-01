@@ -29,7 +29,7 @@ set -eu
 
 # MYDIA_DOWNLOAD_URL is for testing the script against other files.
 DOWNLOAD_URL="${MYDIA_DOWNLOAD_URL:-https://mydia.dev/download}"
-GUIDE_URL='https://docs.mydia.dev/dev/using/how-to/install-binary/'
+GUIDE_URL='https://docs.mydia.dev/latest/using/how-to/install-binary/'
 WORK=''
 # Debian leaves the folders with useradd out of PATH after a plain `su`.
 PATH="$PATH:/usr/sbin:/sbin"

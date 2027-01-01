@@ -100,8 +100,8 @@ care about most.
 production on tens of thousands of machines for years. Their edge cases have been
 found by other people. Their upgrade paths are well-trodden, their failure modes
 are documented in forum posts you can search, and someone has already hit
-whatever you are about to hit. Mydia is in its 0.x series and changes
-substantially between releases. That is a real cost and it is not offset by any
+whatever you are about to hit. Mydia only recently reached 1.0
+and is still improving quickly. That is a real cost and it is not offset by any
 feature.
 
 **Ecosystem.** The surrounding tools (Bazarr for subtitles, Recyclarr for profile

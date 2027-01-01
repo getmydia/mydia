@@ -1,5 +1,5 @@
 ---
-// "Where are you installing?" The slot is the Docker Compose content, shown
+// Docker Compose or a system with its own web page for apps. The slot is the Docker Compose content, shown
 // first. Plain radio buttons and CSS, so it works without JavaScript.
 import { installPlatforms } from '../data/platforms';
 import RadioPills from './RadioPills.astro';
@@ -8,7 +8,7 @@ const options = [{ id: 'compose', name: 'Docker Compose' }, ...installPlatforms]
 ---
 
 <div class="install-picker">
-  <RadioPills legend="Where are you installing?" name="install-platform" options={options} />
+  <RadioPills legend="How do you run Docker?" name="install-platform" options={options} />
 
   <div data-panel="compose"><slot /></div>
   {installPlatforms.map(({ id, name, route, guide }) => (
@@ -21,7 +21,6 @@ const options = [{ id: 'compose', name: 'Docker Compose' }, ...installPlatforms]
 </div>
 
 <style>
-  /* Matches by the radio's name: the Compose content has a checkbox of its own. */
   .install-picker:has(input[name='install-platform']:not([value='compose']):checked) [data-panel='compose'],
   .install-picker:not(:has(input[value='portainer']:checked)) [data-panel='portainer'],
   .install-picker:not(:has(input[value='truenas']:checked)) [data-panel='truenas'],
