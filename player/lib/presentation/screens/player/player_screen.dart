@@ -132,6 +132,7 @@ import '../../../core/playback/stats/playback_stats.dart';
 import '../../../core/playback/stats/playback_stats_collector.dart';
 import '../../../core/playback/stats/stats_report.dart';
 import '../../../core/settings/stats_overlay_setting.dart';
+import '../../../core/settings/swipe_gestures_setting.dart';
 import '../../../core/settings/subtitle_size_setting.dart';
 import '../../../core/update/update_provider.dart';
 import '../settings/settings_controller.dart';
@@ -7515,6 +7516,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         timeline: _timeline,
         onSeekToReal: seekToReal,
         onPinch: _setScaling,
+        verticalSwipes: ref.watch(swipeGesturesEnabledProvider).value ?? true,
         child: videoPlayer,
       );
     }

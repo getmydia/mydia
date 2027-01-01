@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 
@@ -13,6 +15,9 @@ import 'pinch_tracker.dart';
 /// - Swipe up/down on right side: volume control
 /// - Double-tap left side: seek backward 10 seconds
 /// - Double-tap right side: seek forward 10 seconds
+///
+/// A vertical swipe that starts near the top or bottom edge is left to the
+/// system: see [edgeMargin].
 ///
 /// Uses [HitTestBehavior.translucent] to wrap the child so that both this
 /// widget's gesture recognizers and the child's (e.g. tap-to-show controls)
@@ -33,7 +38,19 @@ class GestureControls extends StatefulWidget {
   /// nothing, and taps and drags behave exactly as before.
   final ValueChanged<VideoScaling>? onPinch;
 
+  /// Whether vertical swipes change brightness and volume. Double-tap and
+  /// pinch work either way.
+  final bool verticalSwipes;
+
   final Widget child;
+
+  /// Height of the strips along the top and bottom edges where a vertical
+  /// swipe is ignored, unless the system reports a taller gesture area.
+  ///
+  /// The player hides the system bars with `SystemUiMode.immersiveSticky`, in
+  /// which Android also sends the app the edge swipes that go home or open
+  /// quick settings. They would otherwise change the volume or brightness too.
+  static const double edgeMargin = 48.0;
 
   const GestureControls({
     super.key,
@@ -41,6 +58,7 @@ class GestureControls extends StatefulWidget {
     required this.timeline,
     required this.onSeekToReal,
     this.onPinch,
+    this.verticalSwipes = true,
     required this.child,
   });
 
@@ -60,6 +78,10 @@ class _GestureControlsState extends State<GestureControls> {
   double _brightness = 1.0;
 
   Offset? _lastDoubleTapPosition;
+
+  /// Whether the current vertical drag started in an edge strip. Decided once,
+  /// at the touch, so a system swipe stays ignored as it crosses the screen.
+  bool _dragFromEdge = false;
 
   final PinchTracker _pinch = PinchTracker();
 
@@ -117,6 +139,28 @@ class _GestureControlsState extends State<GestureControls> {
     });
   }
 
+  void _handleVerticalDragDown(DragDownDetails details) {
+    final height = context.size?.height ?? 0;
+    final insets = MediaQuery.systemGestureInsetsOf(context);
+    final y = details.localPosition.dy;
+    _dragFromEdge =
+        y < math.max(insets.top, GestureControls.edgeMargin) ||
+        y > height - math.max(insets.bottom, GestureControls.edgeMargin);
+  }
+
+  void _handleVerticalDragUpdate(DragUpdateDetails details) {
+    // Two fingers down is a pinch: a diagonal spread must not also nudge
+    // volume or brightness.
+    if (_dragFromEdge || _pinch.pinching) return;
+    final screenWidth = context.size?.width ?? 0;
+    final isRight = details.localPosition.dx > screenWidth / 2;
+    if (isRight) {
+      _handleVerticalDragRight(details.delta.dy);
+    } else {
+      _handleVerticalDragLeft(details.delta.dy);
+    }
+  }
+
   void _handleVerticalDragLeft(double delta) {
     // Left side controls brightness
     setState(() {
@@ -168,18 +212,12 @@ class _GestureControlsState extends State<GestureControls> {
         _lastDoubleTapPosition = details.localPosition;
       },
       onDoubleTap: _handleDoubleTap,
-      onVerticalDragUpdate: (details) {
-        // Two fingers down is a pinch: a diagonal spread must not also nudge
-        // volume or brightness.
-        if (_pinch.pinching) return;
-        final screenWidth = context.size?.width ?? 0;
-        final isRight = details.localPosition.dx > screenWidth / 2;
-        if (isRight) {
-          _handleVerticalDragRight(details.delta.dy);
-        } else {
-          _handleVerticalDragLeft(details.delta.dy);
-        }
-      },
+      onVerticalDragDown: widget.verticalSwipes
+          ? _handleVerticalDragDown
+          : null,
+      onVerticalDragUpdate: widget.verticalSwipes
+          ? _handleVerticalDragUpdate
+          : null,
       child: widget.child,
     );
     final onPinch = widget.onPinch;

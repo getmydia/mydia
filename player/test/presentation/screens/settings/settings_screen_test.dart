@@ -13,6 +13,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:player/presentation/widgets/controls/app_switch.dart';
 import 'package:player/l10n/l10n.dart';
+import 'package:player/core/player/input_capabilities.dart';
 import 'package:player/core/backup/backup_providers.dart';
 import 'package:player/core/build_channel.dart';
 import 'package:player/core/cast/cast_capabilities.dart';
@@ -673,6 +674,38 @@ void main() {
       matching: find.byType(AppSwitch),
     );
     expect(tester.widget<AppSwitch>(toggle).value, isTrue);
+  });
+
+  testWidgets('the swipe gestures row shows on touch and writes its value', (
+    tester,
+  ) async {
+    InputCapabilities.debugTouchPrimaryOverride = true;
+    addTearDown(() => InputCapabilities.debugTouchPrimaryOverride = null);
+    final storage = MockAuthStorage();
+    await _pump(tester, coreSettingsService: SettingsService(storage: storage));
+    await tester.pumpAndSettle();
+
+    final toggle = find.descendant(
+      of: find.byKey(const Key('swipe-gestures-switch')),
+      matching: find.byType(AppSwitch),
+    );
+    expect(tester.widget<AppSwitch>(toggle).value, isTrue);
+
+    await tester.ensureVisible(toggle);
+    await tester.pumpAndSettle();
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+
+    expect(storage.contents['swipe_gestures_enabled'], 'false');
+    expect(tester.widget<AppSwitch>(toggle).value, isFalse);
+  });
+
+  testWidgets('the swipe gestures row is absent without touch', (tester) async {
+    InputCapabilities.debugTouchPrimaryOverride = false;
+    addTearDown(() => InputCapabilities.debugTouchPrimaryOverride = null);
+    await _pump(tester);
+
+    expect(find.byKey(const Key('swipe-gestures-switch')), findsNothing);
   });
 
   testWidgets('the remote control toggle is interactive and writes through '
