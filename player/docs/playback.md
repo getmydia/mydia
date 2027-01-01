@@ -378,6 +378,15 @@ controller are therefore tested as units: scripted candidates, scripted
 fake `attach` callback standing in for the screen. Screen tests assert on the
 requests that reach the wire.
 
+## Touch gestures
+
+`GestureControls` ignores a vertical swipe that starts in a strip along the top
+or bottom edge (`GestureControls.edgeMargin`, or the system's gesture inset when
+that is taller). The player runs in `immersiveSticky`, where Android also sends
+the app the swipes that go home or open quick settings. The device-level flag
+`swipe_gestures_enabled` (`swipeGesturesEnabledProvider`, on by default) turns
+the volume and brightness swipes off; double-tap and pinch stay.
+
 ## Stats for nerds
 
 A device-level flag (`stats_overlay_enabled`, exposed as

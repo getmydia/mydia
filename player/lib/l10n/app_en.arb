@@ -124,6 +124,14 @@
   "@settingsAutoSkipCommercialsTitle": {
     "description": "Switch that skips commercial breaks marked in a recording automatically during playback."
   },
+  "settingsSwipeGesturesTitle": "Volume and brightness swipes",
+  "@settingsSwipeGesturesTitle": {
+    "description": "Switch that turns the player's vertical swipe gestures for volume and brightness on or off. Shown on touch devices."
+  },
+  "settingsSwipeGesturesSubtitle": "Swipe up or down on either side of the video",
+  "@settingsSwipeGesturesSubtitle": {
+    "description": "Subtitle of the volume and brightness swipes switch. Brightness is on the left side, volume on the right."
+  },
   "settingsStatsOverlayTitle": "Stats for nerds",
   "@settingsStatsOverlayTitle": {
     "description": "Switch that shows a technical statistics overlay on the video. Playful name; translate the idea, not the words."
