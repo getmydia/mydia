@@ -50,10 +50,6 @@ final class SubtitleTrackSelectionCancelled extends SubtitleTrackSelection {
 
 enum _SheetMode { tracks, searching, results, downloading }
 
-/// Languages offered as chips, in the same order [SubtitleCandidate]
-/// displays them.
-const _chipLanguages = SubtitleCandidate.searchLanguages;
-
 /// The line to show a viewer for [error]: its own message when it was
 /// written for one, and [fallback] for everything else.
 String _viewerMessage(AppLocalizations l10n, Object error, String fallback) {
@@ -159,6 +155,9 @@ class _SubtitleTrackSelectorSheetState
   List<String> _languages = SubtitleLanguagePrefs.defaults;
   SubtitleSearchOutcome? _outcome;
   String? _error;
+
+  /// Whether the chips include [SubtitleCandidate.moreSearchLanguages].
+  bool _showAllLanguages = false;
 
   /// Separate from [_error]: that field belongs to the search/download flow
   /// (`_SheetMode.results`), which this delay row is not part of -- it stays
@@ -513,40 +512,68 @@ class _SubtitleTrackSelectorSheetState
   Widget _buildResults(BuildContext context) {
     final outcome =
         _outcome ?? const SubtitleSearchOutcome(results: [], providers: []);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: TextButton.icon(
-            onPressed: () => setState(() => _mode = _SheetMode.tracks),
-            icon: const Icon(Icons.arrow_back, size: 18),
-            label: Text(context.l10n.subtitleBackToTracks),
-            style: TextButton.styleFrom(
-              foregroundColor: context.palette.textSecondary,
+    final buttonStyle = TextButton.styleFrom(
+      foregroundColor: context.palette.textSecondary,
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              children: [
+                TextButton.icon(
+                  onPressed: () => setState(() => _mode = _SheetMode.tracks),
+                  icon: const Icon(Icons.arrow_back, size: 18),
+                  label: Text(context.l10n.subtitleBackToTracks),
+                  style: buttonStyle,
+                ),
+                TextButton.icon(
+                  onPressed: () =>
+                      setState(() => _showAllLanguages = !_showAllLanguages),
+                  icon: Icon(
+                    _showAllLanguages ? Icons.expand_less : Icons.expand_more,
+                    size: 18,
+                  ),
+                  label: Text(
+                    _showAllLanguages
+                        ? context.l10n.subtitleSearchFewerLanguages
+                        : context.l10n.subtitleSearchMoreLanguages,
+                  ),
+                  style: buttonStyle,
+                ),
+              ],
             ),
           ),
-        ),
-        _buildLanguageChips(),
-        if (_error != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-            child: Text(
-              _error!,
-              style: const TextStyle(color: AppColors.warningText),
+          // Every language together is taller than a phone's sheet, so the
+          // chips scroll on their own and leave room for the results.
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: constraints.maxHeight * 0.4),
+            child: _buildLanguageChips(),
+          ),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+              child: Text(
+                _error!,
+                style: const TextStyle(color: AppColors.warningText),
+              ),
+            ),
+          const SizedBox(height: 12),
+          Flexible(
+            child: SubtitleSearchResults(
+              results: outcome.results,
+              providers: outcome.providers,
+              languages: _languages,
+              onSelect: _download,
             ),
           ),
-        const SizedBox(height: 12),
-        Flexible(
-          child: SubtitleSearchResults(
-            results: outcome.results,
-            providers: outcome.providers,
-            languages: _languages,
-            onSelect: _download,
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -556,8 +583,12 @@ class _SubtitleTrackSelectorSheetState
     // must still get a chip, or it would be silently unremovable. Built as
     // a set so the extra language does not appear twice when it is already
     // in the roster.
-    final codes = {..._chipLanguages, ..._languages};
-    return Padding(
+    final codes = {
+      ...SubtitleCandidate.searchLanguages,
+      if (_showAllLanguages) ...SubtitleCandidate.moreSearchLanguages,
+      ..._languages,
+    };
+    return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: Wrap(
         spacing: 8,

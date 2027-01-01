@@ -1,33 +1,8 @@
 import type { ReactNode } from "react";
+import { COMMON_LANGUAGES, LANGUAGES, languageName } from "../../app/languages";
 import { useT } from "../../i18n";
 import { AdminSection, ConfigSourceBadge } from "../accounts/kit";
 import { list, type Row, type Save, show } from "./controls";
-
-/** `MydiaWeb.Languages.all/0`: the ISO 639-1 codes the UI offers, in menu order. */
-const ALL: readonly (readonly [string, string])[] = [
-  ["en", "English"],
-  ["ja", "Japanese"],
-  ["ko", "Korean"],
-  ["es", "Spanish"],
-  ["fr", "French"],
-  ["de", "German"],
-  ["it", "Italian"],
-  ["pt", "Portuguese"],
-  ["zh", "Chinese"],
-  ["hi", "Hindi"],
-  ["ru", "Russian"],
-  ["ar", "Arabic"],
-  ["th", "Thai"],
-  ["tr", "Turkish"],
-  ["pl", "Polish"],
-  ["nl", "Dutch"],
-  ["sv", "Swedish"],
-  ["da", "Danish"],
-  ["no", "Norwegian"],
-  ["fi", "Finnish"],
-];
-/** The languages that get a permanent chip; the rest sit behind "More languages". */
-const COMMON = ["en", "es", "fr", "de", "it", "pt", "ja", "zh"];
 
 /** `Mydia.Locale.available/0` native names, by code. */
 const NATIVE_NAMES: Record<string, string> = {
@@ -38,14 +13,12 @@ const NATIVE_NAMES: Record<string, string> = {
   sr: "Српски",
 };
 
-const nameOf = (code: string) => ALL.find(([c]) => c === code)?.[1] ?? code;
-
 /** `LanguageSettings.language_options/1`: every offered language plus a current value outside them. */
 function languageOptions(current: readonly string[]): (readonly [string, string])[] {
   const extra = current
-    .filter((c) => c !== "" && c !== "original" && !ALL.some(([a]) => a === c))
+    .filter((c) => c !== "" && c !== "original" && !LANGUAGES.some(([a]) => a === c))
     .map((c) => [c, c] as const);
-  return [...ALL, ...extra];
+  return [...LANGUAGES, ...extra];
 }
 
 function LanguageRow({
@@ -101,11 +74,13 @@ function SubtitleChips({
   const selected = list(row);
   const locked = !row.editable;
   const chips = [
-    ...COMMON.map((code) => [code, nameOf(code)] as const),
-    ...selected.filter((c) => !COMMON.includes(c)).map((c) => [c, nameOf(c)] as const),
+    ...COMMON_LANGUAGES.map((code) => [code, languageName(code)] as const),
+    ...selected
+      .filter((c) => !COMMON_LANGUAGES.includes(c))
+      .map((c) => [c, languageName(c)] as const),
   ];
   const chipCodes = chips.map(([c]) => c);
-  const more = ALL.filter(([c]) => !chipCodes.includes(c));
+  const more = LANGUAGES.filter(([c]) => !chipCodes.includes(c));
   // Chips submit in display order; keep the configured order for what stays and append what is new.
   const toggle = (code: string, on: boolean) => {
     const next = on ? [...selected, code] : selected.filter((c) => c !== code);

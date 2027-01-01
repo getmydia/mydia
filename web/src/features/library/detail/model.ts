@@ -1,4 +1,5 @@
 import type { components } from "../../../api/schema";
+import { languageName } from "../../../app/languages";
 import type { useT } from "../../../i18n";
 import { shortDate } from "../dateNames";
 import { statusLabel } from "../PosterCard";
@@ -134,34 +135,6 @@ export function episodeTooltip(t: T, e: Episode): string {
   const names = e.files.map((f) => `• ${fileName(t, f)} (${f.resolution ?? "?"})`).join("\n");
   return `${status}\n\n${t("Files:")}\n${names}`;
 }
-
-/** `MydiaWeb.Languages`: the offered languages, in menu order. */
-export const LANGUAGES: [string, string][] = [
-  ["en", "English"],
-  ["ja", "Japanese"],
-  ["ko", "Korean"],
-  ["es", "Spanish"],
-  ["fr", "French"],
-  ["de", "German"],
-  ["it", "Italian"],
-  ["pt", "Portuguese"],
-  ["zh", "Chinese"],
-  ["hi", "Hindi"],
-  ["ru", "Russian"],
-  ["ar", "Arabic"],
-  ["th", "Thai"],
-  ["tr", "Turkish"],
-  ["pl", "Polish"],
-  ["nl", "Dutch"],
-  ["sv", "Swedish"],
-  ["da", "Danish"],
-  ["no", "Norwegian"],
-  ["fi", "Finnish"],
-];
-
-/** A language code's name, or the code itself when it is not offered. */
-export const languageName = (code: string) =>
-  LANGUAGES.find(([known]) => known === code)?.[1] ?? code;
 
 /** `DownloadAudioComponents.choice_label/2`. */
 export function audioChoiceLabel(t: T, choice: string, original: string | null): string {

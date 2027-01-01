@@ -11,6 +11,14 @@ void main() {
         isTrue,
       );
     });
+
+    test('the rosters do not overlap', () {
+      final all = [
+        ...SubtitleCandidate.searchLanguages,
+        ...SubtitleCandidate.moreSearchLanguages,
+      ];
+      expect(all.toSet(), hasLength(all.length));
+    });
   });
 
   group('SubtitleCandidate.toIso6391', () {

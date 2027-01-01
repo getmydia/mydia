@@ -12,6 +12,7 @@ import type { components } from "../../api/schema";
 import { meQuery, type User, useMe } from "../../app/auth";
 import { useGridDensity } from "../../app/GridDensityToggle";
 import { gridColumnsClass } from "../../app/gridDensity";
+import { LANGUAGES } from "../../app/languages";
 import { flash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { HeroIcon } from "../collections/heroIcons";
@@ -33,7 +34,6 @@ import {
   defaultSourceSort,
   effectiveCategory,
   isPeople,
-  LANGUAGES,
   type MediaType,
   MOVIE_CATEGORIES,
   mediaType,
