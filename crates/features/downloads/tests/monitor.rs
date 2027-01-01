@@ -1280,3 +1280,138 @@ async fn download_events_carry_media_context_and_publish_on_the_bus() {
         assert!(failed_record.metadata["error_message"].is_string());
     }
 }
+
+/// An imported row in the mock client.
+async fn imported_row(ctx: &common::Ctx, id: &str) -> uuid::Uuid {
+    let service = &ctx.service;
+    let row = service
+        .create_download(mydia_downloads::history::NewDownload {
+            title: id.to_owned(),
+            download_client: Some("mock-transmission".to_owned()),
+            download_client_id: Some(id.to_owned()),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let now = UtcSeconds::new(ctx.clock.now());
+    service
+        .update_download(row.clone(), |active| {
+            active.completed_at = Set(Some(now));
+            active.imported_at = Set(Some(now));
+        })
+        .await
+        .unwrap();
+    row.id.0
+}
+
+#[tokio::test]
+async fn the_monitor_notes_imported_torrents_that_left_their_client() {
+    for backend in backends() {
+        let seeding = || torrent("there", "There", 6, 1.0);
+        let (url, mock) = spawn_mock(json!([seeding()])).await;
+        let ctx = ctx(backend).await;
+        let config = add_transmission_config(&ctx, &url, false).await;
+        let there = imported_row(&ctx, "there").await;
+        let gone = imported_row(&ctx, "gone").await;
+        let worker = DownloadMonitor::new(ctx.service.clone());
+        let poll = async || {
+            let job = make_job("Mydia.Jobs.DownloadMonitor", json!({}), 1, 5);
+            assert_eq!(worker.perform(&job).await, Outcome::Ok);
+        };
+        let left = async |id| {
+            let row = ctx.service.get_download(id).await.unwrap().unwrap();
+            row.client_removed_at.is_some()
+        };
+
+        poll().await;
+        assert!(!left(there).await, "{backend:?}");
+        assert!(left(gone).await, "{backend:?}");
+
+        // A torrent that is back, as after its client restarted, counts again.
+        *mock.torrents.lock().unwrap() = json!([]);
+        poll().await;
+        assert!(left(there).await, "{backend:?}");
+        *mock.torrents.lock().unwrap() = json!([seeding()]);
+        poll().await;
+        assert!(!left(there).await, "{backend:?}");
+
+        // A client that does not answer says nothing.
+        ctx.service
+            .update_client_config(
+                &config,
+                ClientConfigInput {
+                    port: Some(i32::from(mydia_core::test_support::refused_addr().port())),
+                    ..ClientConfigInput::default()
+                },
+            )
+            .await
+            .unwrap();
+        poll().await;
+        assert!(!left(there).await, "{backend:?}");
+        assert!(left(gone).await, "{backend:?}");
+    }
+}
+
+#[tokio::test]
+async fn removing_or_dismissing_an_import_keeps_its_record() {
+    for backend in backends() {
+        let (url, mock) = spawn_mock(json!([])).await;
+        let ctx = ctx(backend).await;
+        add_transmission_config(&ctx, &url, false).await;
+        let service = &ctx.service;
+        let row = async |id| service.get_download(id).await.unwrap();
+
+        // Delete in the Imported view.
+        let cleared = imported_row(&ctx, "cleared").await;
+        service
+            .request_removal(cleared, RemovalKind::Clear, true)
+            .await
+            .unwrap();
+        service.perform_removal(cleared, true).await.unwrap();
+        let record = row(cleared).await.unwrap();
+        assert!(record.client_removed_at.is_some(), "{backend:?}");
+        assert!(record.removal_requested_at.is_none(), "{backend:?}");
+        assert_eq!(record.download_client_id, None, "{backend:?}");
+        assert_eq!(mock.removed.lock().unwrap().len(), 1, "{backend:?}");
+
+        // A rejected release was wrong, so its record goes.
+        let rejected = imported_row(&ctx, "rejected").await;
+        service
+            .request_removal(rejected, RemovalKind::Reject, true)
+            .await
+            .unwrap();
+        service.perform_removal(rejected, true).await.unwrap();
+        assert!(row(rejected).await.is_none(), "{backend:?}");
+
+        // Dismissing a failed re-match leaves the torrent with its download.
+        let failed = imported_row(&ctx, "failed").await;
+        let now = UtcSeconds::new(ctx.clock.now());
+        let before = service
+            .update_download(row(failed).await.unwrap(), |active| {
+                active.import_failed_at = Set(Some(now));
+            })
+            .await
+            .unwrap();
+        service.dismiss_download(before).await.unwrap();
+        let after = row(failed).await.unwrap();
+        assert!(after.import_failed_at.is_none(), "{backend:?}");
+        assert_eq!(after.download_client_id.as_deref(), Some("failed"));
+
+        // Files left to match by hand: Remove After Import must not delete them.
+        let unresolved = imported_row(&ctx, "unresolved").await;
+        let before = service
+            .update_download(row(unresolved).await.unwrap(), |active| {
+                active.match_status = Set(Some("unresolved_files".to_owned()));
+            })
+            .await
+            .unwrap();
+        service.dismiss_download(before).await.unwrap();
+        let after = row(unresolved).await.unwrap();
+        assert_eq!(after.match_status, None, "{backend:?}");
+        assert_eq!(after.download_client_id, None, "{backend:?}");
+
+        // With nothing wrong, the record itself is removed from the history.
+        service.dismiss_download(after).await.unwrap();
+        assert!(row(unresolved).await.is_none(), "{backend:?}");
+    }
+}

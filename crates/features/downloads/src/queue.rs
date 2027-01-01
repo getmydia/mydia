@@ -15,6 +15,7 @@ use crate::clients::adapter_for;
 use crate::entities::downloads;
 use crate::error::DownloadsError;
 use crate::history::ListDownloads;
+use crate::import_history::needs_attention;
 use crate::import_jobs::{clear_import_failure, whole_import_args};
 use crate::model::{ClientConfig, RetryKind};
 use crate::service::Downloads;
@@ -59,7 +60,8 @@ impl Downloads {
     }
 
     /// `Queue.cancel_download/2`: removes the torrent from its client and
-    /// deletes the row; cancelling a stalled download also blacklists it.
+    /// deletes the row, or keeps the record of an import; cancelling a stalled
+    /// download also blacklists it.
     /// `actor_type`/`actor_id` are the activity attribution
     /// (`Queue.cancel_download/2`'s `:actor_type`/`:actor_id` options).
     pub async fn cancel_download(
@@ -76,7 +78,10 @@ impl Downloads {
         let (config, adapter) = self.client_for_name(client_name).await?.ok_or_else(|| {
             DownloadsError::unavailable(format!("client_not_found: {client_name}"))
         })?;
-        let client_id = download.download_client_id.clone().unwrap_or_default();
+        let client_id = download
+            .download_client_id
+            .clone()
+            .ok_or_else(|| DownloadsError::unavailable("no_client"))?;
         adapter
             .remove_torrent(
                 &self.adapter_config(&config),
@@ -85,7 +90,7 @@ impl Downloads {
             )
             .await?;
         let stalled = Self::soft_stalled(&download);
-        self.delete_download(download.id.0).await?;
+        self.retire_download(&download).await?;
         if stalled {
             self.blacklist_download(&download, "cancelled_stalled", None)
                 .await;
@@ -291,8 +296,8 @@ impl Downloads {
         Ok(download)
     }
 
-    /// Removes a finished download's torrent from its client, then the row, and
-    /// emits `download.cleared`. Unlike `Queue.clear_completed/2`, a row whose
+    /// Removes an imported download's torrent from its client, keeps its record
+    /// and emits `download.cleared`. Unlike `Queue.clear_completed/2`, a row whose
     /// client refuses stays: its torrent still takes up space there.
     async fn clear_completed(
         &self,
@@ -311,7 +316,7 @@ impl Downloads {
             RemoveTorrentError::Downloads(error) => error,
             error => DownloadsError::unavailable(error.to_string()),
         })?;
-        self.delete_download(download.id.0).await?;
+        self.retire_download(download).await?;
         self.emit_download_event(
             "download.cleared",
             download,
@@ -367,8 +372,12 @@ impl Downloads {
         Ok(result)
     }
 
-    /// `Queue.dismiss_download/1`: delete the row only.
+    /// `Queue.dismiss_download/1`: delete the row only. An import with a problem
+    /// loses the problem and keeps its record; one without loses the record.
     pub async fn dismiss_download(&self, download: downloads::Model) -> Result<(), DownloadsError> {
+        if download.imported_at.is_some() && needs_attention(&download) {
+            return self.settle_import(download).await;
+        }
         self.delete_download(download.id.0).await?;
         Ok(())
     }

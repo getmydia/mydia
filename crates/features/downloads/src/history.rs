@@ -23,6 +23,7 @@ use crate::clients::helpers::redact_url;
 use crate::clients::{ClientError, adapter_for};
 use crate::entities::downloads;
 use crate::error::DownloadsError;
+use crate::import_history::finished;
 use crate::import_jobs::is_for_download;
 use crate::model::{
     ClientConfig, ClientType, DownloadStatus, DownloadView, ImportedSeeding, ListOptions,
@@ -39,11 +40,15 @@ pub const DEFAULT_CLIENT_STATUS_WAIT: Duration = Duration::from_secs(2);
 /// Elixir `Task.async_stream` `max_concurrency: 10` for client polls.
 const MAX_CLIENT_POLL_CONCURRENCY: usize = 10;
 
+/// The filter of the Downloads page: every download but the imports that are
+/// done and in no client, which only the history lists.
+pub const CURRENT: &str = "current";
+
 /// Parameters for `list_downloads_with_status`.
 #[derive(Debug, Clone, Default)]
 pub struct ListDownloads {
     /// `all` (default), `active`, `completed`, `imported`, `failed`,
-    /// `unresolved_files`.
+    /// `unresolved_files`, or [`CURRENT`].
     pub filter: Option<String>,
     pub media_item_id: Option<Uuid>,
     pub episode_id: Option<Uuid>,
@@ -84,11 +89,11 @@ enum ClientPoll {
     Unreachable,
 }
 
-enum ClientState {
+enum ClientState<'a> {
     NoClientAssigned,
-    Reachable(HashMap<String, DownloadStatus>),
+    Reachable(&'a HashMap<String, DownloadStatus>),
     Stale {
-        torrents: HashMap<String, DownloadStatus>,
+        torrents: &'a HashMap<String, DownloadStatus>,
         fetched_at: DateTime<Utc>,
     },
     Unreachable,
@@ -366,7 +371,7 @@ fn enrich_unknown(
     view
 }
 
-fn enrich_torrent(
+pub(crate) fn enrich_torrent(
     download: &downloads::Model,
     metadata: &Value,
     status: &DownloadStatus,
@@ -398,7 +403,10 @@ fn enrich_torrent(
 }
 
 /// How an imported torrent stands in its own client `config`.
-fn imported_seeding(view: &DownloadView, config: &ClientConfig) -> Option<ImportedSeeding> {
+pub(crate) fn imported_seeding(
+    view: &DownloadView,
+    config: &ClientConfig,
+) -> Option<ImportedSeeding> {
     let client = config.client_type;
     if view.imported_at.is_none() || view.in_client != Some(true) || !client.seeding_guard() {
         return None;
@@ -996,7 +1004,7 @@ impl Downloads {
     /// `DownloadsLive.Rows.annotate_rematch_eligibility/1`: stamps
     /// `rematch_eligible` on imported rows, true only when the row resolves
     /// to exactly one non-trashed imported file (`Library::count_imported_files_by_download/1`).
-    async fn enrich_rematch_eligibility(&self, views: &mut [DownloadView]) {
+    pub(crate) async fn enrich_rematch_eligibility(&self, views: &mut [DownloadView]) {
         let imported: Vec<Uuid> = views
             .iter()
             .filter(|view| view.imported_at.is_some())
@@ -1059,14 +1067,18 @@ impl Downloads {
         let configured_names: HashSet<String> =
             configs.iter().map(|config| config.name.clone()).collect();
         let now = self.now();
+        let current = options.filter.as_deref() == Some(CURRENT);
 
         if enabled.is_empty() {
             let mut views: Vec<DownloadView> = rows
                 .iter()
-                .map(|row| {
+                .filter_map(|row| {
                     let metadata = parse_metadata(row.metadata.as_deref());
                     let enriched = enrich_empty(row, &metadata, now, None);
-                    if row.download_client.is_some() {
+                    if current && finished(row, &enriched) {
+                        return None;
+                    }
+                    Some(if row.download_client.is_some() {
                         let mut enriched = enriched;
                         enriched.client_config_state = Some(
                             if configured_names
@@ -1080,7 +1092,7 @@ impl Downloads {
                         enriched
                     } else {
                         enriched
-                    }
+                    })
                 })
                 .collect();
             self.enrich_seeding_goals(&mut views, now);
@@ -1097,14 +1109,12 @@ impl Downloads {
                 None => ClientState::NoClientAssigned,
                 Some(client_name) if configured_names.contains(client_name) => {
                     match polls.get(client_name) {
-                        Some(ClientPoll::Reachable(torrents)) => {
-                            ClientState::Reachable(torrents.clone())
-                        }
+                        Some(ClientPoll::Reachable(torrents)) => ClientState::Reachable(torrents),
                         Some(ClientPoll::Stale {
                             torrents,
                             fetched_at,
                         }) => ClientState::Stale {
-                            torrents: torrents.clone(),
+                            torrents,
                             fetched_at: *fetched_at,
                         },
                         Some(ClientPoll::Unreachable) => ClientState::Unreachable,
@@ -1167,6 +1177,9 @@ impl Downloads {
                     Self::enrich_orphan(row, &metadata, &polls, &client_types, "removed", now)
                 }
             };
+            if current && finished(row, &view) {
+                continue;
+            }
             view.imported_seeding = enabled
                 .iter()
                 .find(|config| row.download_client.as_ref() == Some(&config.name))

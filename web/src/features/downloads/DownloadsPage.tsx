@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearch } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { canEditMedia, useMe } from "../../app/auth";
@@ -17,6 +17,7 @@ import {
   clientsQuery,
   type DownloadView,
   dismissDownload,
+  downloadHistoryQuery,
   downloadsKeys,
   downloadsListQuery,
   keepWaiting,
@@ -47,6 +48,7 @@ import {
   statusLabel,
   summaryOf,
 } from "./format";
+import { HistoryActions, HistoryTab } from "./HistoryTab";
 import { HeroIcon } from "./heroIcons";
 import {
   buildIssues,
@@ -238,10 +240,17 @@ export function DownloadsPage() {
     document.title = `${t("Downloads")} · Mydia`;
   }, [t]);
 
-  const query = useQuery(downloadsListQuery("all"));
+  const query = useQuery(downloadsListQuery("current"));
   const lowDisk = useQuery(builtInDiskQuery());
   const scan = useQuery(unmatchedTorrentsQuery());
   const allRows = query.data ?? [];
+  const history = useInfiniteQuery({
+    ...downloadHistoryQuery(state.q, state.client),
+    enabled: state.tab === "history",
+  });
+  const historyPages = history.data?.pages ?? [];
+  const historyEntries = historyPages.flatMap((page) => page.data);
+  const historyClients = historyPages[0]?.clients ?? [];
   const refresh = () => queryClient.invalidateQueries({ queryKey: downloadsKeys.lists() });
 
   const dirtyFlash = (kind: Flash["kind"], text: string) => showFlash({ kind, text });
@@ -413,7 +422,10 @@ export function DownloadsPage() {
   const dismiss = useMutation({
     mutationFn: dismissDownload,
     onSuccess: (_, id) => {
-      dirtyFlash("info", t("Download removed from history"));
+      // An import keeps its record and only loses what was wrong with it.
+      const kept =
+        state.tab === "issues" && allRows.some((row) => row.id === id && row.imported_at != null);
+      dirtyFlash("info", kept ? t("Issue dismissed") : t("Download removed from history"));
       setDismissTarget(null);
       if (detailId === id) {
         setDetailId(null);
@@ -629,7 +641,8 @@ export function DownloadsPage() {
 
   const summary = useMemo(() => summaryOf(activeRows), [activeRows]);
   const clearableCount = importedRows.filter((row) => row.removal_requested_at == null).length;
-  const detailDownload = detailId ? (allRows.find((row) => row.id === detailId) ?? null) : null;
+  const detailRows = state.tab === "history" ? historyEntries : allRows;
+  const detailDownload = detailId ? (detailRows.find((row) => row.id === detailId) ?? null) : null;
   const filtersActive = Boolean(state.q || state.client || state.status || state.kind);
 
   const clearRemoved = useMutation({
@@ -705,6 +718,14 @@ export function DownloadsPage() {
         clear: false,
       };
     }
+    if (state.tab === "history") {
+      return {
+        icon: "clock",
+        title: t("No imports yet"),
+        description: t("Everything Mydia imports from a download client will be listed here"),
+        clear: false,
+      };
+    }
     if (view === "imported") {
       return {
         icon: "check-circle",
@@ -721,8 +742,7 @@ export function DownloadsPage() {
     };
   })();
 
-  // The Unmatched tab shows the scan of the clients, the other tabs the downloads.
-  const list = state.tab === "unmatched" ? scan : query;
+  const list = state.tab === "unmatched" ? scan : state.tab === "history" ? history : query;
   const ready = !list.isLoading && !list.isError;
   const downloadsEmpty = filteredRows.length === 0;
   const listEmpty =
@@ -730,7 +750,9 @@ export function DownloadsPage() {
       ? filteredIssues.length === 0 && (filtersActive || removedGroups.length === 0)
       : state.tab === "unmatched"
         ? filteredUnmatched.length === 0
-        : downloadsEmpty;
+        : state.tab === "history"
+          ? historyEntries.length === 0
+          : downloadsEmpty;
   const selectable: DownloadView[] =
     state.tab === "downloads"
       ? filteredRows
@@ -868,6 +890,27 @@ export function DownloadsPage() {
     />
   );
 
+  const historyActionsFor = (download: DownloadView, context: "history" | "drawer") => (
+    <HistoryActions
+      download={download}
+      context={context}
+      onDetails={context === "history" ? () => setDetailId(download.id) : undefined}
+      onRematch={
+        canEdit && rematchEligible(download) ? () => openRematch(download, "postimport") : undefined
+      }
+      onShowImported={() =>
+        go({
+          tab: "downloads",
+          view: "imported",
+          q: displayTitle(download),
+          client: null,
+          download: null,
+        })
+      }
+      onRemove={canEdit ? () => setDismissTarget(download) : undefined}
+    />
+  );
+
   const sortOptions = SORT_OPTIONS[view];
   const selectButton =
     (state.tab === "downloads" && !downloadsEmpty) ||
@@ -918,6 +961,7 @@ export function DownloadsPage() {
       icon: "inbox-stack",
       count: unmatched.length,
     },
+    { key: "history" as const, label: t("History"), icon: "clock", count: 0 },
   ];
 
   return (
@@ -936,11 +980,14 @@ export function DownloadsPage() {
             type="button"
             className="btn btn-sm btn-ghost"
             id="downloads-refresh"
-            disabled={query.isFetching}
+            disabled={query.isFetching || history.isFetching}
             onClick={() => {
               void query.refetch();
               void clients.refetch();
               void scan.refetch();
+              if (state.tab === "history") {
+                void history.refetch();
+              }
             }}
           >
             <HeroIcon name="arrow-path" className="w-4 h-4" />
@@ -956,7 +1003,7 @@ export function DownloadsPage() {
         </div>
       </div>
 
-      <StatsBar summary={summary} />
+      {state.tab !== "history" && <StatsBar summary={summary} />}
 
       <TabBar state={state} tabs={tabs}>
         <div id="downloads-toolbar" className="flex flex-wrap items-center gap-2 mb-3">
@@ -988,7 +1035,7 @@ export function DownloadsPage() {
           )}
           <FilterBar
             state={state}
-            clients={clientOptions}
+            clients={state.tab === "history" ? historyClients : clientOptions}
             statuses={state.tab === "downloads" ? statusKeys(view) : []}
             issueCounts={state.tab === "issues" ? counts : null}
             onChange={go}
@@ -1208,6 +1255,18 @@ export function DownloadsPage() {
             onRemove={(torrent) => setRemoveConfirm({ torrent, kind: "clear", deleteFiles: false })}
           />
         )}
+
+        {ready && state.tab === "history" && !listEmpty && (
+          <HistoryTab
+            entries={historyEntries}
+            display={display}
+            clientUrls={clientUrls}
+            actions={(download) => historyActionsFor(download, "history")}
+            hasMore={history.hasNextPage}
+            loadingMore={history.isFetchingNextPage}
+            onLoadMore={() => void history.fetchNextPage()}
+          />
+        )}
       </TabBar>
 
       {detailDownload && (
@@ -1216,7 +1275,13 @@ export function DownloadsPage() {
           clientUrl={
             detailDownload.download_client ? clientUrls[detailDownload.download_client] : undefined
           }
-          actions={isRemoving(detailDownload) ? null : actionsFor(detailDownload, "drawer")}
+          actions={
+            isRemoving(detailDownload)
+              ? null
+              : state.tab === "history"
+                ? historyActionsFor(detailDownload, "drawer")
+                : actionsFor(detailDownload, "drawer")
+          }
           onApplyMapping={applyMappingAction(detailDownload.path_mapping_suggestion)}
           applyingMapping={applyMapping.isPending}
           onClose={() => setDetailId(null)}
@@ -1236,7 +1301,7 @@ export function DownloadsPage() {
                 })
               : "torrent" in removeConfirm
                 ? t("Remove %{title} from the download client?", { title: removeTitle ?? "" })
-                : t("Remove %{title} from the download client and clear it from Mydia?", {
+                : t("Remove %{title} from the download client? It stays in the history.", {
                     title: removeTitle ?? "",
                   })}
           </p>
@@ -1339,7 +1404,7 @@ export function DownloadsPage() {
       {dismissTarget && (
         <Modal
           id="dismiss-download-modal"
-          title={t("Dismiss")}
+          title={t("Remove from history")}
           onClose={() => setDismissTarget(null)}
         >
           <p className="text-base-content/80">
@@ -1356,7 +1421,7 @@ export function DownloadsPage() {
               disabled={dismiss.isPending}
               onClick={() => dismiss.mutate(dismissTarget.id)}
             >
-              {t("Dismiss")}
+              {t("Remove")}
             </button>
           </div>
         </Modal>

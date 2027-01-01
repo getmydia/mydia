@@ -1,4 +1,4 @@
-import { keepPreviousData, queryOptions } from "@tanstack/react-query";
+import { infiniteQueryOptions, keepPreviousData, queryOptions } from "@tanstack/react-query";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { registerEventInvalidations } from "../../app/events";
@@ -36,7 +36,7 @@ export type MatchFiles = components["schemas"]["MatchFiles"];
 export type MatchFile = components["schemas"]["MatchFile"];
 export type MatchFileChoice = components["schemas"]["MatchFileChoice"];
 
-export type DownloadViewFilter = "active" | "imported" | "all";
+export type DownloadViewFilter = "active" | "imported" | "current";
 export type RemovalKind = "cancel" | "clear" | "reject";
 export type RetryKind = "import" | "regrab";
 
@@ -46,6 +46,8 @@ export const downloadsKeys = {
   all: ["downloads"] as const,
   lists: () => [...downloadsKeys.all, "list"] as const,
   list: (view: DownloadViewFilter) => [...downloadsKeys.all, "list", view] as const,
+  history: (q: string | null, client: string | null) =>
+    [...downloadsKeys.lists(), "history", q, client] as const,
   clients: () => [...downloadsKeys.all, "clients"] as const,
   client: (id: string) => [...downloadsKeys.all, "clients", "detail", id] as const,
   pathMappings: () => [...downloadsKeys.all, "path-mappings"] as const,
@@ -169,6 +171,29 @@ export function downloadsListQuery(view: DownloadViewFilter) {
         ? 15_000
         : false;
     },
+  });
+}
+
+/** Past imports, a page at a time. Row changes arrive as `download.*` events. */
+export function downloadHistoryQuery(q: string | null, client: string | null) {
+  return infiniteQueryOptions({
+    queryKey: downloadsKeys.history(q, client),
+    initialPageParam: 0,
+    queryFn: async ({ pageParam }) => {
+      const { data, error, response } = await api.GET("/api/v1/downloads/history", {
+        params: {
+          query: { offset: pageParam, ...(q ? { search: q } : {}), ...(client ? { client } : {}) },
+        },
+      });
+      check(response.ok, error);
+      if (!data) {
+        throw new Error("could not load the import history");
+      }
+      return data;
+    },
+    getNextPageParam: (last, pages) =>
+      last.has_more ? pages.reduce((n, page) => n + page.data.length, 0) : undefined,
+    placeholderData: keepPreviousData,
   });
 }
 

@@ -1,5 +1,6 @@
 //! Requested download removal (`Mydia.Downloads.Removal`): mark the intent on
-//! the row, run `Mydia.Jobs.RemoveDownload`, and finish by deleting the row.
+//! the row, run `Mydia.Jobs.RemoveDownload`, and finish by deleting the row, or
+//! by leaving the record of an import.
 
 use mydia_db::Backend;
 use mydia_db::types::{DbUuid, UtcSeconds};
@@ -12,6 +13,7 @@ use uuid::Uuid;
 
 use crate::entities::downloads;
 use crate::error::DownloadsError;
+use crate::import_history::keep_record;
 use crate::model::RemovalKind;
 use crate::service::Downloads;
 
@@ -182,11 +184,25 @@ impl Downloads {
         } else {
             None
         };
+        // An import stays as its record, unless its release turned out wrong.
+        let kept_at = (download.imported_at.is_some()
+            && download.removal_kind.as_deref() != Some("reject"))
+        .then(|| UtcSeconds::new(self.now()));
         let txn = self.begin_write_txn().await?;
         let result: Result<(), DownloadsError> = async {
-            downloads::Entity::delete_by_id(DbUuid(download.id.0))
-                .exec(&txn)
-                .await?;
+            if let Some(now) = kept_at {
+                let row = downloads::Entity::find_by_id(download.id).one(&txn).await?;
+                if let Some(row) = row {
+                    self.update_download_in(&txn, row.clone(), |active| {
+                        keep_record(&row, active, now);
+                    })
+                    .await?;
+                }
+            } else {
+                downloads::Entity::delete_by_id(DbUuid(download.id.0))
+                    .exec(&txn)
+                    .await?;
+            }
             if let Some(job) = search {
                 self.jobs.insert_in(&txn, job).await?;
             }
