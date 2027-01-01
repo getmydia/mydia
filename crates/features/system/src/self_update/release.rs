@@ -14,6 +14,8 @@ use crate::update_check::{compare_semver, parse_semver};
 const RELEASES_API: &str = "https://api.github.com/repos/getmydia/mydia/releases";
 const DOWNLOADS: &str = "https://github.com/getmydia/mydia/releases/download";
 const CHECKSUMS: &str = "SHA256SUMS";
+const PAGE_SIZE: usize = 50;
+const MAX_PAGES: usize = 10;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Where releases come from: GitHub, or a server with the same two routes
@@ -62,9 +64,16 @@ impl ReleaseSource {
         current: &str,
         asset: &Asset,
     ) -> Result<Option<String>, UpdateError> {
-        let url = format!("{}?per_page=50", self.releases);
-        let body = net.get_json(&url, REQUEST_TIMEOUT).await?;
-        Ok(newest_in(&body, current, asset.name))
+        // Newest first, so the first page with a match has the newest one.
+        for page in 1..=MAX_PAGES {
+            let url = format!("{}?per_page={PAGE_SIZE}&page={page}", self.releases);
+            let body = net.get_json(&url, REQUEST_TIMEOUT).await?;
+            let newest = newest_in(&body, current, asset.name);
+            if newest.is_some() || body.as_array().map_or(0, Vec::len) < PAGE_SIZE {
+                return Ok(newest);
+            }
+        }
+        Ok(None)
     }
 
     /// The SHA-256 that the release's `SHA256SUMS` lists for `asset`.

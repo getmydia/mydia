@@ -24,7 +24,7 @@ use mydia_http::{Feature as _, ProvideCtx};
 use mydia_plugins::manifest::Manifest;
 use mydia_plugins::{Activation, PluginsFeature, PluginsService};
 use mydia_system::self_update::release::ReleaseSource;
-use mydia_system::self_update::{self, Installed, UpdateError};
+use mydia_system::self_update::{self, Hold, Installed, UpdateError};
 use uuid::Uuid;
 
 use crate::admin_channel::{ChannelInstall, ChannelResult, try_install};
@@ -108,6 +108,9 @@ pub struct UpdateArgs {
     /// Where to leave the outcome for the server that asked for the update.
     #[arg(long, value_name = "PATH", hide = true)]
     pub result_file: Option<PathBuf>,
+    /// While this file exists, a downloaded update is not installed.
+    #[arg(long, value_name = "PATH", hide = true)]
+    pub hold_file: Option<PathBuf>,
 }
 
 /// Why a CLI command failed.
@@ -276,59 +279,84 @@ fn require_password_length(password: &str) -> Result<(), CliFailure> {
 /// restarts the service that runs it. Does not open the database, so settings
 /// saved in the web UI (a proxy, say) do not apply.
 pub async fn run_update_command(opts: LoadOptions, args: UpdateArgs) -> Result<(), CliFailure> {
-    let fail = |message: String| CliFailure::Message(message);
-    let config =
-        mydia_config::load_without_database(&opts).map_err(|error| fail(error.to_string()))?;
-    let source = ReleaseSource::from_config(&config);
-    let net = mydia_net::Client::new(&config);
-    let installed = Installed::current(&config);
+    let fail = |error: UpdateError| CliFailure::Message(error.to_string());
     if args.check {
-        let installed =
-            installed.map_err(|reason| fail(UpdateError::Unsupported(reason).to_string()))?;
-        let newest = installed
-            .newest(&net, &source)
-            .await
-            .map_err(|error| fail(error.to_string()))?;
-        match newest {
-            Some(version) => out(format_args!(
-                "Mydia {version} is available (this is {})",
-                installed.version
-            )),
-            None => out(format_args!("Mydia {} is up to date", installed.version)),
-        }
-        return Ok(());
+        return check_for_update(&opts).await.map_err(fail);
     }
-    let outcome = match &installed {
-        Ok(installed) => {
-            out(format_args!("Looking for a newer release…"));
-            installed.update(&net, &source).await
-        }
-        Err(reason) => Err(UpdateError::Unsupported(*reason)),
+    // Before the update: Linux names a replaced program `mydia (deleted)`.
+    let program = self_update::running_program();
+    let hold = args.hold_file.map_or(Hold::Never, Hold::WhileExists);
+    let mut outcome = install_newest(&opts, &hold).await;
+    // An earlier update got this far and the restart after it failed.
+    if matches!(outcome, Err(UpdateError::UpToDate))
+        && program
+            .as_deref()
+            .is_some_and(crate::service::runs_replaced_program)
+    {
+        outcome = Ok(mydia_system::compat::release_version().to_owned());
+    }
+    let answer = |outcome: &Result<String, UpdateError>| match &args.result_file {
+        Some(path) => self_update::write_result(path, outcome).map_err(|error| {
+            CliFailure::Message(format!("cannot write {}: {error}", path.display()))
+        }),
+        None => Ok(()),
     };
     // Before the restart: the server that asked is about to be stopped.
-    if let Some(path) = &args.result_file {
-        self_update::write_result(path, &outcome)
-            .map_err(|error| fail(format!("cannot write {}: {error}", path.display())))?;
-    }
+    answer(&outcome)?;
     let version = match outcome {
         Ok(version) => version,
         Err(UpdateError::UpToDate) => {
             out(format_args!("Mydia is already up to date"));
             return Ok(());
         }
-        Err(error) => return Err(fail(error.to_string())),
+        Err(error) => return Err(fail(error)),
     };
     out(format_args!("✓ Installed Mydia {version}"));
-    let restarted = match &installed {
-        Ok(installed) => crate::service::restart_if_running(&installed.program)?,
-        Err(_) => false,
+    let restarted = match program {
+        Some(program) => crate::service::restart_if_running(&program),
+        None => Ok(false),
     };
-    if restarted {
+    if !matches!(restarted, Ok(true)) {
+        answer(&Err(UpdateError::NotRestarted))?;
+    }
+    if restarted? {
         out(format_args!("✓ Restarted the service"));
     } else {
         out(format_args!(
             "If Mydia is running, restart it to use the new version"
         ));
+    }
+    Ok(())
+}
+
+/// What an update needs, from the environment and the configuration file.
+fn prepare_update(
+    opts: &LoadOptions,
+) -> Result<(Installed, mydia_net::Client, ReleaseSource), UpdateError> {
+    let settings = |error: mydia_config::ConfigError| UpdateError::Settings(error.to_string());
+    let config = mydia_config::load_without_database(opts).map_err(settings)?;
+    // As the server's boot does: a proxy that cannot be used must not turn into
+    // a direct connection.
+    mydia_net::validate_proxy(&config).map_err(settings)?;
+    let installed = Installed::current(&config).map_err(UpdateError::Unsupported)?;
+    let net = mydia_net::Client::new(&config);
+    Ok((installed, net, ReleaseSource::from_config(&config)))
+}
+
+async fn install_newest(opts: &LoadOptions, hold: &Hold) -> Result<String, UpdateError> {
+    let (installed, net, source) = prepare_update(opts)?;
+    out(format_args!("Looking for a newer release…"));
+    installed.update(&net, &source, hold).await
+}
+
+async fn check_for_update(opts: &LoadOptions) -> Result<(), UpdateError> {
+    let (installed, net, source) = prepare_update(opts)?;
+    match installed.newest(&net, &source).await? {
+        Some(version) => out(format_args!(
+            "Mydia {version} is available (this is {})",
+            installed.version
+        )),
+        None => out(format_args!("Mydia {} is up to date", installed.version)),
     }
     Ok(())
 }
@@ -373,7 +401,7 @@ fn service_paths(
 
 /// `path` made absolute against the current working directory (whether or
 /// not it exists), so the service does not depend on its working directory.
-pub(crate) fn absolute_path(path: &Path) -> PathBuf {
+pub fn absolute_path(path: &Path) -> PathBuf {
     if path.is_absolute() {
         path.to_path_buf()
     } else {

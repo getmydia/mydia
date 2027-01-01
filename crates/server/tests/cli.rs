@@ -737,6 +737,40 @@ fn update_refuses_a_development_build() {
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
 }
 
+/// The server that asked waits for an answer, also when the configuration or
+/// its proxy is unusable.
+#[test]
+fn update_answers_the_server_when_its_settings_are_wrong() {
+    for (env, yaml, expected) in [
+        (None, "server: [", "error: "),
+        (
+            Some(("MYDIA_PROXY_URL", "nonsense://proxy")),
+            "",
+            "proxy.url",
+        ),
+    ] {
+        let dir = TempDir::new().unwrap();
+        std::fs::write(dir.path().join("config.yml"), yaml).unwrap();
+        Command::cargo_bin("mydia")
+            .unwrap()
+            .env_clear()
+            .envs(env)
+            .current_dir(dir.path())
+            .args([
+                "--config",
+                "config.yml",
+                "update",
+                "--result-file",
+                "result",
+            ])
+            .assert()
+            .failure();
+        let answer = std::fs::read_to_string(dir.path().join("result")).unwrap();
+        assert!(answer.contains(expected), "{answer}");
+        assert!(!answer.contains("not a release build"), "{answer}");
+    }
+}
+
 /// A command upgrades the database as the server does, and the plugins slice
 /// can read the accounts that moved to the Plex plugin.
 #[tokio::test]

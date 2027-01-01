@@ -381,7 +381,7 @@ test("status_shows_why_an_update_failed", async () => {
     }),
   );
   renderApp("/admin/status");
-  await screen.findByText("Mydia 1.1.0 could not be installed");
+  await screen.findByText("The update could not be installed");
   const notice = document.getElementById("status-update")!;
   expect(notice).toHaveTextContent("download failed: HTTP 500");
   expect(within(notice).getByRole("button", { name: "Retry" })).toBeInTheDocument();

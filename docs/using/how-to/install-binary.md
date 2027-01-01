@@ -70,8 +70,9 @@ Use `systemctl --user` and `journalctl --user` with it.
 
 Earlier versions of this page had you write `/etc/systemd/system/mydia.service`.
 It keeps working, but Mydia cannot update itself under it. To switch, move the
-`Environment=` lines you added to `/etc/mydia/mydia.env`, delete the unit file and
-run `sudo /opt/mydia/mydia service install`. The data stays in `/var/lib/mydia`.
+`Environment=` lines you added to `/etc/mydia/mydia.env`, delete the unit file,
+download the new release as above and run `sudo ./mydia service install` in its
+folder. The data stays in `/var/lib/mydia`.
 
 ## macOS
 
@@ -169,22 +170,24 @@ You can do the same from a terminal, in the program's folder:
 
 | System | Command |
 | --- | --- |
-| Linux | `sudo /opt/mydia/mydia update` |
+| Linux | `sudo systemctl start mydia-update` |
 | Linux, without root | `./mydia update` |
 | macOS | `./mydia update` |
 | Windows, as an administrator | `.\mydia.exe update` |
 
-`update --check` only says whether there is a newer release. The command does not
-read settings saved in the web UI, so a proxy it needs has to be in the
-environment or the configuration file. The same goes for updates of the Linux
-system service.
+On Linux, `journalctl -u mydia-update` shows what it did. On the others,
+`update --check` only says whether there is a newer release.
+
+None of these reads settings saved in the web UI, so a proxy they need has to be
+in the environment or the configuration file. On Linux that is
+`/etc/mydia/mydia.env` or `/etc/mydia/config.yml`, for updates from the web UI too.
 
 ### Automatic updates
 
 Switch on **Install updates automatically** under **Admin > System > Settings >
-Updates**, or set `UPDATE_AUTO_INSTALL=true`. Mydia then installs a release once
-it knows of one and nothing is playing. It looks for one shortly after it starts
-and once a week after that. This is off by default.
+Updates**, or set `UPDATE_AUTO_INSTALL=true`. Mydia asks whether there is a newer
+release shortly after it starts and once a week after that, and installs it at the
+next moment nothing is playing. This is off by default.
 
 ### Go back
 

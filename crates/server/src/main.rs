@@ -11,7 +11,9 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 use mydia_config::LoadOptions;
 use mydia_http::merged_openapi;
-use mydia_server::cli::{CliFailure, PluginCommand, ServiceCommand, UpdateArgs, UserCommand};
+use mydia_server::cli::{
+    CliFailure, PluginCommand, ServiceCommand, UpdateArgs, UserCommand, absolute_path,
+};
 use mydia_server::{features, restart_requested, run};
 
 #[derive(Parser)]
@@ -148,7 +150,9 @@ fn main() -> ExitCode {
             }
         },
         Command::Service { command } => {
-            let opts = load_options(cli.config, cli.data_dir);
+            // Absolute, so that naming the default file is not taken for naming none.
+            let config = cli.config.map(|path| absolute_path(&path));
+            let opts = load_options(config, cli.data_dir);
             cli_exit(mydia_server::cli::run_service_command(opts, command))
         }
         Command::User { command } => {

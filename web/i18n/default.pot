@@ -9773,10 +9773,6 @@ msgid "My Requests"
 msgstr ""
 
 #: web/src/features/system/StatusPage.tsx
-msgid "Mydia %{version} could not be installed"
-msgstr ""
-
-#: web/src/features/system/StatusPage.tsx
 msgid "Mydia %{version} is available"
 msgstr ""
 
@@ -16391,6 +16387,10 @@ msgstr ""
 
 #: web/src/features/indexers/TrackerTerms.tsx
 msgid "The tracker name as search results show it. Matching ignores case."
+msgstr ""
+
+#: web/src/features/system/StatusPage.tsx
+msgid "The update could not be installed"
 msgstr ""
 
 #: web/src/features/accounts/AdminUsersPage.tsx

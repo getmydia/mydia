@@ -221,6 +221,29 @@ pub(crate) fn restart_if_running(program: &Path) -> Result<bool, CliFailure> {
     platform::restart_if_running(program)
 }
 
+/// Whether the installed service still runs the file that an update put
+/// `program` in place of, because the restart after it failed.
+pub(crate) fn runs_replaced_program(program: &Path) -> bool {
+    #[cfg(target_os = "linux")]
+    return linux::runs_replaced_program(program);
+    // Elsewhere the server that updates restarts itself.
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = program;
+        false
+    }
+}
+
+/// The program in a Windows service's command line.
+pub fn windows_program(command_line: &str) -> &str {
+    let line = command_line.trim_start();
+    // A path holds no quotes, so the next one ends it.
+    match line.strip_prefix('"') {
+        Some(rest) => rest.split('"').next().unwrap_or(rest),
+        None => line.split([' ', '\t']).next().unwrap_or(line),
+    }
+}
+
 /// The current user's numeric id.
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 fn user_id() -> Result<String, CliFailure> {
@@ -532,7 +555,7 @@ mod platform {
 
     use super::{
         WINDOWS_DESCRIPTION, WINDOWS_DISPLAY_NAME, WINDOWS_SERVICE_NAME, err, out,
-        service_command_line, windows_command_line,
+        service_command_line, windows_command_line, windows_program,
     };
     use crate::cli::{CliFailure, ServiceCommand};
 
@@ -810,10 +833,8 @@ mod platform {
             .query_status()
             .map_err(|error| fail("cannot query the service status", &error))?
             .current_state;
-        let runs_program = command
-            .to_string_lossy()
-            .to_lowercase()
-            .contains(&program.to_string_lossy().to_lowercase());
+        let runs_program = windows_program(&command.to_string_lossy()).to_lowercase()
+            == program.to_string_lossy().to_lowercase();
         if !runs_program || state != ServiceState::Running {
             return Ok(false);
         }
@@ -1079,6 +1100,20 @@ mod tests {
             !plist.contains("<string>config/config.yml</string>"),
             "{plist}"
         );
+    }
+
+    #[test]
+    fn the_program_is_read_from_a_windows_service_command_line() {
+        for (line, program) in [
+            (
+                r#""C:\Program Files\Mydia\mydia.exe" --config "C:\x y\c.yml" serve"#,
+                r"C:\Program Files\Mydia\mydia.exe",
+            ),
+            (r"C:\Mydia\mydia.exe serve", r"C:\Mydia\mydia.exe"),
+            (r"C:\Mydia\mydia.exe", r"C:\Mydia\mydia.exe"),
+        ] {
+            assert_eq!(windows_program(line), program);
+        }
     }
 
     #[test]

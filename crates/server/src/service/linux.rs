@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use mydia_config::LoadOptions;
-use mydia_system::self_update::{REQUEST_ENV, RESULT_ENV, running_program};
+use mydia_system::self_update::{REQUEST_ENV, RESULT_ENV, hold_file, running_program};
 
 use super::{err, out};
 use crate::cli::{CliFailure, ServiceCommand, absolute_path};
@@ -168,7 +168,10 @@ impl Layout {
              [Service]\nType=oneshot\nRuntimeDirectory=mydia-update\n\
              RuntimeDirectoryPreserve=yes\nEnvironmentFile=-{}\n{}",
             plain(&self.env_file),
-            self.command(&format!("update --result-file {RESULT_FILE}")),
+            self.command(&format!(
+                "update --result-file {RESULT_FILE} --hold-file {}",
+                argument(&hold_file(&self.request_file()))
+            )),
         )
     }
 
@@ -324,8 +327,11 @@ fn uninstall(layout: &Layout) -> Result<(), CliFailure> {
         if !path.exists() {
             continue;
         }
-        // The update service only ever runs on request: nothing to disable.
-        if name != UPDATE_SERVICE {
+        // The update service only ever runs on request, so there is nothing to
+        // disable. One at work would start the server again.
+        if name == UPDATE_SERVICE {
+            systemctl(layout.system, &["stop", name])?;
+        } else {
             systemctl(layout.system, &["disable", "--now", name])?;
         }
         std::fs::remove_file(&path).map_err(on(format!("cannot remove {}", path.display())))?;
@@ -356,6 +362,23 @@ pub(crate) fn restart_if_running(program: &Path) -> Result<bool, CliFailure> {
     }
     systemctl(system, &["restart", SERVICE])?;
     Ok(true)
+}
+
+/// Whether the service's process runs a file that `program` has replaced.
+pub(super) fn runs_replaced_program(program: &Path) -> bool {
+    let Ok(system) = is_root() else {
+        return false;
+    };
+    let shown = systemctl_command(system)
+        .args(["show", "--property=MainPID", "--value", SERVICE])
+        .stdin(Stdio::null())
+        .output();
+    let Ok(shown) = shown else {
+        return false;
+    };
+    let pid = String::from_utf8_lossy(&shown.stdout).trim().to_owned();
+    std::fs::read_link(format!("/proc/{pid}/exe"))
+        .is_ok_and(|running| running == Path::new(&format!("{} (deleted)", program.display())))
 }
 
 fn is_ours(unit: &Path) -> bool {
@@ -536,7 +559,9 @@ mod tests {
         let update = layout.update_unit();
         assert!(!update.contains("User="), "{update}");
         assert!(
-            update.contains(&format!(" update --result-file {RESULT_FILE}\n")),
+            update.contains(&format!(
+                " update --result-file {RESULT_FILE} --hold-file \"/srv/mydia/update-hold\"\n"
+            )),
             "{update}"
         );
     }

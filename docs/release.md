@@ -135,7 +135,7 @@ Needs a newer release than the one installed, so check it with the second releas
 
 - [ ] `mydia update --check` names the new version.
 - [ ] **Admin > System > Status** offers it, **Update and Restart** installs it, and the page comes back with the new version.
-- [ ] `mydia update` from the older release does the same and says that it restarted the service. `mydia.previous` is beside the program.
+- [ ] `mydia update` from the older release does the same and says that it restarted the service. `mydia.previous` (`mydia.previous.exe` on Windows) is beside the program.
 
 ## Repair and rollback
 

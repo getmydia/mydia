@@ -43,13 +43,16 @@ pub const RESULT_ENV: &str = "MYDIA_UPDATE_RESULT";
 /// `false` in an image or a package, which something else updates.
 const SELF_UPDATE_ENV: &str = "MYDIA_SELF_UPDATE";
 
-/// How often unattended updates look for a moment nobody is watching.
+/// How often unattended updates look for a moment nobody is watching. Nothing
+/// goes online for this: the weekly update check knows the newest release.
 const AUTO_INTERVAL: Duration = Duration::from_mins(15);
 /// How long an unattended update that failed waits before the next try.
 const AUTO_RETRY: Duration = Duration::from_hours(24);
 /// How long the helper may take: its download alone may take 30 minutes.
 const HELPER_TIMEOUT: Duration = Duration::from_mins(40);
 const HELPER_POLL: Duration = Duration::from_secs(1);
+/// How long the service manager may take to stop this server for the restart.
+const RESTART_TIMEOUT: Duration = Duration::from_mins(5);
 
 /// Why this server cannot update itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
@@ -86,6 +89,12 @@ pub enum UpdateError {
     DoesNotRun(String),
     #[error("could not replace the program: {0}")]
     Io(String),
+    #[error("{0}")]
+    Settings(String),
+    #[error("someone started watching during the download")]
+    Playing,
+    #[error("the new version is installed, but Mydia did not restart: restart it yourself")]
+    NotRestarted,
     /// What the root helper reported.
     #[error("{0}")]
     Helper(String),
@@ -113,15 +122,49 @@ impl From<std::io::Error> for UpdateError {
 impl Classify for UpdateError {
     fn kind(&self) -> ErrorKind {
         match self {
-            Self::Unsupported(_) | Self::UpToDate | Self::AlreadyRunning => ErrorKind::Conflict,
+            Self::Unsupported(_) | Self::UpToDate | Self::AlreadyRunning | Self::Playing => {
+                ErrorKind::Conflict
+            }
             Self::Download(_) => ErrorKind::Unavailable,
             Self::NoChecksum(_)
             | Self::Archive(_)
             | Self::DoesNotRun(_)
             | Self::Io(_)
+            | Self::Settings(_)
+            | Self::NotRestarted
             | Self::Helper(_) => ErrorKind::Internal,
         }
     }
+}
+
+/// What keeps a downloaded update from being installed. An update someone asked
+/// for is never held.
+#[derive(Clone)]
+pub enum Hold {
+    Never,
+    WhilePlaying(Arc<dyn StreamingMetricsSource>),
+    /// The root helper cannot see who is watching, so the server tells it with
+    /// this file.
+    WhileExists(PathBuf),
+}
+
+impl Hold {
+    pub(crate) async fn is_held(&self) -> bool {
+        match self {
+            Self::Never => false,
+            Self::WhilePlaying(streams) => is_playing(streams.as_ref()).await,
+            Self::WhileExists(file) => file.exists(),
+        }
+    }
+}
+
+async fn is_playing(streams: &dyn StreamingMetricsSource) -> bool {
+    streams.session_counts().await != StreamingSessionCounts::default()
+}
+
+/// The [`Hold::WhileExists`] file that goes with a request file.
+pub fn hold_file(request: &Path) -> PathBuf {
+    request.with_file_name("update-hold")
 }
 
 /// The program that is running and the version it was built as.
@@ -159,6 +202,7 @@ impl Installed {
         &self,
         net: &Client,
         source: &ReleaseSource,
+        hold: &Hold,
     ) -> Result<String, UpdateError> {
         let version = self
             .newest(net, source)
@@ -167,7 +211,8 @@ impl Installed {
         if !install::can_replace(&self.program) {
             return Err(UpdateError::Unsupported(Unsupported::ReadOnly));
         }
-        install::install(net, source, self.asset, &version, &self.program).await?;
+        let version =
+            install::install(net, source, self.asset, &version, &self.program, hold).await?;
         tracing::info!(from = %self.version, to = %version, "installed a new version of Mydia");
         Ok(version)
     }
@@ -316,6 +361,19 @@ impl SelfUpdater {
 
     /// Starts an update in the background. One that is already running goes on.
     pub fn start(self: &Arc<Self>) -> Result<(), UpdateError> {
+        self.begin(Hold::Never)
+    }
+
+    /// Like [`Self::start`], but gives up when someone is watching by the time
+    /// the download is done.
+    pub fn start_unattended(self: &Arc<Self>, services: &Services) -> Result<(), UpdateError> {
+        self.begin(match services.get::<dyn StreamingMetricsSource>() {
+            Some(streams) => Hold::WhilePlaying(streams),
+            None => Hold::Never,
+        })
+    }
+
+    fn begin(self: &Arc<Self>, hold: Hold) -> Result<(), UpdateError> {
         let (installed, method) = self.target.clone().map_err(UpdateError::Unsupported)?;
         {
             let mut progress = lock(&self.progress);
@@ -333,33 +391,43 @@ impl SelfUpdater {
         let this = Arc::clone(self);
         tokio::spawn(async move {
             let outcome = match &method {
-                Method::Direct => this.update_directly(&installed).await,
-                Method::Helper { request, result } => ask_helper(request, result).await,
+                Method::Direct => this.update_directly(&installed, &hold).await,
+                Method::Helper { request, result } => ask_helper(request, result, &hold).await,
             };
-            let mut progress = lock(&this.progress);
-            match outcome {
-                Ok(()) => {
-                    progress.state = UpdateState::Restarting;
-                    // The helper restarts the service itself.
-                    if method == Method::Direct {
-                        this.restart.request();
-                    }
+            match (outcome, &method) {
+                (Ok(()), Method::Direct) => {
+                    this.set_progress(UpdateState::Restarting, None);
+                    this.restart.request();
                 }
-                Err(error) => {
-                    tracing::warn!(%error, "could not update Mydia");
-                    progress.state = UpdateState::Failed;
-                    progress.error = Some(error.to_string());
+                // The helper restarts the service, which ends this process.
+                (Ok(()), Method::Helper { result, .. }) => {
+                    this.set_progress(UpdateState::Restarting, None);
+                    this.fail(&still_running(result).await);
                 }
+                (Err(error @ UpdateError::Playing), _) => {
+                    tracing::info!(%error, "put the automatic update off");
+                    this.set_progress(UpdateState::Idle, None);
+                }
+                (Err(error), _) => this.fail(&error),
             }
         });
         Ok(())
     }
 
-    async fn update_directly(&self, installed: &Installed) -> Result<(), UpdateError> {
+    fn set_progress(&self, state: UpdateState, error: Option<String>) {
+        *lock(&self.progress) = Progress { state, error };
+    }
+
+    fn fail(&self, error: &UpdateError) {
+        tracing::warn!(%error, "could not update Mydia");
+        self.set_progress(UpdateState::Failed, Some(error.to_string()));
+    }
+
+    async fn update_directly(&self, installed: &Installed, hold: &Hold) -> Result<(), UpdateError> {
         let config = self.config.current();
         let net = Client::new(&config);
         installed
-            .update(&net, &ReleaseSource::from_config(&config))
+            .update(&net, &ReleaseSource::from_config(&config), hold)
             .await?;
         Ok(())
     }
@@ -381,7 +449,7 @@ impl SelfUpdater {
             return false;
         }
         match services.get::<dyn StreamingMetricsSource>() {
-            Some(streams) => streams.session_counts().await == StreamingSessionCounts::default(),
+            Some(streams) => !is_playing(streams.as_ref()).await,
             None => true,
         }
     }
@@ -396,13 +464,14 @@ impl SelfUpdater {
             let mut last_try: Option<Instant> = None;
             loop {
                 tokio::time::sleep(AUTO_INTERVAL).await;
-                if last_try.is_some_and(|at| at.elapsed() < AUTO_RETRY)
-                    || !this.is_due(&services).await
-                {
+                // One put off because someone was watching has not failed.
+                let failed_lately = this.status().state == UpdateState::Failed
+                    && last_try.is_some_and(|at| at.elapsed() < AUTO_RETRY);
+                if failed_lately || !this.is_due(&services).await {
                     continue;
                 }
                 last_try = Some(Instant::now());
-                if let Err(error) = this.start() {
+                if let Err(error) = this.start_unattended(&services) {
                     tracing::warn!(%error, "could not start the automatic update");
                 }
             }
@@ -433,11 +502,15 @@ fn method(config: &Config, program: &Path) -> Result<Method, Unsupported> {
     }
 }
 
+/// The helper's answer for [`UpdateError::Playing`].
+const HELD: &str = "held";
+
 /// Writes the helper's outcome for the server to read: a line that differs
 /// each time, then `ok` or the error. Renamed into place, so never half read.
 pub fn write_result(path: &Path, outcome: &Result<String, UpdateError>) -> std::io::Result<()> {
     let line = match outcome {
         Ok(_) => "ok".to_owned(),
+        Err(UpdateError::Playing) => HELD.to_owned(),
         Err(error) => format!("error: {error}"),
     };
     let temp = path.with_extension("new");
@@ -445,25 +518,62 @@ pub fn write_result(path: &Path, outcome: &Result<String, UpdateError>) -> std::
     std::fs::rename(&temp, path)
 }
 
-async fn ask_helper(request: &Path, result: &Path) -> Result<(), UpdateError> {
+async fn ask_helper(request: &Path, result: &Path, hold: &Hold) -> Result<(), UpdateError> {
     let before = tokio::fs::read_to_string(result).await.ok();
+    let hold_file = hold_file(request);
+    show_hold(&hold_file, hold).await?;
     tokio::fs::write(request, b"").await?;
     let deadline = Instant::now() + HELPER_TIMEOUT;
-    while Instant::now() < deadline {
+    let answer = loop {
         tokio::time::sleep(HELPER_POLL).await;
-        let Ok(now) = tokio::fs::read_to_string(result).await else {
-            continue;
-        };
-        if before.as_ref() == Some(&now) {
-            continue;
+        if let Some(answer) = new_answer(result, before.as_deref()).await {
+            break answer;
         }
-        let outcome = now.lines().skip(1).collect::<Vec<_>>().join("\n");
-        return match outcome.strip_prefix("error: ") {
-            Some(error) => Err(UpdateError::Helper(error.to_owned())),
-            None => Ok(()),
-        };
+        if Instant::now() >= deadline {
+            break Err(UpdateError::Helper(
+                "the update service did not answer: see `journalctl -u mydia-update`".to_owned(),
+            ));
+        }
+        show_hold(&hold_file, hold).await?;
+    };
+    show_hold(&hold_file, &Hold::Never).await?;
+    answer
+}
+
+/// Creates or removes the file that tells the helper to wait.
+async fn show_hold(file: &Path, hold: &Hold) -> std::io::Result<()> {
+    if hold.is_held().await {
+        return tokio::fs::write(file, b"").await;
     }
-    Err(UpdateError::Helper(
-        "the update service did not answer: see `journalctl -u mydia-update`".to_owned(),
-    ))
+    match tokio::fs::remove_file(file).await {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
+/// What the helper wrote since `before`.
+async fn new_answer(result: &Path, before: Option<&str>) -> Option<Result<(), UpdateError>> {
+    let now = tokio::fs::read_to_string(result).await.ok()?;
+    if before == Some(now.as_str()) {
+        return None;
+    }
+    let answer = now.lines().skip(1).collect::<Vec<_>>().join("\n");
+    Some(match answer.strip_prefix("error: ") {
+        Some(error) => Err(UpdateError::Helper(error.to_owned())),
+        None if answer == HELD => Err(UpdateError::Playing),
+        None => Ok(()),
+    })
+}
+
+/// Waits for the restart the helper does after its `ok`, and returns why this
+/// process is still here.
+async fn still_running(result: &Path) -> UpdateError {
+    let deadline = Instant::now() + RESTART_TIMEOUT;
+    while Instant::now() < deadline {
+        if let Some(Err(error)) = new_answer(result, None).await {
+            return error;
+        }
+        tokio::time::sleep(HELPER_POLL).await;
+    }
+    UpdateError::NotRestarted
 }

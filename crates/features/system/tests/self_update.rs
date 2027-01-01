@@ -5,6 +5,7 @@
     reason = "test: a setup failure must fail the test"
 )]
 
+use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
@@ -12,6 +13,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
+use axum::extract::Query;
 use axum::routing::get;
 use mydia_config::{ConfigHandle, LoadOptions, load};
 use mydia_db::Backend;
@@ -19,10 +21,10 @@ use mydia_db::harness::TestDb;
 use mydia_http::services::{Services, ServicesBuilder};
 use mydia_system::hooks::{StreamingMetricsSource, StreamingSessionCounts};
 use mydia_system::self_update::install::previous_path;
-use mydia_system::self_update::release::Asset;
+use mydia_system::self_update::release::{Asset, ReleaseSource};
 use mydia_system::self_update::{
     Installed, Method, RestartRequest, SelfUpdater, Unsupported, UpdateError, UpdateState,
-    UpdateStatus, write_result,
+    UpdateStatus, hold_file, write_result,
 };
 use mydia_system::tools::ArchiveKind;
 use mydia_system::update_check::{AvailableUpdate, UpdateCheckSlot};
@@ -93,6 +95,10 @@ async fn release_server(program: &str, checksum: Option<String>) -> String {
             "/download/v1.1.0/mydia-server-test.tar.gz",
             get(move || async move { archive }),
         );
+    serve(router).await
+}
+
+async fn serve(router: Router) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
@@ -174,7 +180,10 @@ async fn an_update_replaces_the_program_keeps_the_old_one_and_asks_for_a_restart
         std::fs::read_to_string(previous_path(&program)).unwrap(),
         script("1.0.0")
     );
-    assert_eq!(files_in(dir.path()), ["mydia", "mydia.previous"]);
+    assert_eq!(
+        files_in(dir.path()),
+        [".mydia-update", "mydia", "mydia.previous"]
+    );
 }
 
 /// A damaged download, a program that does not run and one that is not the
@@ -199,7 +208,7 @@ async fn a_bad_release_changes_nothing() {
         assert!(error.contains(expected), "{error}");
         assert!(!restart.is_requested());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), script("1.0.0"));
-        assert_eq!(files_in(dir.path()), ["mydia"]);
+        assert_eq!(files_in(dir.path()), [".mydia-update", "mydia"]);
     }
 }
 
@@ -235,6 +244,149 @@ async fn the_helper_is_asked_and_its_answer_shown() {
         // The helper restarts the service.
         assert!(!restart.is_requested());
     }
+}
+
+/// The helper's answer changes to an error when the restart fails.
+#[tokio::test]
+async fn a_service_that_does_not_restart_is_reported() {
+    let dir = tempfile::tempdir().unwrap();
+    let request = dir.path().join("request");
+    let result = dir.path().join("result");
+    let method = Method::Helper {
+        request: request.clone(),
+        result: result.clone(),
+    };
+    let updater = Arc::new(SelfUpdater::with_target(
+        config(&[]).await,
+        Arc::default(),
+        Ok((installed(dir.path()), method)),
+    ));
+    updater.start().unwrap();
+    while !request.exists() {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    write_result(&result, &Ok("1.1.0".to_owned())).unwrap();
+    wait_for(&updater, UpdateState::Restarting).await;
+    write_result(&result, &Err(UpdateError::NotRestarted)).unwrap();
+    wait_for(&updater, UpdateState::Failed).await;
+    assert!(updater.status().error.unwrap().contains("did not restart"));
+}
+
+async fn wait_for(updater: &SelfUpdater, state: UpdateState) {
+    let reached = async {
+        while updater.status().state != state {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(30), reached)
+        .await
+        .unwrap();
+}
+
+/// Someone who starts watching during the download puts an unattended update
+/// off, and only that one.
+#[tokio::test]
+async fn an_unattended_update_waits_for_viewers_and_a_requested_one_does_not() {
+    let url = release_server(&script("1.1.0"), None).await;
+    for (unattended, state, version) in [
+        (true, UpdateState::Idle, "1.0.0"),
+        (false, UpdateState::Restarting, "1.1.0"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let installed = installed(dir.path());
+        let program = installed.program.clone();
+        let updater = Arc::new(SelfUpdater::with_target(
+            config(&[("MYDIA_UPDATE_URL", &url)]).await,
+            Arc::default(),
+            Ok((installed, Method::Direct)),
+        ));
+        if unattended {
+            updater.start_unattended(&services("1.1.0", 1)).unwrap();
+        } else {
+            updater.start().unwrap();
+        }
+        wait_for(&updater, state).await;
+        assert_eq!(std::fs::read_to_string(program).unwrap(), script(version));
+    }
+}
+
+/// The root helper learns from a file that someone is watching.
+#[tokio::test]
+async fn the_helper_is_told_to_wait_for_viewers() {
+    let dir = tempfile::tempdir().unwrap();
+    let request = dir.path().join("request");
+    let result = dir.path().join("result");
+    let hold = hold_file(&request);
+    let updater = Arc::new(SelfUpdater::with_target(
+        config(&[]).await,
+        Arc::default(),
+        Ok((
+            installed(dir.path()),
+            Method::Helper {
+                request: request.clone(),
+                result: result.clone(),
+            },
+        )),
+    ));
+    updater.start_unattended(&services("1.1.0", 1)).unwrap();
+    while !request.exists() {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(hold.exists());
+    write_result(&result, &Err(UpdateError::Playing)).unwrap();
+    wait_for(&updater, UpdateState::Idle).await;
+    assert!(!hold.exists());
+}
+
+/// After `mydia update` replaced the program of a running server, that server's
+/// own update must not replace it again and lose the previous one.
+#[tokio::test]
+async fn a_program_that_is_already_new_is_not_replaced_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let installed = installed(dir.path());
+    let program = installed.program.clone();
+    std::fs::write(&program, script("1.2.0")).unwrap();
+    std::fs::write(previous_path(&program), script("1.0.0")).unwrap();
+    let url = release_server(&script("1.1.0"), None).await;
+
+    let (status, _) = update(&[("MYDIA_UPDATE_URL", &url)], (installed, Method::Direct)).await;
+
+    assert_eq!(status.state, UpdateState::Restarting, "{:?}", status.error);
+    assert_eq!(std::fs::read_to_string(&program).unwrap(), script("1.2.0"));
+    assert_eq!(
+        std::fs::read_to_string(previous_path(&program)).unwrap(),
+        script("1.0.0")
+    );
+}
+
+/// A page full of releases that do not fit leads to the next one.
+#[tokio::test]
+async fn releases_past_the_first_page_are_found() {
+    let router = Router::new().route(
+        "/releases",
+        get(|Query(query): Query<HashMap<String, String>>| async move {
+            let release = |tag: String, prerelease: bool| {
+                json!({
+                    "tag_name": tag,
+                    "draft": false,
+                    "prerelease": prerelease,
+                    "assets": [{ "name": ASSET.name }],
+                })
+            };
+            axum::Json(if query["page"] == "1" {
+                (0..50)
+                    .map(|n| release(format!("v2.0.0-beta.{n}"), true))
+                    .collect()
+            } else {
+                vec![release("v1.1.0".to_owned(), false)]
+            })
+        }),
+    );
+    let source = ReleaseSource::at(&serve(router).await);
+    let dir = tempfile::tempdir().unwrap();
+    let net = mydia_net::Client::new(&config(&[]).await.current());
+    let newest = installed(dir.path()).newest(&net, &source).await.unwrap();
+    assert_eq!(newest.as_deref(), Some("1.1.0"));
 }
 
 struct Streams(u64);

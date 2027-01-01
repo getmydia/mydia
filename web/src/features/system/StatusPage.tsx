@@ -4,6 +4,7 @@ import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { showFlash } from "../../components/Flash";
 import { nt, useT } from "../../i18n";
+import { serverText } from "../../i18n/serverMessages";
 import { clientsQuery } from "../downloads/api";
 import { indexersQuery } from "../indexers/api";
 import { libraryPathsQuery } from "../settings/LibraryPathsPage";
@@ -211,10 +212,10 @@ function UpdateNotice({
       </div>
     );
   }
-  if (!available) {
+  const failed = status.state === "failed";
+  if (!available && !failed) {
     return null;
   }
-  const failed = status.state === "failed";
   return (
     <div
       id="status-update"
@@ -224,11 +225,13 @@ function UpdateNotice({
       <Hero name={failed ? "exclamation-circle" : "arrow-up-circle"} className="w-5 h-5" />
       <div className="flex-1">
         <div className="font-medium">
-          {failed
-            ? t("Mydia %{version} could not be installed", { version: available.version })
-            : t("Mydia %{version} is available", { version: available.version })}
+          {available && !failed
+            ? t("Mydia %{version} is available", { version: available.version })
+            : t("The update could not be installed")}
         </div>
-        {failed && <div className="text-sm opacity-80">{status.error}</div>}
+        {failed && status.error && (
+          <div className="text-sm opacity-80">{serverText(status.error)}</div>
+        )}
       </div>
       <button
         type="button"
