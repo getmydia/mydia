@@ -9823,10 +9823,6 @@ msgstr[1] ""
 msgid "Mydia plugin index"
 msgstr ""
 
-#: web/src/features/system/StatusPage.tsx
-msgid "Mydia restarts to install it, which stops anything that is playing."
-msgstr ""
-
 #: web/src/features/settings/VpnSection.tsx
 msgid "Mydia runs as root (PUID=0): set PUID to a non-root user"
 msgstr ""
@@ -17606,6 +17602,10 @@ msgstr ""
 msgid "Update Role"
 msgstr ""
 
+#: web/src/features/system/StatusPage.tsx
+msgid "Update and Restart"
+msgstr ""
+
 #: web/src/features/downloads/AdminClientsPage.tsx
 msgid "Update client settings"
 msgstr ""
@@ -17620,10 +17620,6 @@ msgstr ""
 
 #: web/src/features/settings/LibraryPathsPage.tsx
 msgid "Update library settings"
-msgstr ""
-
-#: web/src/features/system/StatusPage.tsx
-msgid "Update now"
 msgstr ""
 
 #: web/src/features/downloads/AdminPathMappingsPage.tsx

@@ -367,7 +367,7 @@ test("status_installs_an_available_update", async () => {
   );
   renderApp("/admin/status");
   await screen.findByText("Mydia 1.1.0 is available");
-  fireEvent.click(screen.getByRole("button", { name: "Update now" }));
+  fireEvent.click(screen.getByRole("button", { name: "Update and Restart" }));
   await screen.findByText(/Downloading and installing the new version/);
   expect(calls.some((c) => c.method === "POST" && c.path === "/api/v1/system/update")).toBe(true);
 });

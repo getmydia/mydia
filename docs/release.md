@@ -134,7 +134,7 @@ Run in an elevated PowerShell on Windows, in the unpacked `mydia-server-windows-
 Needs a newer release than the one installed, so check it with the second release that carries this. On each system, install the older release as a service, then:
 
 - [ ] `mydia update --check` names the new version.
-- [ ] **Admin > System > Status** offers it, **Update now** installs it, and the page comes back with the new version.
+- [ ] **Admin > System > Status** offers it, **Update and Restart** installs it, and the page comes back with the new version.
 - [ ] `mydia update` from the older release does the same and says that it restarted the service. `mydia.previous` is beside the program.
 
 ## Repair and rollback

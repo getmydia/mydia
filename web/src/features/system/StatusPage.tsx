@@ -228,11 +228,7 @@ function UpdateNotice({
             ? t("Mydia %{version} could not be installed", { version: available.version })
             : t("Mydia %{version} is available", { version: available.version })}
         </div>
-        <div className="text-sm opacity-80">
-          {failed
-            ? status.error
-            : t("Mydia restarts to install it, which stops anything that is playing.")}
-        </div>
+        {failed && <div className="text-sm opacity-80">{status.error}</div>}
       </div>
       <button
         type="button"
@@ -240,7 +236,7 @@ function UpdateNotice({
         disabled={start.isPending}
         onClick={() => start.mutate()}
       >
-        {failed ? t("Retry") : t("Update now")}
+        {failed ? t("Retry") : t("Update and Restart")}
       </button>
     </div>
   );

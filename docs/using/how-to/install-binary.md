@@ -160,7 +160,7 @@ gh attestation verify mydia-server-linux-x64.tar.gz --repo getmydia/mydia
 older Mydia no longer opens it.
 
 When a newer release is out, **Admin > System > Status** shows it with an
-**Update now** button. Mydia downloads the release, compares it with the published
+**Update and Restart** button. Mydia downloads the release, compares it with the published
 checksum, checks that it runs on your machine, and restarts as the new version. A
 beta offers newer betas and the stable release after them. A stable version only
 offers stable ones.
