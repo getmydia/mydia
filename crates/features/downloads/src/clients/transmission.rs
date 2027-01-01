@@ -336,6 +336,17 @@ impl DownloadClient for Transmission {
         }
     }
 
+    async fn default_save_path(
+        &self,
+        config: &AdapterConfig,
+    ) -> Result<Option<String>, ClientError> {
+        let reply = rpc_call(config, "session-get", json!({})).await?;
+        Ok(reply
+            .pointer("/arguments/download-dir")
+            .and_then(Value::as_str)
+            .map(str::to_owned))
+    }
+
     async fn get_status(
         &self,
         config: &AdapterConfig,

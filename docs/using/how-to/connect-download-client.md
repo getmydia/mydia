@@ -93,10 +93,21 @@ rqbit does not have categories or labels. For rqbit clients, leave category fiel
 Where downloads are saved is set in the download client itself. Mydia must be able to read that folder:
 
 - If Mydia sees it at the path the client reports, nothing else is needed
-- If Mydia sees it at another path, add a mapping under **Admin > Configuration > Path Mappings**. For example, when qBittorrent saves to `/downloads` and Mydia sees the same folder as `/media/downloads`, map `/downloads` to `/media/downloads`. The folder does not need a second volume
+- If Mydia sees it at another path, set **Download Directory** in the client's form in Mydia to that path. For example, when qBittorrent saves to `/downloads` and Mydia sees the same folder as `/media/downloads`, set it to `/media/downloads`. The folder does not need a second volume
 - Keep it on the same filesystem as the library for hardlinks
 
-The **Download Directory** field of a client in Mydia does not change where the client saves files, and it does not map paths. For most clients it names the shared folder all the client's downloads land in, so that Mydia never imports that whole folder as one download, and can list a download's files when you match them by hand. Set it even when the paths already match: without it, Mydia cannot recognise the shared folder. It covers that one folder, not the subfolders a client may use for each category. For a debrid client, or a client whose files Mydia fetches from a seedbox, it is the folder Mydia saves the fetched files in.
+**Download Directory** is the folder the client saves its downloads in by default, as Mydia sees it. It does not change where the client saves files. Mydia asks the client for the name of that folder, and looks for everything the client reports below it in the Download Directory, subfolders for each category included.
+
+Set it even when the paths already match: it is the folder all the client's downloads share, so Mydia never imports it as one download, and can list a download's files when you match them by hand.
+
+Add a mapping under **Admin > Configuration > Path Mappings** instead when:
+
+- The client is rqbit, which does not tell Mydia its default folder
+- The client saves some downloads, such as those of one category, outside its default folder
+
+A path mapping always comes before the Download Directory, and so does a reported path that exists in Mydia.
+
+For a debrid client, or a client whose files Mydia fetches from a seedbox, the Download Directory is the folder Mydia saves the fetched files in.
 
 ## Remove After Import
 

@@ -1305,7 +1305,7 @@ async fn remove_job_folder(
     {
         return;
     }
-    let Ok(save_path) = importer.map_path(save_path).await else {
+    let Ok(save_path) = importer.map_path(&ctx.download, save_path).await else {
         return;
     };
     let Some(save_path) =
@@ -1344,7 +1344,7 @@ async fn check_job_folder(
         return None;
     }
     let mapped_root = match ctx.download.download_directory.as_deref() {
-        Some(root) => Some(importer.map_path(root).await.ok()?),
+        Some(root) => Some(importer.map_path(&ctx.download, root).await.ok()?),
         None => None,
     };
     if shared_download_root(save_path, mapped_root.as_deref()) {

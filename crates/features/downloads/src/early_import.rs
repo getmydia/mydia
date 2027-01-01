@@ -98,6 +98,13 @@ impl Downloads {
         if row.status != "downloading" || progress.len() < 2 {
             return Ok(Vec::new());
         }
+        let client = match row.download_client.as_deref() {
+            Some(name) => self.client_for_name(name).await?,
+            None => None,
+        };
+        let paths = self
+            .client_paths(client.as_ref().map(|(config, _)| config))
+            .await?;
         let mut targets = Vec::new();
         for file in progress.iter().filter(|file| file.have == file.length) {
             let Some(episode_id) = episodes
@@ -107,7 +114,7 @@ impl Downloads {
                 continue;
             };
             // The mapped path, as the full import's discovery sees it.
-            let path = self.rewrite_path(&file.path).await?;
+            let path = paths.local(&file.path).await;
             if listed(row, "early_imported_paths", &path)
                 || listed(row, "early_import_failed_paths", &path)
                 || !tokio::fs::try_exists(mydia_core::paths::to_native(&path))

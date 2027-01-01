@@ -449,7 +449,7 @@ impl Library {
         let save_path = match args.save_path.as_deref().or(recorded) {
             Some(path) if !path.is_empty() => Some(
                 importer
-                    .map_path(path)
+                    .map_path(&ctx.download, path)
                     .await
                     .map_err(|_| ImportError::DatabaseError)?,
             ),

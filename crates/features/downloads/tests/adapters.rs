@@ -79,7 +79,7 @@ async fn transmission_rpc(
     let response = match method {
         "session-get" => json!({
             "result": "success",
-            "arguments": {"version": "4.0.5", "rpc-version": 17}
+            "arguments": {"version": "4.0.5", "rpc-version": 17, "download-dir": "/downloads/complete"}
         }),
         "torrent-add" => json!({
             "result": "success",
@@ -653,6 +653,7 @@ async fn sab_api(
         })),
         "history" if query.get("name").is_some() => Json(json!({"status": true})),
         "history" => Json(json!({"history": {"slots": []}})),
+        "fullstatus" => Json(json!({"status": {"completedir": "/complete"}})),
         "addurl" => Json(json!({"status": true, "nzo_ids": ["SABnzbd_nzo_1"]})),
         _ => Json(json!({"status": false, "error": "unexpected"})),
     }
@@ -752,6 +753,10 @@ async fn nzbget_rpc(State(state): State<NzbgetState>, Json(body): Json<Value>) -
         "history" if body["params"][0] == json!(false) => json!([]),
         "history" => json!(true),
         "editqueue" => json!(true),
+        "config" => json!([
+            {"Name": "MainDir", "Value": "/main"},
+            {"Name": "DestDir", "Value": "/complete"},
+        ]),
         _ => json!(null),
     };
     Json(json!({"jsonrpc": "2.0", "result": result, "id": 1}))
@@ -868,6 +873,7 @@ async fn rtorrent_rpc(State(state): State<RtorrentState>, body: Bytes) -> Respon
             ];
             rtorrent_xml(&rtorrent_multicall(&text, &[&paused, &movie]))
         }
+        "directory.default" => rtorrent_xml("<string>/downloads</string>"),
         "load.start" | "load.raw_start" => rtorrent_xml("<i8>0</i8>"),
         "d.erase" | "d.stop" | "d.start" => rtorrent_xml("<i8>0</i8>"),
         _ => rtorrent_xml("<i8>0</i8>"),
@@ -1488,4 +1494,46 @@ async fn debrid_api_calls_use_the_other_egress_client() {
     cfg.other_client = None;
     let err = adapter.test_connection(&cfg).await.unwrap_err();
     assert!(matches!(err, ClientError::InvalidConfig(_)), "{err}");
+}
+
+/// The folder a Download Directory is another name for.
+#[tokio::test]
+async fn clients_name_their_default_save_folder() {
+    let qbittorrent = Router::new().route(
+        "/api/v2/app/defaultSavePath",
+        get(|| async { "/downloads" }),
+    );
+    let transmission = Router::new()
+        .route("/transmission/rpc", post(transmission_rpc))
+        .with_state(TransmissionState::default());
+    let sabnzbd = Router::new()
+        .route("/api", get(sab_api))
+        .with_state(GenericLog::default());
+    let nzbget = Router::new()
+        .route("/jsonrpc", post(nzbget_rpc))
+        .with_state(NzbgetState::default());
+    let rtorrent = Router::new()
+        .route("/RPC2", post(rtorrent_rpc))
+        .with_state(RtorrentState::default());
+    for (client_type, app, expected) in [
+        (ClientType::Qbittorrent, qbittorrent, Some("/downloads")),
+        (
+            ClientType::Transmission,
+            transmission,
+            Some("/downloads/complete"),
+        ),
+        (ClientType::Sabnzbd, sabnzbd, Some("/complete")),
+        (ClientType::Nzbget, nzbget, Some("/complete")),
+        (ClientType::Rtorrent, rtorrent, Some("/downloads")),
+        // rqbit's API does not say.
+        (ClientType::Rqbit, Router::new(), None),
+    ] {
+        let mut cfg = config(client_type, &spawn_router(app).await);
+        cfg.api_key = matches!(client_type, ClientType::Qbittorrent | ClientType::Sabnzbd)
+            .then(|| "key".to_owned());
+        cfg.username = Some("user".to_owned());
+        cfg.password = Some("pass".to_owned());
+        let folder = adapter_for(client_type).default_save_path(&cfg).await;
+        assert_eq!(folder.unwrap().as_deref(), expected, "{client_type:?}");
+    }
 }

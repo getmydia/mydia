@@ -184,7 +184,7 @@ impl ImportError {
                 "Too many different files want the same library filename: {path}. The download probably contains several releases parsed as the same episode. Check its contents before retrying."
             ),
             Self::ScopedFilesMissing(count) => format!(
-                "{} listed {count} file(s) for this download, but none of them exist where Mydia looked. The client's paths likely differ from Mydia's view of the same volume — add a path mapping or fix the mount.",
+                "{} listed {count} file(s) for this download, but none of them exist where Mydia looked. The client's paths likely differ from Mydia's view of the same volume — set the client's Download Directory to that folder as Mydia sees it, add a path mapping, or fix the mount.",
                 ctx.download.download_client.as_deref().unwrap_or("the download client")
             ),
             Self::SavePathIsDownloadRoot(path) => format!(
@@ -192,7 +192,7 @@ impl ImportError {
                 ctx.download.download_client.as_deref().unwrap_or("The download client")
             ),
             Self::PathMappingMismatch(path) => format!(
-                "Mydia can't access the download path: {path}. This usually means the download client's volume isn't mounted into the Mydia container at the same path. Add a path mapping or fix the mount."
+                "Mydia can't access the download path: {path}. This usually means the download client's volume isn't mounted into the Mydia container at the same path. Set the client's Download Directory to that folder as Mydia sees it, add a path mapping, or fix the mount."
             ),
             Self::PathNotFound(path) => format!(
                 "Download path not found: {path}. The download may have been moved, deleted, or not yet available."
