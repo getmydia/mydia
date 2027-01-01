@@ -410,11 +410,15 @@ async fn download_queue_routes_lifecycle() {
         assert_eq!(anonymous.status, StatusCode::UNAUTHORIZED);
         assert_eq!(list.body["data"][0]["id"], json!(row.id.0));
         assert_eq!(list.body["data"][0]["title"], "Queue Movie");
+        // Not imported, so not in the history.
         let history = app
             .call("GET", "/api/v1/downloads/history", None, &user)
             .await;
         assert_eq!(history.status, StatusCode::OK);
-        assert_eq!(history.body["data"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            history.body,
+            json!({"data": [], "has_more": false, "clients": []})
+        );
         let show = app
             .call(
                 "GET",
@@ -505,6 +509,168 @@ async fn download_queue_routes_lifecycle() {
         assert_eq!(cleared.status, StatusCode::OK, "{}", cleared.body);
         // The import is in no client, so there is nothing to clear.
         assert_eq!(cleared.body, json!({"cleared": 0, "failed": 0}));
+    }
+}
+
+#[tokio::test]
+async fn the_history_pages_and_searches_past_imports() {
+    for backend in backends() {
+        let app = App::new(backend).await;
+        let user = app.session("bob", Role::User).await;
+        let service = app.downloads();
+        let movie = Uuid::new_v4();
+        execute_all(
+            &app.state.db,
+            &[&format!(
+                "INSERT INTO media_items (id, type, title, year, monitored, inserted_at, updated_at) \
+                 VALUES ('{movie}', 'movie', 'Glass Harbor', 2021, true, \
+                 '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')"
+            )],
+        )
+        .await;
+        let now = app.state.clock.now();
+        let mut ids = Vec::new();
+        for number in 0..52_i64 {
+            let row = service
+                .create_download(NewDownload {
+                    title: format!("Release.{number:02}"),
+                    media_item_id: (number == 3).then_some(movie),
+                    download_client: Some(if number == 5 { "sab" } else { "qbit" }.to_owned()),
+                    download_client_id: Some(format!("id-{number}")),
+                    ..Default::default()
+                })
+                .await
+                .unwrap();
+            let imported = UtcSeconds::new(now - chrono::Duration::minutes(number));
+            service
+                .update_download(row.clone(), |active| {
+                    active.imported_at = Set(Some(imported));
+                    active.client_removed_at = Set(Some(UtcSeconds::new(now)));
+                })
+                .await
+                .unwrap();
+            ids.push(row.id.0);
+        }
+        let get = async |query: &str| {
+            let path = format!("/api/v1/downloads/history{query}");
+            let reply = app.call("GET", &path, None, &user).await;
+            assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+            reply.body
+        };
+        let titles = |body: &Value| -> Vec<String> {
+            let rows = body["data"].as_array().unwrap();
+            rows.iter()
+                .map(|row| row["title"].as_str().unwrap().to_owned())
+                .collect()
+        };
+
+        let first = get("").await;
+        assert_eq!(titles(&first).len(), 50, "{backend:?}");
+        assert_eq!(titles(&first)[0], "Release.00", "{backend:?}");
+        assert_eq!(first["has_more"], true);
+        assert_eq!(first["clients"], json!(["qbit", "sab"]));
+        assert_eq!(first["data"][0]["in_client"], false);
+        assert_eq!(first["data"][3]["media_title"], "Glass Harbor");
+        let second = get("?offset=50").await;
+        assert_eq!(titles(&second), ["Release.50", "Release.51"]);
+        assert_eq!(second["has_more"], false);
+
+        assert_eq!(titles(&get("?search=glass%20harbor").await), ["Release.03"]);
+        assert_eq!(titles(&get("?search=release.51").await), ["Release.51"]);
+        assert_eq!(titles(&get("?client=sab").await), ["Release.05"]);
+        assert_eq!(titles(&get("?client=sab&search=51").await).len(), 0);
+
+        // The Downloads page gets none of them but the one with a problem.
+        service
+            .update_download(
+                service.get_download(ids[7]).await.unwrap().unwrap(),
+                |active| active.import_failed_at = Set(Some(UtcSeconds::new(now))),
+            )
+            .await
+            .unwrap();
+        let current = app
+            .call("GET", "/api/v1/downloads?filter=current", None, &user)
+            .await;
+        assert_eq!(titles(&current.body), ["Release.07"], "{backend:?}");
+    }
+}
+
+#[tokio::test]
+async fn the_history_shows_what_the_client_last_said() {
+    const HASH: &str = "abcdef0123456789abcdef0123456789abcdef01";
+    let torrents = json!({"torrents": [{
+        "info_hash": HASH,
+        "name": "Movie",
+        "output_folder": "/dl",
+        "files": [{"name": "Movie.mkv", "length": 1000, "included": true}],
+        "stats": {
+            "state": "live",
+            "finished": true,
+            "total_bytes": 1000,
+            "progress_bytes": 1000,
+            "uploaded_bytes": 0,
+            "download_speed": {"mbps": 0.0},
+            "upload_speed": {"mbps": 0.0},
+            "file_progress": [1000],
+        }
+    }]});
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let client = Router::new().route(
+        "/torrents",
+        axum::routing::get(move || std::future::ready(axum::Json(torrents.clone()))),
+    );
+    tokio::spawn(async move { axum::serve(listener, client).await.unwrap() });
+    for backend in backends() {
+        let app = App::new(backend).await;
+        let user = app.session("bob", Role::User).await;
+        let service = app.downloads();
+        service
+            .create_client_config(mydia_downloads::model::ClientConfigInput {
+                name: Some("rqbit-main".to_owned()),
+                client_type: Some("rqbit".to_owned()),
+                host: Some("127.0.0.1".to_owned()),
+                port: Some(i32::from(port)),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let imported = UtcSeconds::new(app.state.clock.now() - chrono::Duration::hours(1));
+        for (title, id) in [("There", HASH), ("Gone", "gone")] {
+            let row = service
+                .create_download(NewDownload {
+                    title: title.to_owned(),
+                    download_client: Some("rqbit-main".to_owned()),
+                    download_client_id: Some(id.to_owned()),
+                    ..Default::default()
+                })
+                .await
+                .unwrap();
+            service
+                .update_download(row, |active| active.imported_at = Set(Some(imported)))
+                .await
+                .unwrap();
+        }
+        let in_client = async || {
+            let reply = app
+                .call("GET", "/api/v1/downloads/history", None, &user)
+                .await;
+            let rows = reply.body["data"].as_array().unwrap().clone();
+            rows.into_iter()
+                .map(|row| {
+                    let title = row["title"].as_str().unwrap().to_owned();
+                    (title, (row["in_client"].clone(), row["status"].clone()))
+                })
+                .collect::<HashMap<_, _>>()
+        };
+
+        // The client has not been asked yet, so nothing is known.
+        assert!(in_client().await.values().all(|(known, _)| known.is_null()));
+        let listed = app.call("GET", "/api/v1/downloads", None, &user).await;
+        assert_eq!(listed.status, StatusCode::OK, "{}", listed.body);
+        let after = in_client().await;
+        assert_eq!(after["There"], (json!(true), json!("seeding")));
+        assert_eq!(after["Gone"], (json!(false), json!("imported")));
     }
 }
 
@@ -1097,6 +1263,11 @@ async fn download_links_are_redacted() {
                 metadata: Some(json!({"guid": link, "size": 5})),
                 ..Default::default()
             })
+            .await
+            .unwrap();
+        let now = UtcSeconds::new(app.state.clock.now());
+        app.downloads()
+            .update_download(row.clone(), |active| active.imported_at = Set(Some(now)))
             .await
             .unwrap();
         app.downloads()

@@ -1,7 +1,7 @@
 /** The Downloads page's URL state (`DownloadsLive.Paths` / `ListView.parse_filters/2`). */
 import { type IssueKind, parseIssueKind } from "./issues";
 
-export type QueueTab = "downloads" | "issues" | "unmatched";
+export type QueueTab = "downloads" | "issues" | "unmatched" | "history";
 export type QueueView = "active" | "imported";
 export const STATUS_KEYS = ["downloading", "stalled", "paused", "queued", "importing"] as const;
 export const IMPORTED_STATUS_KEYS = ["seeding", "paused"] as const;
@@ -49,7 +49,7 @@ export function validateQueueSearch(raw: Record<string, unknown>): Record<string
  * `ListView.normalize_legacy/1`, `parse_tab/1`, `parse_view/1` and
  * `parse_filters/2`: `status` only exists in the Active and Imported
  * views of the Downloads tab, each with its own values, and `kind` only on the
- * Issues tab. The Unmatched tab was `external`, and part of it was the
+ * Issues tab. The History tab is not in Elixir. The Unmatched tab was `external`, and part of it was the
  * `needs_matching` kind of the Issues tab.
  */
 export function parseQueueSearch(raw: Record<string, unknown>): QueueSearch {
@@ -67,7 +67,8 @@ export function parseQueueSearch(raw: Record<string, unknown>): QueueSearch {
   if (tab === "external" || (tab === "issues" && text(raw.kind) === "needs_matching")) {
     tab = "unmatched";
   }
-  const parsedTab: QueueTab = tab === "issues" || tab === "unmatched" ? tab : "downloads";
+  const parsedTab: QueueTab =
+    tab === "issues" || tab === "unmatched" || tab === "history" ? tab : "downloads";
   const parsedView: QueueView = view === "imported" ? "imported" : "active";
   return {
     tab: parsedTab,

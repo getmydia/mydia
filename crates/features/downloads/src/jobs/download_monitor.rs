@@ -1007,6 +1007,9 @@ impl Worker for DownloadMonitor {
             .list_client_configs()
             .await
             .unwrap_or_default();
+        if let Err(error) = self.downloads.note_departures(&views, &configs).await {
+            tracing::warn!(%error, "Could not note which imported torrents left their client");
+        }
         let grace_map: HashMap<String, i64> = configs
             .into_iter()
             .map(|config| {

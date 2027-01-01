@@ -273,14 +273,17 @@ function TabEntry({
         id={`downloads-tab-${tab.key}`}
         to={href}
         current={tab.key === state.tab}
-        className="tab gap-1.5"
+        className="tab gap-1.5 max-sm:gap-1 max-sm:px-1.5 max-sm:text-[13px]"
       >
-        <HeroIcon name={tab.icon} className="size-4" />
+        <HeroIcon name={tab.icon} className="size-4 max-sm:hidden" />
         {tab.label}
         {tab.count > 0 && (
           <span
             id={`downloads-tab-${tab.key}-count`}
-            className={["badge badge-sm tabular-nums", tab.tone === "error" && "badge-error"]
+            className={[
+              "badge badge-sm max-sm:badge-xs tabular-nums",
+              tab.tone === "error" && "badge-error",
+            ]
               .filter(Boolean)
               .join(" ")}
           >
@@ -728,12 +731,21 @@ export function DownloadRow({
       <SelectBox selectionMode={selectionMode} checked={selected} onToggle={onToggleSelect} />
       <div className="list-col-grow min-w-0">
         <div className="flex items-center gap-2 min-w-0">
-          {/** biome-ignore lint/a11y/useAriaPropsSupportedByRole: mirrors Elixir markup (UI parity) */}
-          <span
-            className={`status status-md shrink-0 ${rowStatusDotClass(download)}`}
-            title={dotLabel}
-            aria-label={dotLabel}
-          />
+          {download.imported_seeding ? (
+            <span
+              id={`download-status-${download.id}`}
+              className={`badge badge-sm badge-soft shrink-0 ${badge.badgeClass}`}
+            >
+              {badge.label}
+            </span>
+          ) : (
+            // biome-ignore lint/a11y/useAriaPropsSupportedByRole: mirrors Elixir markup (UI parity)
+            <span
+              className={`status status-md shrink-0 ${rowStatusDotClass(download)}`}
+              title={dotLabel}
+              aria-label={dotLabel}
+            />
+          )}
           {download.library_item_id ? (
             <Link
               to={`/media/${download.library_item_id}`}
@@ -894,14 +906,6 @@ export function DownloadRow({
             </>
           ) : (
             <>
-              {download.imported_seeding && (
-                <span
-                  id={`download-status-${download.id}`}
-                  className={`badge badge-sm badge-soft whitespace-nowrap ${badge.badgeClass}`}
-                >
-                  {badge.label}
-                </span>
-              )}
               <span
                 id={`download-upload-${download.id}`}
                 className="inline-flex items-center gap-1"

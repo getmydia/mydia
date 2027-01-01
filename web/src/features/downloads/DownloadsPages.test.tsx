@@ -163,7 +163,7 @@ test("downloads_page_lists_filters_pauses_resumes_cancels_and_clears", async () 
   );
   expect(
     calls.find((c) => c.method === "GET" && c.path.startsWith("/api/v1/downloads/"))?.path,
-  ).toBe("/api/v1/downloads/?filter=all");
+  ).toBe("/api/v1/downloads/?filter=current");
 
   // Status filter narrows to paused rows; client filter narrows by client.
   fireEvent.click(document.getElementById("downloads-status-paused")!);
@@ -300,6 +300,86 @@ test("imported_downloads_show_filter_and_pause_seeding", async () => {
   expect(screen.queryByText("Seeding.2024")).not.toBeInTheDocument();
 });
 
+test("history_tab_lists_past_imports_by_day_searches_and_removes_one", async () => {
+  const now = new Date();
+  const ago = (days: number) => new Date(now.getTime() - days * 86_400_000).toISOString();
+  const seeding = download({
+    title: "Seeding.2024",
+    media_title: "Glass Harbor",
+    library_item_id: "item-1",
+    status: "seeding",
+    imported_at: now.toISOString(),
+    imported_seeding: { paused: false, can_pause: true },
+    client_config_state: "present",
+  });
+  const finished = download({
+    id: D2,
+    title: "Finished.2024",
+    status: "imported",
+    in_client: false,
+    imported_at: ago(1),
+    client_config_state: "present",
+  });
+  const silent = download({
+    id: D3,
+    title: "Silent.2024",
+    status: "imported",
+    in_client: null,
+    imported_at: ago(400),
+    client_config_state: "present",
+  });
+  const page = (data: unknown[], has_more: boolean) => ({
+    body: { data, has_more, clients: ["qbit", "sab"] },
+  });
+  const calls = stubApi(
+    baseRoutes({
+      "GET /api/v1/downloads/": { body: { data: [seeding] } },
+      "GET /api/v1/downloads/history": [
+        page([seeding, finished], true),
+        page([silent], false),
+        page([finished], false),
+      ],
+      [`DELETE /api/v1/downloads/${D2}`]: { status: 204 },
+    }),
+  );
+  renderApp("/downloads?tab=history");
+
+  expect(await screen.findByText("Finished.2024")).toBeInTheDocument();
+  expect(screen.getByText("Today")).toBeInTheDocument();
+  expect(screen.getByText("Yesterday")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Glass Harbor" })).toBeInTheDocument();
+  const state = (id: string) => document.getElementById(`history-status-${id}`);
+  expect(state(D1)).toHaveTextContent("Seeding");
+  expect(state(D2)).toHaveTextContent("Finished");
+  // The queue's figures say nothing about past imports.
+  expect(document.getElementById("downloads-stats")).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+  expect(await screen.findByText("Silent.2024")).toBeInTheDocument();
+  expect(calls.map((c) => c.path)).toContain("/api/v1/downloads/history?offset=2");
+  // Nobody knows where this one is, so it can neither be shown nor removed.
+  expect(state(D3)).toHaveTextContent("Imported");
+  expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
+  expect(document.getElementById(`history-show-${D1}`)).not.toBeNull();
+  expect(document.getElementById(`history-remove-${D1}`)).toBeNull();
+  expect(document.getElementById(`history-show-${D2}`)).toBeNull();
+  expect(document.getElementById(`history-remove-${D3}`)).toBeNull();
+
+  fireEvent.change(screen.getByLabelText("Search downloads"), { target: { value: "finished" } });
+  await waitFor(() =>
+    expect(calls.map((c) => c.path)).toContain(
+      "/api/v1/downloads/history?offset=0&search=finished",
+    ),
+  );
+  await waitFor(() => expect(screen.queryByText("Silent.2024")).not.toBeInTheDocument());
+
+  fireEvent.click(document.getElementById(`history-remove-${D2}`)!);
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+  expect(await screen.findByText("Download removed from history")).toBeInTheDocument();
+  expect(calls.some((c) => c.method === "DELETE")).toBe(true);
+});
+
 test("downloads_page_counts_imported_downloads_still_in_their_client", async () => {
   const imported = { imported_at: "2026-12-15T12:00:00Z", progress: 100, size: 2 * 1024 ** 3 };
   const seeding = download({
@@ -330,7 +410,7 @@ test("downloads_page_counts_imported_downloads_still_in_their_client", async () 
 
 test("the_downloads_list_keeps_polling_while_imported_torrents_are_in_their_client", () => {
   const interval = (rows: ReturnType<typeof download>[]) => {
-    const { refetchInterval } = downloadsListQuery("all");
+    const { refetchInterval } = downloadsListQuery("current");
     return (refetchInterval as unknown as (query: unknown) => number | false)({
       state: { data: rows },
     });

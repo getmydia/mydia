@@ -565,6 +565,17 @@ export function importedInClient(download: DownloadView): boolean {
   return download.imported_at != null && download.in_client === true;
 }
 
+/** A past import with no torrent in a client and nothing left to resolve, which may leave the history. */
+export function removableFromHistory(download: DownloadView): boolean {
+  const gone =
+    download.in_client === false ||
+    (download.in_client == null && download.client_config_state !== "present");
+  const unresolved =
+    download.match_status === "unresolved_files" ||
+    (download.import_failed_at ?? download.removal_error ?? download.removal_requested_at) != null;
+  return gone && !unresolved;
+}
+
 /** An imported download whose configured client did not answer, so whether it is still there is unknown. */
 export function importedClientSilent(download: DownloadView): boolean {
   return (

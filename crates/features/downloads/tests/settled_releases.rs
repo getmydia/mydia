@@ -294,7 +294,9 @@ async fn release_torrent(ctx: &Ctx, row: Uuid) {
 /// The download that holds the torrent `HASH` in the client.
 async fn tracked_row(ctx: &Ctx) -> Uuid {
     let mut rows = ctx.service.list_downloads().await.unwrap();
-    rows.retain(|row| row.download_client.as_deref() == Some("rqbit-main"));
+    rows.retain(|row| {
+        row.download_client.as_deref() == Some("rqbit-main") && row.download_client_id.is_some()
+    });
     assert_eq!(rows.len(), 1);
     rows[0].id.0
 }
@@ -426,6 +428,37 @@ async fn a_release_is_grabbed_again_once_its_old_download_is_cleared() {
         ctx.service.delete_download(row).await.unwrap();
         grab(&ctx, &target).await.unwrap();
         assert_eq!(client.adds(), 2, "{backend:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_release_is_grabbed_again_once_its_torrent_left_the_client() {
+    for backend in backends() {
+        // The second client names a hash that was not known before the add.
+        for (add, again) in [
+            (Add::Accepts, release as fn() -> SearchResult),
+            (Add::AnswersHash, next_release),
+        ] {
+            let ctx = ctx(backend).await;
+            let client = rqbit(&ctx, add).await;
+            let movie = item(&ctx, "movie").await;
+            let target = movie_target(movie);
+            grab(&ctx, &target).await.unwrap();
+            let row = only_row(&ctx).await;
+            mark(&ctx, row, "imported_at").await;
+            mark(&ctx, row, "client_removed_at").await;
+
+            DownloadsGrab::new(ctx.service.clone())
+                .initiate(&again(), &target)
+                .await
+                .unwrap();
+            assert_eq!(client.adds(), 2, "{backend:?}");
+            let rows = ctx.service.list_downloads().await.unwrap();
+            assert_eq!(rows.len(), 2, "{backend:?}");
+            let record = ctx.service.get_download(row).await.unwrap().unwrap();
+            assert!(record.imported_at.is_some(), "{backend:?}");
+            assert_eq!(record.download_client_id, None, "{backend:?}");
+        }
     }
 }
 
@@ -857,7 +890,9 @@ async fn an_unblock_is_found_by_the_fallback_key_and_used_up_by_a_manual_grab() 
             .expect("the manual grab completes")
             .unwrap();
         assert_eq!(client.adds(), 2);
-        mark(&ctx, only_row(&ctx).await, "imported_at").await;
+        // The first import let go of the torrent and keeps its record.
+        assert_eq!(ctx.service.list_downloads().await.unwrap().len(), 2);
+        mark(&ctx, tracked_row(&ctx).await, "imported_at").await;
         assert_eq!(
             grab(&ctx, &target).await,
             release_error("only_extras"),

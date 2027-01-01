@@ -941,7 +941,15 @@ async fn clear_completed_takes_only_imported_downloads_still_in_a_client() {
         state.refuses_delete.store(false, Ordering::SeqCst);
         assert_eq!(clear().await, result(1, 0), "{backend:?}");
         assert_eq!(*state.deleted.lock().unwrap(), [HASH]);
-        assert!(!exists(row.id.0).await, "{backend:?}");
+        // The record of the import outlives its torrent and lets go of it.
+        let kept = service.get_download(row.id.0).await.unwrap().unwrap();
+        assert!(kept.imported_at.is_some(), "{backend:?}");
+        assert!(kept.client_removed_at.is_some(), "{backend:?}");
+        assert_eq!(kept.download_client_id, None, "{backend:?}");
+        assert_eq!(
+            mydia_downloads::blacklist::download_info_hash(&kept).as_deref(),
+            Some(HASH)
+        );
         assert!(exists(gone.id.0).await, "{backend:?}");
     }
 }
