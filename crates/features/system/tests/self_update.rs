@@ -359,6 +359,26 @@ async fn a_program_that_is_already_new_is_not_replaced_again() {
     );
 }
 
+/// That server's restart waits for viewers as an installation does.
+#[tokio::test]
+async fn a_program_that_is_already_new_waits_for_viewers_too() {
+    let dir = tempfile::tempdir().unwrap();
+    let installed = installed(dir.path());
+    let program = installed.program.clone();
+    std::fs::write(&program, script("1.2.0")).unwrap();
+    let url = release_server(&script("1.1.0"), None).await;
+    let updater = Arc::new(SelfUpdater::with_target(
+        config(&[("MYDIA_UPDATE_URL", &url)]).await,
+        Arc::default(),
+        Ok((installed, Method::Direct)),
+    ));
+
+    updater.start_unattended(&services("1.1.0", 1)).unwrap();
+
+    wait_for(&updater, UpdateState::Idle).await;
+    assert_eq!(std::fs::read_to_string(&program).unwrap(), script("1.2.0"));
+}
+
 /// A page full of releases that do not fit leads to the next one.
 #[tokio::test]
 async fn releases_past_the_first_page_are_found() {

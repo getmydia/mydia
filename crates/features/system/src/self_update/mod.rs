@@ -149,7 +149,7 @@ pub enum Hold {
 }
 
 impl Hold {
-    pub(crate) async fn is_held(&self) -> bool {
+    pub async fn is_held(&self) -> bool {
         match self {
             Self::Never => false,
             Self::WhilePlaying(streams) => is_playing(streams.as_ref()).await,

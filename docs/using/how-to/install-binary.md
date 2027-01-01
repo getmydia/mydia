@@ -179,8 +179,13 @@ On Linux, `journalctl -u mydia-update` shows what it did. On the others,
 `update --check` only says whether there is a newer release.
 
 None of these reads settings saved in the web UI, so a proxy they need has to be
-in the environment or the configuration file. On Linux that is
-`/etc/mydia/mydia.env` or `/etc/mydia/config.yml`, for updates from the web UI too.
+in the environment or the configuration file:
+
+- **Linux system service:** `/etc/mydia/mydia.env` or `/etc/mydia/config.yml`.
+  Updates from the web UI need it there too.
+- **Everything else:** set the variable in the terminal, or name the file your
+  server uses, as in `./mydia --config /path/to/config.yml update`. Updates from
+  the web UI use the running server's own settings.
 
 ### Automatic updates
 

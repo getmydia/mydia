@@ -293,7 +293,11 @@ pub async fn run_update_command(opts: LoadOptions, args: UpdateArgs) -> Result<(
             .as_deref()
             .is_some_and(crate::service::runs_replaced_program)
     {
-        outcome = Ok(mydia_system::compat::release_version().to_owned());
+        outcome = if hold.is_held().await {
+            Err(UpdateError::Playing)
+        } else {
+            Ok(mydia_system::compat::release_version().to_owned())
+        };
     }
     let answer = |outcome: &Result<String, UpdateError>| match &args.result_file {
         Some(path) => self_update::write_result(path, outcome).map_err(|error| {

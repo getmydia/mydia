@@ -41,6 +41,10 @@ pub async fn install(
     if let Some(found) = found
         && compare_semver(&found, version).is_some_and(|order| order != Ordering::Less)
     {
+        // Answering with a version restarts the server, as an installation does.
+        if hold.is_held().await {
+            return Err(UpdateError::Playing);
+        }
         return Ok(found);
     }
     let checksum = source.checksum(net, version, &asset).await?;
