@@ -19,6 +19,7 @@ pub mod metrics;
 pub mod recorder;
 pub mod relay;
 pub mod resource_decisions;
+pub mod self_update;
 mod service;
 pub mod settings;
 pub mod stats;
@@ -93,6 +94,12 @@ impl Feature for SystemFeature {
                 .with_crash_reporter(crash_reporter),
         ))?;
         services.insert(Arc::new(HealthAlerts::new(ctx.clock.clone())))?;
+        let restart = Arc::new(self_update::RestartRequest::default());
+        services.insert(Arc::clone(&restart))?;
+        services.insert(Arc::new(self_update::SelfUpdater::new(
+            ctx.config.clone(),
+            restart,
+        )))?;
         // Downloads the pinned media tools when they are missing at boot.
         services.insert(Arc::new(ToolsProvisioner::new(
             ctx.config.clone(),
@@ -115,6 +122,9 @@ impl Feature for SystemFeature {
         }
         if let Some(crash) = state.services.get::<CrashReporter>() {
             crash.start_queue();
+        }
+        if let Some(updater) = state.services.get::<self_update::SelfUpdater>() {
+            updater.spawn_scheduler(state.services.clone());
         }
     }
 
@@ -143,6 +153,9 @@ impl Feature for SystemFeature {
         }
         if let Some(crash) = state.services.get::<CrashReporter>() {
             crash.stop_queue();
+        }
+        if let Some(updater) = state.services.get::<self_update::SelfUpdater>() {
+            updater.stop_scheduler();
         }
         let recorder = state
             .services

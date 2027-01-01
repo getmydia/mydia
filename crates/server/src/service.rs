@@ -1,10 +1,13 @@
 //! OS service management for `mydia service install|uninstall|start|stop`:
-//! a launchd user agent on macOS and a Service Control Manager service on
-//! Windows.
+//! systemd units on Linux ([`linux`]), a launchd user agent on macOS and a
+//! Service Control Manager service on Windows.
 //!
 //! The launchd plist, its path and the Windows service command line are pure
 //! functions, tested on every platform; the `launchctl` and Service Control
 //! Manager calls run only on their platforms.
+
+#[cfg(target_os = "linux")]
+mod linux;
 
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
@@ -30,7 +33,7 @@ const WINDOWS_DESCRIPTION: &str = "The mydia media server";
 /// The plist file under `~/Library/LaunchAgents`.
 const LAUNCHD_PLIST_FILE: &str = "dev.mydia.server.plist";
 
-#[cfg(any(target_os = "macos", windows))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 fn out(args: std::fmt::Arguments<'_>) {
     use std::io::Write as _;
     let _ = writeln!(std::io::stdout(), "{args}");
@@ -212,7 +215,35 @@ pub(crate) fn run(
     platform::run(opts, data_root, config_file, command)
 }
 
-#[cfg(not(any(target_os = "macos", windows)))]
+/// Restarts the installed service if it is running `program`, after
+/// `mydia update` replaced it. `Ok(false)` when there is no such service.
+pub(crate) fn restart_if_running(program: &Path) -> Result<bool, CliFailure> {
+    platform::restart_if_running(program)
+}
+
+/// The current user's numeric id.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn user_id() -> Result<String, CliFailure> {
+    let output = std::process::Command::new("id")
+        .arg("-u")
+        .output()
+        .map_err(|error| {
+            err(format_args!("✗ cannot run `id -u`: {error}"));
+            CliFailure::Reported
+        })?;
+    let uid = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    if !output.status.success() || uid.is_empty() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        err(format_args!("✗ `id -u` failed: {stderr}"));
+        return Err(CliFailure::Reported);
+    }
+    Ok(uid)
+}
+
+#[cfg(target_os = "linux")]
+use linux as platform;
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 mod platform {
     use std::path::Path;
 
@@ -228,9 +259,13 @@ mod platform {
         _command: ServiceCommand,
     ) -> Result<(), CliFailure> {
         err(format_args!(
-            "Service management is supported on macOS and Windows only"
+            "Service management is supported on Linux, macOS and Windows only"
         ));
         Err(CliFailure::Reported)
+    }
+
+    pub(super) fn restart_if_running(_program: &Path) -> Result<bool, CliFailure> {
+        Ok(false)
     }
 }
 
@@ -241,7 +276,7 @@ mod platform {
 
     use mydia_config::LoadOptions;
 
-    use super::{LAUNCHD_LABEL, err, launchd_plist, out, service_path};
+    use super::{LAUNCHD_LABEL, err, launchd_plist, out, service_path, user_id, xml_escape};
     use crate::cli::{CliFailure, ServiceCommand};
 
     pub(super) fn run(
@@ -375,19 +410,30 @@ mod platform {
         Ok(())
     }
 
-    /// The current user's numeric id for `gui/<uid>` and `user/<uid>`.
-    fn user_id() -> Result<String, CliFailure> {
-        let output = Command::new("id").arg("-u").output().map_err(|error| {
-            err(format_args!("✗ cannot run `id -u`: {error}"));
+    /// Restarts the agent when it is loaded and runs `program`.
+    pub(super) fn restart_if_running(program: &Path) -> Result<bool, CliFailure> {
+        let runs_program = std::env::var_os("HOME")
+            .and_then(|home| std::fs::read_to_string(service_path(Path::new(&home))).ok())
+            .is_some_and(|plist| {
+                let program = xml_escape(&program.to_string_lossy());
+                plist.contains(&format!("<string>{program}</string>"))
+            });
+        if !runs_program {
+            return Ok(false);
+        }
+        let uid = user_id()?;
+        let Some(domain) = ["gui", "user"]
+            .into_iter()
+            .find(|domain| is_loaded_in(domain, &uid))
+        else {
+            return Ok(false);
+        };
+        let target = format!("{domain}/{uid}/{LAUNCHD_LABEL}");
+        launchctl(&["kickstart", "-k", &target]).map_err(|error| {
+            err(format_args!("✗ {error}"));
             CliFailure::Reported
         })?;
-        let uid = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-        if !output.status.success() || uid.is_empty() {
-            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
-            err(format_args!("✗ `id -u` failed: {stderr}"));
-            return Err(CliFailure::Reported);
-        }
-        Ok(uid)
+        Ok(true)
     }
 
     /// Whether the agent is loaded in the `gui` or `user` domain.
@@ -474,8 +520,10 @@ mod platform {
     use mydia_config::LoadOptions;
     use windows_service::Error as WindowsServiceError;
     use windows_service::service::{
-        Service, ServiceAccess, ServiceControl, ServiceControlAccept, ServiceErrorControl,
-        ServiceExitCode, ServiceInfo, ServiceStartType, ServiceState, ServiceStatus, ServiceType,
+        Service, ServiceAccess, ServiceAction, ServiceActionType, ServiceControl,
+        ServiceControlAccept, ServiceErrorControl, ServiceExitCode, ServiceFailureActions,
+        ServiceFailureResetPeriod, ServiceInfo, ServiceStartType, ServiceState, ServiceStatus,
+        ServiceType,
     };
     use windows_service::service_control_handler::{
         self, ServiceControlHandlerResult, ServiceStatusHandle,
@@ -493,6 +541,16 @@ mod platform {
 
     /// How long `stop` waits for the service to report `Stopped`.
     const STOP_TIMEOUT: Duration = Duration::from_secs(30);
+
+    /// How long the Service Control Manager waits before it starts a service
+    /// that failed, or that stopped to run a new version.
+    const RESTART_DELAY: Duration = Duration::from_secs(5);
+
+    /// A day without failures starts the count again.
+    const FAILURE_RESET: Duration = Duration::from_hours(24);
+
+    /// The service exit code that means "start me again".
+    const EXIT_RESTART: u32 = 1;
 
     /// Win32 error codes returned by the Service Control Manager.
     const ERROR_ACCESS_DENIED: i32 = 5;
@@ -588,6 +646,34 @@ mod platform {
             ))
         }
 
+        /// Reports `Stopped` as a failure, so that the Service Control Manager
+        /// starts the service again, which a service cannot do by itself. The
+        /// recovery setting is written first: `service install` did not set it
+        /// before updates existed.
+        pub fn stopped_to_restart(&self) -> Result<(), String> {
+            let recovery =
+                ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)
+                    .and_then(|manager| {
+                        manager.open_service(
+                            WINDOWS_SERVICE_NAME,
+                            ServiceAccess::CHANGE_CONFIG | ServiceAccess::START,
+                        )
+                    })
+                    .and_then(|service| restart_on_failure(&service));
+            if let Err(error) = recovery {
+                tracing::warn!(error = %describe(&error), "the service may not start again");
+            }
+            self.set(ServiceStatus {
+                exit_code: ServiceExitCode::ServiceSpecific(EXIT_RESTART),
+                ..service_status(
+                    ServiceState::Stopped,
+                    ServiceControlAccept::empty(),
+                    0,
+                    Duration::default(),
+                )
+            })
+        }
+
         fn set(self, status: ServiceStatus) -> Result<(), String> {
             self.handle
                 .set_service_status(status)
@@ -677,12 +763,69 @@ mod platform {
         service
             .set_description(WINDOWS_DESCRIPTION)
             .map_err(|error| fail("cannot set the service description", &error))?;
+        restart_on_failure(&service)
+            .map_err(|error| fail("cannot set the service recovery", &error))?;
         start_handle(&service)?;
         out(format_args!(
             "✓ Installed and started service {WINDOWS_SERVICE_NAME}: {}",
             windows_command_line(&executable, data_root, config_file)
         ));
         Ok(())
+    }
+
+    /// Starts the service again after a crash and after
+    /// [`WindowsServiceStatus::stopped_to_restart`].
+    fn restart_on_failure(service: &Service) -> Result<(), WindowsServiceError> {
+        service.update_failure_actions(ServiceFailureActions {
+            reset_period: ServiceFailureResetPeriod::After(FAILURE_RESET),
+            reboot_msg: None,
+            command: None,
+            actions: Some(vec![ServiceAction {
+                action_type: ServiceActionType::Restart,
+                delay: RESTART_DELAY,
+            }]),
+        })?;
+        service.set_failure_actions_on_non_crash_failures(true)
+    }
+
+    /// Restarts the service when it is running `program`.
+    pub(super) fn restart_if_running(program: &Path) -> Result<bool, CliFailure> {
+        let manager = manager(ServiceManagerAccess::CONNECT)?;
+        let service = match manager.open_service(
+            WINDOWS_SERVICE_NAME,
+            ServiceAccess::QUERY_STATUS | ServiceAccess::QUERY_CONFIG,
+        ) {
+            Ok(service) => service,
+            Err(error) if win32_error(&error) == Some(ERROR_SERVICE_DOES_NOT_EXIST) => {
+                return Ok(false);
+            }
+            Err(error) => return Err(fail("cannot open the service", &error)),
+        };
+        // The whole command line, arguments included.
+        let command = service
+            .query_config()
+            .map_err(|error| fail("cannot read the service configuration", &error))?
+            .executable_path;
+        let state = service
+            .query_status()
+            .map_err(|error| fail("cannot query the service status", &error))?
+            .current_state;
+        let runs_program = command
+            .to_string_lossy()
+            .to_lowercase()
+            .contains(&program.to_string_lossy().to_lowercase());
+        if !runs_program || state != ServiceState::Running {
+            return Ok(false);
+        }
+        let service = manager
+            .open_service(
+                WINDOWS_SERVICE_NAME,
+                ServiceAccess::QUERY_STATUS | ServiceAccess::STOP | ServiceAccess::START,
+            )
+            .map_err(|error| fail("cannot restart the service", &error))?;
+        stop_handle(&service)?;
+        start_handle(&service)?;
+        Ok(true)
     }
 
     fn start() -> Result<(), CliFailure> {

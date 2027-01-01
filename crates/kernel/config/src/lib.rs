@@ -133,6 +133,20 @@ pub fn load_bootstrap(opts: &LoadOptions) -> Result<Bootstrap, ConfigError> {
     })
 }
 
+/// Defaults < YAML < env, without the settings saved in the database, for a
+/// command that must not open it (`mydia update` runs beside the server).
+pub fn load_without_database(opts: &LoadOptions) -> Result<Config, ConfigError> {
+    Ok(Config {
+        layers: Layers {
+            file: opts.config_file.clone(),
+            yaml: read_yaml(&opts.config_file)?,
+            overlay: BTreeMap::new(),
+            env: opts.env.clone(),
+        },
+        warned: Arc::default(),
+    })
+}
+
 /// A whole-configuration check a slice owns for a declared list no
 /// [`Section`] models (Elixir's schema changeset validations for YAML/env
 /// lists such as `indexers`). Run by config load and reload; a failure aborts

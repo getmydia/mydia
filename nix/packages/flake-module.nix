@@ -152,6 +152,7 @@
             for name in mydia mydia-cli; do
               makeWrapper ${server}/bin/mydia $out/bin/$name \
                 --prefix PATH : ${tools} \
+                --set-default MYDIA_SELF_UPDATE false \
                 ${lib.optionalString (webPlayer != null)
                   "--set-default MYDIA_PLAYER_WEB_DIR ${webPlayer}"}
             done

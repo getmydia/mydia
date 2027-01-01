@@ -23,6 +23,8 @@ use mydia_http::services::ServicesBuilder;
 use mydia_http::{Feature as _, ProvideCtx};
 use mydia_plugins::manifest::Manifest;
 use mydia_plugins::{Activation, PluginsFeature, PluginsService};
+use mydia_system::self_update::release::ReleaseSource;
+use mydia_system::self_update::{self, Installed, UpdateError};
 use uuid::Uuid;
 
 use crate::admin_channel::{ChannelInstall, ChannelResult, try_install};
@@ -95,6 +97,17 @@ pub enum ServiceCommand {
     Start,
     /// Stop the running OS service.
     Stop,
+}
+
+/// The options of `mydia update`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, clap::Args)]
+pub struct UpdateArgs {
+    /// Only say whether a newer release exists.
+    #[arg(long)]
+    pub check: bool,
+    /// Where to leave the outcome for the server that asked for the update.
+    #[arg(long, value_name = "PATH", hide = true)]
+    pub result_file: Option<PathBuf>,
 }
 
 /// Why a CLI command failed.
@@ -255,6 +268,67 @@ fn require_password_length(password: &str) -> Result<(), CliFailure> {
     if password.chars().count() < 8 {
         err(format_args!("✗ Password must be at least 8 characters"));
         return Err(CliFailure::Reported);
+    }
+    Ok(())
+}
+
+/// `mydia update`: installs the newest release in place of this program and
+/// restarts the service that runs it. Does not open the database, so settings
+/// saved in the web UI (a proxy, say) do not apply.
+pub async fn run_update_command(opts: LoadOptions, args: UpdateArgs) -> Result<(), CliFailure> {
+    let fail = |message: String| CliFailure::Message(message);
+    let config =
+        mydia_config::load_without_database(&opts).map_err(|error| fail(error.to_string()))?;
+    let source = ReleaseSource::from_config(&config);
+    let net = mydia_net::Client::new(&config);
+    let installed = Installed::current(&config);
+    if args.check {
+        let installed =
+            installed.map_err(|reason| fail(UpdateError::Unsupported(reason).to_string()))?;
+        let newest = installed
+            .newest(&net, &source)
+            .await
+            .map_err(|error| fail(error.to_string()))?;
+        match newest {
+            Some(version) => out(format_args!(
+                "Mydia {version} is available (this is {})",
+                installed.version
+            )),
+            None => out(format_args!("Mydia {} is up to date", installed.version)),
+        }
+        return Ok(());
+    }
+    let outcome = match &installed {
+        Ok(installed) => {
+            out(format_args!("Looking for a newer release…"));
+            installed.update(&net, &source).await
+        }
+        Err(reason) => Err(UpdateError::Unsupported(*reason)),
+    };
+    // Before the restart: the server that asked is about to be stopped.
+    if let Some(path) = &args.result_file {
+        self_update::write_result(path, &outcome)
+            .map_err(|error| fail(format!("cannot write {}: {error}", path.display())))?;
+    }
+    let version = match outcome {
+        Ok(version) => version,
+        Err(UpdateError::UpToDate) => {
+            out(format_args!("Mydia is already up to date"));
+            return Ok(());
+        }
+        Err(error) => return Err(fail(error.to_string())),
+    };
+    out(format_args!("✓ Installed Mydia {version}"));
+    let restarted = match &installed {
+        Ok(installed) => crate::service::restart_if_running(&installed.program)?,
+        Err(_) => false,
+    };
+    if restarted {
+        out(format_args!("✓ Restarted the service"));
+    } else {
+        out(format_args!(
+            "If Mydia is running, restart it to use the new version"
+        ));
     }
     Ok(())
 }

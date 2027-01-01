@@ -678,9 +678,8 @@ async fn plugin_install_and_mydia_cli_alias() {
     let _ = Path::new(".");
 }
 
-/// `mydia service` parses every subcommand on every platform. On platforms
-/// other than macOS and Windows each subcommand explains that service
-/// management is unsupported and exits non-zero without booting the database.
+/// `mydia service` parses every subcommand on every platform. On Linux without
+/// systemd each one says so and exits non-zero without booting the database.
 #[test]
 fn service_subcommands_parse_and_unsupported_platform_explains() {
     for subcommand in ["install", "uninstall", "start", "stop"] {
@@ -697,7 +696,12 @@ fn service_subcommands_parse_and_unsupported_platform_explains() {
         );
     }
 
-    #[cfg(not(any(target_os = "macos", windows)))]
+    // With systemd this would change the machine the test runs on.
+    #[cfg(target_os = "linux")]
+    if Path::new("/run/systemd/system").exists() {
+        return;
+    }
+    #[cfg(target_os = "linux")]
     for subcommand in ["install", "uninstall", "start", "stop"] {
         let assert = Command::cargo_bin("mydia")
             .unwrap()
@@ -707,7 +711,7 @@ fn service_subcommands_parse_and_unsupported_platform_explains() {
             .failure();
         let stderr = String::from_utf8_lossy(&assert.get_output().stderr).into_owned();
         assert!(
-            stderr.contains("Service management is supported on macOS and Windows only"),
+            stderr.contains("Service management on Linux needs systemd"),
             "service {subcommand}: {stderr}"
         );
         assert!(
@@ -715,6 +719,22 @@ fn service_subcommands_parse_and_unsupported_platform_explains() {
             "service {subcommand} must not boot the database: {stderr}"
         );
     }
+}
+
+/// `mydia update` refuses outside a release build, without creating a database.
+#[test]
+fn update_refuses_a_development_build() {
+    let dir = TempDir::new().unwrap();
+    let assert = Command::cargo_bin("mydia")
+        .unwrap()
+        .env_clear()
+        .current_dir(dir.path())
+        .arg("update")
+        .assert()
+        .failure();
+    let stderr = String::from_utf8_lossy(&assert.get_output().stderr).into_owned();
+    assert!(stderr.contains("not a release build"), "{stderr}");
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
 }
 
 /// A command upgrades the database as the server does, and the plugins slice

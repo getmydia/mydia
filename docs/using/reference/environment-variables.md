@@ -633,6 +633,7 @@ The metadata relay proxies requests to TVDB/TMDB and handles remote access relay
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `UPDATE_CHECK_ENABLED` | Ask the metadata relay whether a newer Mydia release exists | `true` |
+| `UPDATE_AUTO_INSTALL` | Install a newer release when nothing is playing. Only for [installs without Docker](../how-to/install-binary.md#automatic-updates) | `false` |
 
 Mydia checks shortly after startup and once a week after that, and shows a newer release on **Admin > System > Status**. The check sends four values and nothing else:
 

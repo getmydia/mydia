@@ -11,8 +11,8 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 use mydia_config::LoadOptions;
 use mydia_http::merged_openapi;
-use mydia_server::cli::{CliFailure, PluginCommand, ServiceCommand, UserCommand};
-use mydia_server::{features, run};
+use mydia_server::cli::{CliFailure, PluginCommand, ServiceCommand, UpdateArgs, UserCommand};
+use mydia_server::{features, restart_requested, run};
 
 #[derive(Parser)]
 #[command(name = "mydia", version = mydia_http::server_version(), about = "mydia media server")]
@@ -52,6 +52,8 @@ enum Command {
         #[command(subcommand)]
         command: ServiceCommand,
     },
+    /// Update this program to the newest release and restart its service.
+    Update(UpdateArgs),
 }
 
 async fn shutdown_signal() {
@@ -165,6 +167,14 @@ fn main() -> ExitCode {
             };
             cli_exit(runtime.block_on(mydia_server::cli::run_plugin_command(opts, command)))
         }
+        Command::Update(args) => {
+            let opts = load_options(cli.config, cli.data_dir);
+            let runtime = match build_runtime() {
+                Ok(runtime) => runtime,
+                Err(code) => return code,
+            };
+            cli_exit(runtime.block_on(mydia_server::cli::run_update_command(opts, args)))
+        }
         Command::Serve => {
             #[cfg(windows)]
             if cli.windows_service {
@@ -179,28 +189,70 @@ fn main() -> ExitCode {
                 Ok(runtime) => runtime,
                 Err(code) => return code,
             };
-            runtime.block_on(async move {
-                match run(opts, shutdown_signal()).await {
-                    Ok(server) => {
-                        mydia_system::tools::boot_provision(&server.services);
-                        match server.handle.await {
-                            Ok(Ok(())) => ExitCode::SUCCESS,
-                            Ok(Err(err)) => {
-                                eprintln!("error: server failed: {err}");
-                                ExitCode::FAILURE
-                            }
-                            Err(err) => {
-                                eprintln!("error: server task failed: {err}");
-                                ExitCode::FAILURE
-                            }
-                        }
-                    }
-                    Err(err) => {
-                        eprintln!("error: {err}");
-                        ExitCode::FAILURE
-                    }
-                }
-            })
+            // Linux names a replaced program `mydia (deleted)`, so look now.
+            let program = mydia_system::self_update::running_program();
+            let (code, restart) = runtime.block_on(serve(opts));
+            // Whatever still runs belongs to the version being replaced.
+            runtime.shutdown_background();
+            match program {
+                Some(program) if restart => start_again(&program),
+                _ => code,
+            }
+        }
+    }
+}
+
+/// Serves until the process is told to stop, or until an update asks for a
+/// restart (the second value).
+async fn serve(opts: LoadOptions) -> (ExitCode, bool) {
+    let server = match run(opts, shutdown_signal()).await {
+        Ok(server) => server,
+        Err(err) => {
+            eprintln!("error: {err}");
+            return (ExitCode::FAILURE, false);
+        }
+    };
+    mydia_system::tools::boot_provision(&server.services);
+    let code = match server.handle.await {
+        Ok(Ok(())) => ExitCode::SUCCESS,
+        Ok(Err(err)) => {
+            eprintln!("error: server failed: {err}");
+            ExitCode::FAILURE
+        }
+        Err(err) => {
+            eprintln!("error: server task failed: {err}");
+            ExitCode::FAILURE
+        }
+    };
+    (code, restart_requested(&server.services))
+}
+
+/// Becomes the new version: the same process, so systemd, launchd or a terminal
+/// notices nothing.
+#[cfg(unix)]
+fn start_again(program: &std::path::Path) -> ExitCode {
+    use std::os::unix::process::CommandExt as _;
+
+    let error = std::process::Command::new(program)
+        .args(std::env::args_os().skip(1))
+        .exec();
+    eprintln!("error: cannot start {}: {error}", program.display());
+    ExitCode::FAILURE
+}
+
+/// Runs the new version and waits for it, so the terminal stays taken. The
+/// Windows service restarts through the Service Control Manager instead.
+#[cfg(not(unix))]
+fn start_again(program: &std::path::Path) -> ExitCode {
+    match std::process::Command::new(program)
+        .args(std::env::args_os().skip(1))
+        .status()
+    {
+        Ok(status) if status.success() => ExitCode::SUCCESS,
+        Ok(_) => ExitCode::FAILURE,
+        Err(error) => {
+            eprintln!("error: cannot start {}: {error}", program.display());
+            ExitCode::FAILURE
         }
     }
 }
@@ -257,7 +309,11 @@ async fn serve_windows_service(opts: LoadOptions) -> Result<(), String> {
             status.stop_pending()?;
         }
         result = &mut handle => {
-            let _ = status.stopped();
+            let _ = if restart_requested(&server.services) {
+                status.stopped_to_restart()
+            } else {
+                status.stopped()
+            };
             return server_exit(result);
         }
     }
@@ -340,6 +396,17 @@ mod tests {
                 "service {name}"
             );
         }
+    }
+
+    #[test]
+    fn update_parses_its_flags() {
+        let cli = Cli::try_parse_from(["mydia", "update", "--check"]).unwrap();
+        assert!(matches!(cli.command, Some(Command::Update(args)) if args.check));
+        let cli = Cli::try_parse_from(["mydia", "update", "--result-file", "/run/x"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Some(Command::Update(args)) if args.result_file == Some(PathBuf::from("/run/x"))
+        ));
     }
 
     #[cfg(windows)]

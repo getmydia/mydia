@@ -335,6 +335,13 @@ mod tests {
                 "general",
             ),
             (
+                "update_check.auto_install",
+                &["UPDATE_AUTO_INSTALL"],
+                "bool",
+                Some("false"),
+                "general",
+            ),
+            (
                 "tools.auto_provision",
                 &["MYDIA_TOOLS_AUTO_PROVISION"],
                 "bool",

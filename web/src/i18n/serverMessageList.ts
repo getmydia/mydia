@@ -245,6 +245,7 @@ export const SERVER_TEXTS: readonly string[] = [
   "Auto-Repair Database Issues",
   "Auto-Repair Threshold",
   "Check for updates",
+  "Install updates automatically",
   "Download media tools automatically",
   "FFmpeg path",
   "FFprobe path",
