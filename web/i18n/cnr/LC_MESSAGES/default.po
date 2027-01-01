@@ -5593,6 +5593,7 @@ msgstr "Opis"
 msgid "Deselect all"
 msgstr "Poništi izbor svih"
 
+#: web/src/features/downloads/HistoryTab.tsx
 #: web/src/features/downloads/QueueParts.tsx
 #: web/src/features/library/home/Hero.tsx
 #: web/src/features/plugins/PluginRow.tsx
@@ -6638,6 +6639,10 @@ msgstr "Svako korisničko mapiranje na ovom serveru je bilo pauzirano, tako da n
 msgid "Everyone who started the show"
 msgstr "Svi koji su započeli seriju"
 
+#: web/src/features/downloads/DownloadsPage.tsx
+msgid "Everything Mydia imports from a download client will be listed here"
+msgstr ""
+
 #: web/src/features/import_lists/ImportListItemsModal.tsx
 msgid "Everything on this list is already in your library."
 msgstr "Sve sa ove liste se već nalazi u vašoj biblioteci."
@@ -7440,6 +7445,11 @@ msgstr "Dovršite prijavu u prozoru koji se otvorio."
 msgid "Finished"
 msgstr "Završeno"
 
+#: web/src/features/downloads/HistoryTab.tsx
+msgctxt "download"
+msgid "Finished"
+msgstr ""
+
 #: web/src/features/plugins/PluginLogsModal.tsx
 msgid "Fires a synthetic event so you can confirm the plugin works without waiting for real media. Watch the Activity tab for the resulting log lines."
 msgstr "Pokreće probni događaj kako biste mogli da potvrdite da dodatak radi bez čekanja na stvarne medije. Pratite karticu Aktivnost za rezultujuće redove evidencije (logova)."
@@ -7887,6 +7897,7 @@ msgstr "Izdvojeno"
 msgid "Highly Rated"
 msgstr "Visoko ocijenjeno"
 
+#: web/src/features/downloads/DownloadsPage.tsx
 #: web/src/features/library/detail/HistoryRail.tsx
 msgid "History"
 msgstr "Istorija"
@@ -8121,6 +8132,10 @@ msgstr "Uvezi izabrano"
 msgid "Import theme"
 msgstr "Uvezi temu"
 
+#: web/src/features/downloads/HistoryTab.tsx
+msgid "Imported"
+msgstr ""
+
 #: web/src/features/downloads/DetailDrawer.tsx
 #: web/src/features/downloads/DownloadsPage.tsx
 #: web/src/features/downloads/QueueParts.tsx
@@ -8185,6 +8200,11 @@ msgstr "Za 90 dana"
 msgid "In cinemas"
 msgstr "U bioskopima"
 
+#: web/src/features/downloads/HistoryTab.tsx
+msgctxt "download"
+msgid "In client"
+msgstr ""
+
 #: web/src/features/import_lists/labels.ts
 #: web/src/features/library/home/TrendingRail.tsx
 #: web/src/features/metadata/DiscoverParts.tsx
@@ -8232,6 +8252,7 @@ msgid "Includes hearing impaired captions"
 msgstr "Uključuje titlove za osobe sa oštećenim sluhom"
 
 #: web/src/features/downloads/AdminReleaseBlacklistPage.tsx
+#: web/src/features/downloads/HistoryTab.tsx
 #: web/src/features/indexers/manualSearch/FilterControls.tsx
 #: web/src/features/indexers/manualSearch/Results.tsx
 msgid "Indexer"
@@ -8379,6 +8400,10 @@ msgstr "Nevažeća pametna pravila: %{errors}"
 #: web/src/features/accounts/messages.ts
 msgid "Invalid username or password"
 msgstr "Nevažeće korisničko ime ili lozinka"
+
+#: web/src/features/downloads/DownloadsPage.tsx
+msgid "Issue dismissed"
+msgstr ""
 
 #: web/src/features/downloads/DownloadsPage.tsx
 msgid "Issues"
@@ -8929,6 +8954,7 @@ msgstr "Liste koje automatski dodaju medije"
 msgid "Load More"
 msgstr "Učitaj više"
 
+#: web/src/features/downloads/HistoryTab.tsx
 #: web/src/features/system/ActivityPage.tsx
 msgid "Load more"
 msgstr "Učitaj više"
@@ -10361,6 +10387,10 @@ msgstr "Nijesu podešene liste za uvoz. Omogućite šablon iznad ili kreirajte p
 #: web/src/features/downloads/DownloadsPage.tsx
 msgid "No imported downloads"
 msgstr "Nema uvezenih preuzimanja"
+
+#: web/src/features/downloads/DownloadsPage.tsx
+msgid "No imports yet"
+msgstr ""
 
 #: web/src/features/indexers/AdminIndexersPage.tsx
 msgid "No indexer connections."
@@ -12541,6 +12571,7 @@ msgstr ""
 msgid "Re-match queued — the file will be moved and relinked."
 msgstr "Ponovno uparivanje je u redu čekanja — fajl će biti premješten i ponovo povezan."
 
+#: web/src/features/downloads/HistoryTab.tsx
 #: web/src/features/downloads/QueueParts.tsx
 msgid "Re-match to the correct title"
 msgstr "Ponovo upari sa tačnim naslovom"
@@ -12976,11 +13007,11 @@ msgid "Remove %{name}? You won't be able to sign in with it again."
 msgstr "Uklonite %{name}? Više nećete moći da se prijavite pomoću njega."
 
 #: web/src/features/downloads/DownloadsPage.tsx
-msgid "Remove %{title} from the download client and clear it from Mydia?"
-msgstr "Ukloniti %{title} iz klijenta za preuzimanje i očistiti ga iz aplikacije Mydia?"
+msgid "Remove %{title} from the download client?"
+msgstr ""
 
 #: web/src/features/downloads/DownloadsPage.tsx
-msgid "Remove %{title} from the download client?"
+msgid "Remove %{title} from the download client? It stays in the history."
 msgstr ""
 
 #: web/src/features/downloads/AdminClientsPage.tsx
@@ -13048,6 +13079,11 @@ msgstr "Ukloni iz klijenta"
 #: web/src/features/collections/CollectionPage.tsx
 msgid "Remove from collection"
 msgstr "Ukloni iz kolekcije"
+
+#: web/src/features/downloads/DownloadsPage.tsx
+#: web/src/features/downloads/HistoryTab.tsx
+msgid "Remove from history"
+msgstr ""
 
 #: web/src/features/library/deleteUi.tsx
 msgid "Remove from library"
@@ -14986,6 +15022,10 @@ msgstr "Prikaži filtere"
 #: web/src/features/metadata/DiscoverPage.tsx
 msgid "Show ignored (%{count})"
 msgstr "Prikaži ignorisane (%{count})"
+
+#: web/src/features/downloads/HistoryTab.tsx
+msgid "Show in Imported"
+msgstr ""
 
 #: web/src/features/library/detail/HistoryRail.tsx
 #: web/src/features/metadata/PersonModal.tsx
@@ -16950,6 +16990,7 @@ msgstr "Do godine"
 msgid "To: any"
 msgstr "Do: bilo koje"
 
+#: web/src/features/downloads/HistoryTab.tsx
 #: web/src/features/library/CalendarPage.tsx
 #: web/src/features/system/ActivityPage.tsx
 msgid "Today"
@@ -18404,6 +18445,7 @@ msgstr "Da (praćeno)"
 msgid "Yes, auto-add new items"
 msgstr "Da, automatski dodaj nove stavke"
 
+#: web/src/features/downloads/HistoryTab.tsx
 #: web/src/features/system/ActivityPage.tsx
 msgid "Yesterday"
 msgstr "Juče"
