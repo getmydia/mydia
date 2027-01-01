@@ -121,8 +121,8 @@ VPN stay as they are. People have to sign in again in the web interface.
 
 Torrents you already imported keep seeding as before. For new imports,
 [Remove After Import](connect-download-client.md#remove-after-import), if you have
-it on, deletes a torrent without a seeding limit right after the import, unless it
-is private and Mydia does not know its tracker's rules.
+it on, can delete a torrent without a seeding limit right after the import. The
+link has the rules for each client and for private trackers.
 
 ## Coming from a version before 0.14
 
