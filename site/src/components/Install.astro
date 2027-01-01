@@ -1,95 +1,56 @@
 ---
-import { composeYaml } from '../data/compose';
-import { SHOW_INSTALL_PICKER } from '../data/platforms';
-import CodeBlock from './CodeBlock.astro';
-import InstallPicker from './InstallPicker.astro';
+// Where Mydia will run comes first, then how. Radio buttons and CSS, so it
+// works without JavaScript.
+import { standaloneSystems } from '../data/standalone';
+import DockerInstall from './DockerInstall.astro';
 import RadioPills from './RadioPills.astro';
 import StandaloneInstall from './StandaloneInstall.astro';
 
-// Steps 1 and 2 read differently when the page has filled in generated
-// keys. `body` is what renders without JavaScript, where nothing is filled in.
-const steps = [
-  {
-    title: 'Generate secret keys',
-    body: 'Run openssl rand -base64 48 twice, once for SECRET_KEY_BASE and once for GUARDIAN_SECRET_KEY.',
-    withSecrets: 'Both keys in the Compose file below were generated in your browser. Turn off the toggle to use your own.',
-  },
-  {
-    title: 'Create docker-compose.yml',
-    body: 'Save the Compose file below as docker-compose.yml, paste both secret keys into it, and set the media volume path to your library directory.',
-    withSecrets: 'Save the Compose file below as docker-compose.yml and set the media volume path to your library directory.',
-  },
-  {
-    title: 'Start Mydia Server',
-    body: 'Run docker compose up -d, then open http://localhost:4000 to create your admin account.',
-  },
-];
-
+// Docker is the main supported way on Linux. On macOS and Windows it runs in a
+// virtual machine, so those go straight to the standalone program.
 const methods = [
   { id: 'docker', name: 'Docker', note: 'Recommended' },
   { id: 'standalone', name: 'Standalone', note: 'Without Docker' },
 ];
-
-const Wrapper = SHOW_INSTALL_PICKER ? InstallPicker : Fragment;
 ---
 
 <section id="install" class="py-20 px-4 scroll-mt-16">
   <div class="max-w-3xl mx-auto">
     <h2 class="text-3xl sm:text-4xl font-bold text-center mb-6">Install Mydia Server</h2>
-    <RadioPills legend="How to install" name="install-method" options={methods} hideLegend />
+    <RadioPills legend="Where will Mydia run?" name="install-system" options={standaloneSystems} />
 
-    <div data-method="docker">
-      <p class="text-base-content/60 text-center mb-10 max-w-xl mx-auto">
-        The main supported way to run Mydia Server: a single container with SQLite included.
-      </p>
+    {standaloneSystems.map((system) => (
+      <div data-system={system.id}>
+        {system.id === 'linux' && (
+          <>
+            <RadioPills legend="How to install" name="install-method" options={methods} hideLegend />
+            <div data-method="docker">
+              <p class="text-base-content/60 text-center mb-10 max-w-xl mx-auto">
+                The main supported way to run Mydia Server: a single container with SQLite included.
+              </p>
+              <DockerInstall />
+            </div>
+          </>
+        )}
 
-      <Wrapper>
-        <ol class="space-y-4 mb-8">
-          {steps.map((step, i) => (
-            <li class="flex gap-4">
-              <span class="w-8 h-8 rounded-full bg-primary/10 text-primary font-semibold flex items-center justify-center flex-shrink-0">{i + 1}</span>
-              <div>
-                <h3 class="font-semibold">{step.title}</h3>
-                <p class="text-base-content/60 text-sm" data-step-text data-without={step.body} data-with={step.withSecrets ?? step.body}>{step.body}</p>
-              </div>
-            </li>
-          ))}
-        </ol>
-
-        <div class="hidden flex-wrap items-center justify-between gap-2 mb-2" data-secrets-controls>
-          <label class="flex items-center gap-2 text-sm text-base-content/70 cursor-pointer">
-            <input type="checkbox" class="toggle toggle-primary toggle-sm" checked data-secrets-toggle />
-            Fill in generated secret keys
-          </label>
-          <button type="button" class="btn btn-xs btn-ghost" data-secrets-regenerate>Regenerate</button>
+        <div data-method="standalone">
+          <p class="text-base-content/60 text-center mb-8 max-w-xl mx-auto">
+            A single program, best installed by hand with these steps. The built-in torrent client and VPN are only
+            in the Docker image, so connect a download client of your own. Until 1.0 is released, this is a beta build.
+          </p>
+          <StandaloneInstall system={system} />
         </div>
-
-        <CodeBlock code={composeYaml} />
-
-        <div class="text-center mt-8">
-          <a
-            href="https://docs.mydia.dev/latest/"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="btn btn-primary"
-          >Docker guide</a>
-        </div>
-      </Wrapper>
-    </div>
-
-    <div data-method="standalone">
-      <p class="text-base-content/60 text-center mb-8 max-w-xl mx-auto">
-        A single program, best installed by hand with these steps. The built-in torrent client and VPN are only in
-        the Docker image. Until 1.0 is released, these downloads are beta builds.
-      </p>
-      <StandaloneInstall />
-    </div>
+      </div>
+    ))}
   </div>
 </section>
 
 <style>
+  #install:not(:has(input[value='linux']:checked)) [data-system='linux'],
+  #install:not(:has(input[value='macos']:checked)) [data-system='macos'],
+  #install:not(:has(input[value='windows']:checked)) [data-system='windows'],
   #install:has(input[value='standalone']:checked) [data-method='docker'],
-  #install:not(:has(input[value='standalone']:checked)) [data-method='standalone'] {
+  #install:has(input[value='docker']:checked) [data-system='linux'] [data-method='standalone'] {
     display: none;
   }
 </style>

@@ -23,6 +23,10 @@ export interface StandaloneSystem {
   name: string;
   files: { label: string; file: ServerFile }[];
   steps: Step[];
+  /** Whether install-server.sh covers it. */
+  script: boolean;
+  /** Shown under the name where the system is chosen. */
+  note: string;
   /** What is left to do, answered by the guide's section for this system. */
   next: string;
 }
@@ -33,6 +37,8 @@ export const standaloneSystems: StandaloneSystem[] = [
   {
     id: 'linux',
     name: 'Linux',
+    note: 'Servers and NAS',
+    script: true,
     files: [
       { label: 'x86-64', file: 'mydia-server-linux-x64.tar.gz' },
       { label: 'arm64', file: 'mydia-server-linux-arm64.tar.gz' },
@@ -58,6 +64,8 @@ sudo "./mydia-server-linux-$ARCH/mydia" service install`,
   {
     id: 'macos',
     name: 'macOS',
+    note: 'Apple Silicon',
+    script: true,
     files: [{ label: 'Apple Silicon', file: 'mydia-server-macos-arm64.tar.gz' }],
     steps: [
       {
@@ -81,6 +89,8 @@ cd ~/Applications/mydia-server-macos-arm64
   {
     id: 'windows',
     name: 'Windows',
+    note: '64-bit',
+    script: false,
     files: [{ label: 'x86-64', file: 'mydia-server-windows-x64.zip' }],
     steps: [
       {

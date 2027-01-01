@@ -1,9 +1,9 @@
 # Install without Docker
 
 Every release carries the server as a download for Linux, macOS and Windows.
-[Docker](install-docker-compose.md) is still the recommended way to run Mydia.
-Use a download when Docker is not an option, or when you want Mydia to run as a
-normal program on your desktop machine.
+On macOS and Windows this is the recommended way to run Mydia. On Linux,
+[Docker](install-docker-compose.md) is, so use a download there when Docker is
+not an option.
 
 | System | Download |
 | --- | --- |
