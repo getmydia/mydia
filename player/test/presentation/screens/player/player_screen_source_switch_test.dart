@@ -16,6 +16,7 @@ import 'package:player/core/remote/remote_control_intent.dart';
 import 'package:player/core/remote/remote_target_controller.dart';
 import 'package:player/domain/models/cast_device.dart';
 import 'package:player/presentation/screens/player/player_screen.dart';
+import 'package:player/presentation/screens/player/player_screen_views.dart';
 import 'package:player/presentation/widgets/video_controls/playback_chrome.dart';
 
 import '../../../test_utils/mock_network_images.dart';
@@ -506,6 +507,46 @@ void main() {
       await tester.pump();
       decoder.advance(const Duration(seconds: 2));
       await tester.pump();
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    }, responseBody: 'a.ts\nb.ts\nc.ts\n'.codeUnits);
+  });
+
+  // mpv logs a hardware decoder that will not open as an error, then decodes
+  // in software. On a transcode nothing cleared the page that raised, so it
+  // covered a video that was playing.
+  testWidgets('a transcode survives a decoder mpv falls back from', (
+    tester,
+  ) async {
+    final decoder = _Decoder();
+    final container = buildPlayerScreenContainer(
+      server: _server(directPlay: false),
+      connectionState: HarnessLink.p2p(serverNodeAddr: 'test-node'),
+      castManager: CapturingCastSessionManager(),
+      proxyService: TrackingLocalProxyService(),
+    );
+    addTearDown(container.dispose);
+
+    await mockHttpResponse(() async {
+      await _mount(tester, container, () => Player(platformPlayer: decoder));
+      await pumpUntil(tester, () => decoder.opened.isNotEmpty);
+      expect(decoder.opened.single.uri, contains('/hls/'));
+
+      decoder.emitError('Could not open codec.');
+      await tester.pump();
+      await pumpUntil(
+        tester,
+        () => find.byType(PlaybackChrome).evaluate().isNotEmpty,
+      );
+      expect(find.byType(PlayerErrorView), findsNothing);
+      expect(find.byType(PlaybackChrome), findsOneWidget);
+
+      // No decoder opened at all: that is a real failure.
+      decoder.emitError("Failed to initialize a decoder for codec 'h264'.");
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(PlayerErrorView), findsOneWidget);
+
       await tester.pumpWidget(const SizedBox());
       await tester.pump();
     }, responseBody: 'a.ts\nb.ts\nc.ts\n'.codeUnits);

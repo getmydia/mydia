@@ -4957,6 +4957,15 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       return;
     }
 
+    // mpv is still trying other decoders. A direct or copy source was handed
+    // to the policy above, which prefers a transcode to software decoding;
+    // a transcode or a downloaded file has nothing better to switch to, and
+    // an error page here would cover a video that goes on to play.
+    if (decoderAttemptFailed(message)) {
+      debugPrint('[PlayerScreen] Waiting for another decoder: $message');
+      return;
+    }
+
     if (kIsWeb && autoplayBlocked(message)) {
       setState(() {
         _autoplayBlocked = true;
