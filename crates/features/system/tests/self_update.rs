@@ -458,16 +458,15 @@ async fn unattended_updates_need_the_setting_a_newer_release_and_no_viewers() {
     }
 }
 
-/// A test build is not a release, so nothing here can reach GitHub.
+/// Also in a build that has a version, as the release workflow's tests are, so
+/// nothing here can reach GitHub.
 #[tokio::test]
-async fn a_development_build_refuses_to_update() {
-    let updater = Arc::new(SelfUpdater::new(config(&[]).await, Arc::default()));
-    assert_eq!(
-        updater.status().unsupported,
-        Some(Unsupported::DevelopmentBuild)
-    );
+async fn a_server_with_updates_switched_off_refuses_to_update() {
+    let env = [("MYDIA_SELF_UPDATE", "false")];
+    let updater = Arc::new(SelfUpdater::new(config(&env).await, Arc::default()));
+    assert_eq!(updater.status().unsupported, Some(Unsupported::Managed));
     assert!(matches!(
         updater.start(),
-        Err(UpdateError::Unsupported(Unsupported::DevelopmentBuild))
+        Err(UpdateError::Unsupported(Unsupported::Managed))
     ));
 }

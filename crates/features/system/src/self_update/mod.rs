@@ -180,12 +180,11 @@ impl Installed {
     /// update: Linux names a replaced program `mydia (deleted)`.
     pub fn current(config: &Config) -> Result<Self, Unsupported> {
         let version = crate::compat::release_version();
-        // An image of a branch has `master-<sha>` here.
-        if version == "0.0.0-dev" || parse_semver(version).is_none() {
-            return Err(Unsupported::DevelopmentBuild);
-        }
         if is_managed(config) {
             return Err(Unsupported::Managed);
+        }
+        if !is_release(version) {
+            return Err(Unsupported::DevelopmentBuild);
         }
         let asset = asset_for_current_platform().ok_or(Unsupported::Platform)?;
         let program = running_program().ok_or(Unsupported::ReadOnly)?;
@@ -236,6 +235,11 @@ pub fn running_program() -> Option<PathBuf> {
         return Some(program);
     }
     program.canonicalize().ok()
+}
+
+/// An image of a branch has `master-<sha>` as its version.
+fn is_release(version: &str) -> bool {
+    version != "0.0.0-dev" && parse_semver(version).is_some()
 }
 
 fn is_managed(config: &Config) -> bool {
@@ -576,4 +580,21 @@ async fn still_running(result: &Path) -> UpdateError {
         tokio::time::sleep(HELPER_POLL).await;
     }
     UpdateError::NotRestarted
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_version_number_is_a_release() {
+        for (version, release) in [
+            ("1.0.0", true),
+            ("1.0.0-beta.6", true),
+            ("0.0.0-dev", false),
+            ("master-abcdef0", false),
+        ] {
+            assert_eq!(is_release(version), release, "{version}");
+        }
+    }
 }

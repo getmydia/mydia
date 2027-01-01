@@ -721,19 +721,24 @@ fn service_subcommands_parse_and_unsupported_platform_explains() {
     }
 }
 
-/// `mydia update` refuses outside a release build, without creating a database.
+/// `mydia update` refuses where updates are switched off, without creating a
+/// database. The switch keeps it from GitHub in a build that has a version.
 #[test]
-fn update_refuses_a_development_build() {
+fn update_refuses_when_it_is_switched_off() {
     let dir = TempDir::new().unwrap();
     let assert = Command::cargo_bin("mydia")
         .unwrap()
         .env_clear()
+        .env("MYDIA_SELF_UPDATE", "false")
         .current_dir(dir.path())
         .arg("update")
         .assert()
         .failure();
     let stderr = String::from_utf8_lossy(&assert.get_output().stderr).into_owned();
-    assert!(stderr.contains("not a release build"), "{stderr}");
+    assert!(
+        stderr.contains("update the image or the package"),
+        "{stderr}"
+    );
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
 }
 
@@ -767,7 +772,6 @@ fn update_answers_the_server_when_its_settings_are_wrong() {
             .failure();
         let answer = std::fs::read_to_string(dir.path().join("result")).unwrap();
         assert!(answer.contains(expected), "{answer}");
-        assert!(!answer.contains("not a release build"), "{answer}");
     }
 }
 
