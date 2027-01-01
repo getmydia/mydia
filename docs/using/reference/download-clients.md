@@ -88,7 +88,9 @@ applies to new grabs; torrents already running finish where they started.
   is reached, or right after the import without one. Your library keeps its
   copy. It works as on [every other client](../how-to/connect-download-client.md#remove-after-import),
   also applies to torrents imported before you turned it on, including ones
-  you resumed by hand, and is off by default.
+  you resumed by hand, and is off by default. A torrent imported before you
+  updated to 1.0 goes only when a seeding limit is reached, so without one it
+  stays.
 - **Seeding limit.** Set a seed ratio, a seed time in minutes, or both; the
   limit is reached when either is. The torrent is then paused, or removed if
   Remove After Import is on and it has been imported. Without a limit,

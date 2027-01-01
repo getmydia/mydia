@@ -4610,6 +4610,7 @@ dependencies = [
  "russh-sftp",
  "rustix",
  "sea-orm",
+ "sea-orm-migration",
  "serde",
  "serde_json",
  "sha1 0.11.0",

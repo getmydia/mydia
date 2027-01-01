@@ -14,7 +14,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::{Path as FsPath, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use crate::common::{Ctx, ctx, ctx_with_env, job_rows, make_job, spawn_router};
+use crate::common::{Ctx, ctx, ctx_with_env, job_rows, make_job, spawn_router, upgraded_at};
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post};
@@ -1067,6 +1067,58 @@ async fn remove_after_import_needs_known_rules_or_a_public_torrent() {
                 RemovalResult::StillSeeding
             };
             assert_eq!(result, expected, "{hash}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn torrents_imported_before_the_upgrade_go_only_at_a_target() {
+    for backend in backends() {
+        let rig = Rig::new(ctx(backend).await).await;
+        let upgraded = Utc::now() + Duration::hours(1);
+        upgraded_at(&rig.ctx, upgraded).await;
+        let met = json!({ "tracker_terms": { "private": true, "minimum_ratio": 0.1 } });
+        for (rules, terms) in [("none", json!({})), ("met", met)] {
+            // Their own ratio is 1.0.
+            for (target, removed) in [(None, false), (Some(2.0), false), (Some(0.5), true)] {
+                let hash = format!("{rules}-{target:?}");
+                rig.put(
+                    &hash,
+                    Torrent {
+                        private: Some(false),
+                        ..seeding(1.0)
+                    },
+                );
+                let id = rig.download(&hash, terms.clone()).await;
+                rig.mark_imported(id).await;
+                rig.target(&Section {
+                    seed_ratio: target,
+                    seed_goal_action: Some(SeedGoalAction::Remove),
+                    ..Section::default()
+                });
+                let finish = async || {
+                    let row = rig.service().get_download(id).await.unwrap().unwrap();
+                    let configs = rig.service().list_client_configs().await.unwrap();
+                    rig.service()
+                        .finish_pending_client_removal(&row, &configs)
+                        .await
+                        .unwrap()
+                };
+                let result = finish().await;
+                assert_eq!(result == RemovalResult::Removed, removed, "{hash}");
+                if target.is_none() {
+                    // The same torrent goes once it is imported after the upgrade.
+                    let row = rig.service().get_download(id).await.unwrap().unwrap();
+                    rig.service()
+                        .update_download(row, |row| {
+                            let since = upgraded + Duration::seconds(1);
+                            row.imported_at = Set(Some(UtcSeconds::new(since)));
+                        })
+                        .await
+                        .unwrap();
+                    assert_eq!(finish().await, RemovalResult::Removed, "{hash}");
+                }
+            }
         }
     }
 }

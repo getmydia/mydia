@@ -24,7 +24,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use chrono::Duration;
-use common::{ctx, make_job, rtorrent_multicall, spawn_router};
+use common::{ctx, make_job, rtorrent_multicall, spawn_router, upgraded_at};
 use mydia_core::clock::Clock as _;
 use mydia_db::harness::backends;
 use mydia_db::types::UtcSeconds;
@@ -263,6 +263,7 @@ async fn add_client(
             client_type: Some(kind.to_owned()),
             host: Some(parsed.host_str().unwrap().to_owned()),
             port: Some(i32::from(parsed.port().unwrap())),
+            api_key: (kind == "qbittorrent").then(|| "test-key".to_owned()),
             remove_completed: Some(remove_completed),
             connection_settings,
             ..ClientConfigInput::default()
@@ -980,6 +981,38 @@ async fn transmission_rpc(
     Json(json!({"result": "success", "arguments": arguments}))
 }
 
+/// A finished public torrent without a limit of its own, changed by `over`, in
+/// a Transmission with the global limits in `session`.
+async fn spawn_transmission(over: &Value, session: &Value) -> (String, TransmissionState) {
+    let mut torrent = json!({
+        "id": 1,
+        "hashString": HASH,
+        "name": "Movie",
+        "status": 6,
+        "percentDone": 1.0,
+        "uploadRatio": 0.1,
+        "downloadDir": "/downloads",
+        "addedDate": 1,
+        "doneDate": 2,
+        "secondsSeeding": 600,
+        "isPrivate": false,
+        "seedRatioMode": 0,
+        "seedIdleMode": 0,
+    });
+    for (key, value) in over.as_object().unwrap() {
+        torrent[key] = value.clone();
+    }
+    let state = TransmissionState {
+        torrent,
+        session: session.clone(),
+        removed: Arc::default(),
+    };
+    let app = Router::new()
+        .route("/transmission/rpc", post(transmission_rpc))
+        .with_state(state.clone());
+    (spawn_router(app).await, state)
+}
+
 #[tokio::test]
 async fn transmission_torrent_without_seeding_limits_is_removed_after_import() {
     let none = json!({});
@@ -1046,33 +1079,7 @@ async fn transmission_torrent_without_seeding_limits_is_removed_after_import() {
         let ctx = ctx(backend).await;
         let service = &ctx.service;
         for (index, (case, over, session, metadata, removed)) in cases.iter().enumerate() {
-            let mut torrent = json!({
-                "id": 1,
-                "hashString": HASH,
-                "name": "Movie",
-                "status": 6,
-                "percentDone": 1.0,
-                "uploadRatio": 0.1,
-                "downloadDir": "/downloads",
-                "addedDate": 1,
-                "doneDate": 2,
-                "secondsSeeding": 600,
-                "isPrivate": false,
-                "seedRatioMode": 0,
-                "seedIdleMode": 0,
-            });
-            for (key, value) in over.as_object().unwrap() {
-                torrent[key] = value.clone();
-            }
-            let state = TransmissionState {
-                torrent,
-                session: (*session).clone(),
-                removed: Arc::default(),
-            };
-            let app = Router::new()
-                .route("/transmission/rpc", post(transmission_rpc))
-                .with_state(state.clone());
-            let url = spawn_router(app).await;
+            let (url, state) = spawn_transmission(over, session).await;
             let name = format!("transmission-{index}");
             let client = add_client(&ctx, &name, "transmission", &url, true, None).await;
             let row = create_download(
@@ -1094,6 +1101,63 @@ async fn transmission_torrent_without_seeding_limits_is_removed_after_import() {
                 usize::from(*removed),
                 "{case}, {backend:?}"
             );
+        }
+    }
+}
+
+// ── Imports from before the upgrade to 1.0 ─────────────────────────────────
+
+#[tokio::test]
+async fn torrents_imported_before_the_upgrade_stay_until_their_client_stops_them() {
+    let met = json!({"tracker_terms": {"private": true, "minimum_seed_time": 300}});
+    let off = json!({"seedRatioLimited": false, "idle-seeding-limit-enabled": false});
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        let service = &ctx.service;
+        let upgraded = ctx.clock.now() - Duration::days(1);
+        upgraded_at(&ctx, upgraded).await;
+        let mut clients = Vec::new();
+        for (state, seeding, stopped) in [("stalledUP", true, false), ("stoppedUP", false, true)] {
+            let (url, qbit) = spawn_qbit(qbit_torrent(state, &json!({"added_on": 1}))).await;
+            let name = format!("qbittorrent-{state}");
+            let client = add_client(&ctx, &name, "qbittorrent", &url, true, None).await;
+            let deleted = Box::new(move || qbit.deleted.lock().unwrap().len());
+            clients.push((client, stopped, deleted as Box<dyn Fn() -> usize>));
+            let over = json!({"status": if seeding { 6 } else { 0 }});
+            let (url, transmission) = spawn_transmission(&over, &off).await;
+            let name = format!("transmission-{state}");
+            let client = add_client(&ctx, &name, "transmission", &url, true, None).await;
+            let deleted = Box::new(move || transmission.removed.load(Ordering::SeqCst));
+            clients.push((client, stopped, deleted));
+        }
+        for (client, stopped, deleted) in clients {
+            for (case, metadata) in [("no rules", json!({})), ("rules met", met.clone())] {
+                let before = deleted();
+                let imported = Some(UtcSeconds::new(upgraded));
+                let id = format!("{HASH}-{case}");
+                let row = create_download(service, &client, &id, metadata, imported).await;
+                let result = finish(service, &row).await;
+                let case = format!("{client}, {case}, {backend:?}");
+                assert_eq!(result == RemovalResult::Removed, stopped, "{case}");
+                assert_eq!(deleted() - before, usize::from(stopped), "{case}");
+                if stopped {
+                    continue;
+                }
+                // The same torrent goes once it is imported after the upgrade.
+                let row = service
+                    .update_download(row, |active| {
+                        let since = upgraded + Duration::seconds(1);
+                        active.imported_at = Set(Some(UtcSeconds::new(since)));
+                    })
+                    .await
+                    .unwrap();
+                assert_eq!(
+                    finish(service, &row).await,
+                    RemovalResult::Removed,
+                    "{case}"
+                );
+                assert_eq!(deleted() - before, 1, "{case}");
+            }
         }
     }
 }
