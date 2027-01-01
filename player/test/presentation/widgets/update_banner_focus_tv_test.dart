@@ -26,6 +26,7 @@ import 'package:player/core/sources/media_source.dart'
     show SourceConnectionStatus;
 import 'package:player/core/compatibility/compatibility_provider.dart';
 import 'package:player/core/compatibility/compatibility_verdict.dart';
+import 'package:player/core/update/install_environment.dart';
 import 'package:player/core/update/update_dismissal_provider.dart';
 import 'package:player/core/update/update_provider.dart';
 import 'package:player/domain/models/available_update.dart';
@@ -79,11 +80,6 @@ const _compatible = CompatibilityState(
   serverVersion: '0.14.2',
 );
 
-bool get _onBanner =>
-    FocusManager.instance.primaryFocus?.context
-        ?.findAncestorWidgetOfExactType<UpdateBanner>() !=
-    null;
-
 /// The label of the focused banner button.
 String? get _bannerLabel => FocusManager.instance.primaryFocus?.context
     ?.findAncestorWidgetOfExactType<BannerButton>()
@@ -136,7 +132,10 @@ Future<GoRouter> _pump(WidgetTester tester) async {
                     child: AppShell.bannerRegion(
                       enabled: true,
                       boundary: boundary,
-                      child: const UpdateBanner(supportedOverride: true),
+                      child: const UpdateBanner(
+                        supportedOverride: true,
+                        environmentOverride: InstallEnvironment.inPlace,
+                      ),
                     ),
                   ),
                 ),
@@ -226,7 +225,12 @@ void main() {
       await _pump(tester);
       await focusIn(tester, _below);
       await press(tester, LogicalKeyboardKey.arrowUp);
-      expect(_onBanner, isFalse);
+      // Both top cards are equally near, so either will do.
+      final focused = FocusManager.instance.primaryFocus;
+      expect(
+        focused,
+        anyOf(same(nodeIn(tester, _topLeft)), same(nodeIn(tester, _topRight))),
+      );
     });
 
     testWidgets('LEFT and RIGHT walk the banner, then LEFT opens the sidebar '

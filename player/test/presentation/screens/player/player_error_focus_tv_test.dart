@@ -73,7 +73,7 @@ class _FakePlatformPlayer extends PlatformPlayer {
   // The real one waits on [handle], which never completes here, and Retry
   // disposes the failed player before it loads again.
   @override
-  // ignore: must_call_super
+  // ignore: must_call_super -- super closes the controllers Retry reuses
   Future<void> dispose() async {}
 
   @override
