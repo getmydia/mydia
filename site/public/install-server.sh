@@ -33,6 +33,8 @@ GUIDE_URL='https://docs.mydia.dev/dev/using/how-to/install-binary/'
 UNIT=/etc/systemd/system/mydia.service
 UNIT_MARKER='# Written by https://mydia.dev/install-server.sh, which replaces this file.'
 WORK=''
+# Debian leaves the folders with useradd out of a normal user's PATH.
+PATH="$PATH:/usr/sbin:/sbin"
 
 say() {
   printf '%s\n' "$*"

@@ -94,12 +94,12 @@ Invoke-WebRequest -UseBasicParsing ${DOWNLOAD}/SHA256SUMS -OutFile SHA256SUMS
       },
       {
         title: 'Unpack and start',
-        body: 'The program is not signed yet, so Windows may warn you the first time.',
+        body: 'Mydia keeps its database and secret keys in your own user folder. The program is not signed yet, so Windows may warn you the first time.',
         commands: `Expand-Archive $zip -DestinationPath .
 cd mydia-server-windows-x64
-.\\mydia.exe serve`,
+.\\mydia.exe --data-dir "$env:LOCALAPPDATA\\mydia" serve`,
       },
     ],
-    next: 'To run Mydia as a Windows service, follow the guide.',
+    next: 'To run Mydia as a Windows service, follow the guide. The service keeps its own data, so set it up before you add your library.',
   },
 ];
