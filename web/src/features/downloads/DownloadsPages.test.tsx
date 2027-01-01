@@ -20,13 +20,13 @@ function baseRoutes(extra: Record<string, unknown> = {}) {
     "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
     "GET /api/v1/accounts/me": { body: user("admin") },
     "GET /api/v1/library/counts": { body: { movies: 0, tv_shows: 0 } },
-    "GET /api/v1/downloads/external": { body: externalScan() },
+    "GET /api/v1/downloads/unmatched": { body: unmatchedScan() },
     ...extra,
   } as Parameters<typeof stubApi>[0];
 }
 
-function externalScan(over: Record<string, unknown> = {}) {
-  return { needs_matching: [], external: [], failed_clients: [], scanned_at: null, ...over };
+function unmatchedScan(over: Record<string, unknown> = {}) {
+  return { torrents: [], failed_clients: [], scanned_at: "2026-12-16T10:00:00Z", ...over };
 }
 
 function torrent(over: Record<string, unknown> = {}) {
@@ -636,106 +636,164 @@ test("downloads_stall_row_counts_down_and_can_wait_longer", async () => {
   expect(calls.some((c) => c.path === `/api/v1/downloads/${D1}/keep-waiting`)).toBe(true);
 });
 
-test("downloads_external_tab_lists_rescans_and_matches_client_torrents", async () => {
-  const scan = externalScan({
-    external: [
-      torrent({ status: "downloading", progress: 42 }),
+test("downloads_unmatched_tab_lists_every_torrent_without_a_title", async () => {
+  const scan = unmatchedScan({
+    torrents: [
       torrent({ id: "torrent-2", client: "other", title: "field-notes.iso", status: "moving" }),
-      torrent({ id: "torrent-3", title: "archive.iso", excluded_by_policy: true }),
+      torrent({
+        id: "torrent-3",
+        title: "archive.iso",
+        excluded_by_policy: true,
+        parsed_title: null,
+      }),
+      torrent({
+        status: "downloading",
+        progress: 42,
+        suggestions: [{ media_item_id: REMATCH_MOVIE, title: "Lantern Harbour", confidence: 0.82 }],
+      }),
     ],
     failed_clients: ["seedbox"],
   });
   const calls = stubApi(
     baseRoutes({
       "GET /api/v1/downloads/": { body: { data: [] } },
-      "GET /api/v1/downloads/external": { body: scan },
-      "POST /api/v1/downloads/external/rescan": {
-        body: { ...scan, external: scan.external.slice(0, 1), failed_clients: [] },
+      "GET /api/v1/downloads/unmatched": { body: scan },
+      "POST /api/v1/downloads/unmatched/rescan": {
+        body: { ...scan, torrents: scan.torrents.slice(1), failed_clients: [] },
       },
       "GET /api/v1/library/items": (call: Call) =>
         libraryOf(call, "movie", libraryRow({ title: "Lantern Harbor", year: 2019 })),
-      "POST /api/v1/downloads/external/torrent-1/adopt": {
+      "POST /api/v1/downloads/unmatched/torrent-1/adopt": {
         status: 201,
         body: { data: download() },
       },
     }),
   );
-  renderApp("/downloads?tab=external");
+  renderApp("/downloads?tab=unmatched");
   const row = await waitFor(() => {
-    const el = document.getElementById("external-torrent-1");
+    const el = document.getElementById("unmatched-torrent-1");
     expect(el).not.toBeNull();
     return el as HTMLElement;
   });
   expect(row).toHaveTextContent("Downloading");
   expect(row).toHaveTextContent("42.0%");
-  expect(document.getElementById("external-torrent-2")).toHaveTextContent("moving");
-  expect(document.getElementById("external-torrent-3")).toHaveTextContent(
+  expect(row).toHaveTextContent("Parsed: Lantern Harbor");
+  // Torrents with a likely title come first, then the rest by name.
+  const order = () =>
+    [...document.getElementById("unmatched-torrents")!.children].map((child) => child.id);
+  expect(order()).toEqual(["unmatched-torrent-1", "unmatched-torrent-3", "unmatched-torrent-2"]);
+  expect(document.getElementById("unmatched-torrent-2")).toHaveTextContent("moving");
+  expect(document.getElementById("unmatched-torrent-3")).toHaveTextContent(
     "Not adopted by client setting",
   );
+  expect(document.getElementById("unmatched-remove-torrent-2")).not.toBeNull();
+  expect(document.getElementById("unmatched-remove-torrent-3")).toBeNull();
   expect(
     screen.getByText("Could not read seedbox. This list may be incomplete."),
   ).toBeInTheDocument();
-  expect(
-    within(screen.getByRole("main")).getByRole("link", { name: /^External\s*3$/ }),
-  ).toBeInTheDocument();
+  const main = within(screen.getByRole("main"));
+  expect(main.getByRole("link", { name: /^Unmatched\s*3$/ })).toBeInTheDocument();
+  // None of them is an issue.
+  expect(main.getByRole("link", { name: "Issues" })).toBeInTheDocument();
 
-  fireEvent.click(document.getElementById("external-rescan")!);
+  // A client without a download of its own can be filtered by.
+  fireEvent.change(screen.getByLabelText("Download client"), { target: { value: "other" } });
+  await waitFor(() => expect(order()).toEqual(["unmatched-torrent-2"]));
+  fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+  await waitFor(() => expect(order()).toHaveLength(3));
+
+  fireEvent.click(document.getElementById("unmatched-rescan")!);
   expect(await screen.findByText("Rescanned download clients")).toBeInTheDocument();
-  await waitFor(() => expect(document.getElementById("external-torrent-2")).toBeNull());
+  await waitFor(() => expect(document.getElementById("unmatched-torrent-2")).toBeNull());
 
-  fireEvent.click(within(row).getByRole("button", { name: "Search library to match" }));
-  fireEvent.change(within(row).getByLabelText("Search library..."), {
+  const matched = document.getElementById("unmatched-torrent-1")!;
+  fireEvent.click(within(matched).getByRole("button", { name: "Match…" }));
+  fireEvent.change(within(matched).getByLabelText("Search library..."), {
     target: { value: "Lantern" },
   });
-  fireEvent.click(await within(row).findByRole("button", { name: /Lantern Harbor/ }));
+  fireEvent.click(await within(matched).findByRole("button", { name: /Lantern Harbor(?!u)/ }));
   // Titles a sidebar section keeps out of Movies and TV can be matched too.
   const searches = calls.filter((c) => c.path.startsWith("/api/v1/library/items?"));
   expect(searches.length).toBeGreaterThan(0);
   expect(searches.every((c) => c.path.includes("include_claimed=true"))).toBe(true);
   expect(await screen.findByText("Download matched and import queued")).toBeInTheDocument();
-  expect(calls.find((c) => c.path === "/api/v1/downloads/external/torrent-1/adopt")?.body).toEqual({
-    media_item_id: REMATCH_MOVIE,
-  });
+  expect(calls.find((c) => c.path === "/api/v1/downloads/unmatched/torrent-1/adopt")?.body).toEqual(
+    { media_item_id: REMATCH_MOVIE },
+  );
 });
 
-test("downloads_issues_offer_suggestions_and_removal_for_torrents_without_a_match", async () => {
+test("downloads_unmatched_tab_offers_suggestions_and_removal", async () => {
   const waiting = torrent({
     suggestions: [{ media_item_id: REMATCH_MOVIE, title: "Lantern Harbour", confidence: 0.82 }],
   });
   const calls = stubApi(
     baseRoutes({
       "GET /api/v1/downloads/": { body: { data: [] } },
-      "GET /api/v1/downloads/external": { body: externalScan({ needs_matching: [waiting] }) },
-      "POST /api/v1/downloads/external/torrent-1/adopt": {
+      "GET /api/v1/downloads/unmatched": { body: unmatchedScan({ torrents: [waiting] }) },
+      "POST /api/v1/downloads/unmatched/torrent-1/adopt": {
         status: 409,
         body: { error: { code: "conflict", message: "already_tracked" } },
       },
-      "POST /api/v1/downloads/external/torrent-1/remove": { status: 204 },
+      "POST /api/v1/downloads/unmatched/torrent-1/remove": { status: 204 },
     }),
   );
-  renderApp("/downloads?tab=issues");
+  renderApp("/downloads?tab=unmatched");
   expect(await screen.findByText("Parsed: Lantern Harbor")).toBeInTheDocument();
-  const list = document.getElementById("issues-list")!;
-  expect(within(list).getByText("No library match")).toBeInTheDocument();
-  expect(within(list).queryByRole("checkbox")).toBeNull();
   // A torrent has no download to retry or dismiss, so it cannot be selected.
   expect(document.getElementById("downloads-select")).toBeNull();
 
-  fireEvent.click(document.getElementById("issue-match-torrent-1")!);
+  fireEvent.click(document.getElementById("unmatched-match-torrent-1")!);
   const suggestion = document.getElementById(`adopt-torrent-1-${REMATCH_MOVIE}`)!;
   expect(suggestion).toHaveTextContent("Lantern Harbour82%");
   fireEvent.click(suggestion);
   expect(await screen.findByText("That torrent is already tracked")).toBeInTheDocument();
 
-  fireEvent.click(document.getElementById("issue-remove-torrent-torrent-1")!);
+  fireEvent.click(document.getElementById("unmatched-remove-torrent-1")!);
   const dialog = await screen.findByRole("dialog", { name: "Remove from client" });
-  expect(document.getElementById("remove-confirm-delete-files")).toBeChecked();
-  fireEvent.click(document.getElementById("remove-confirm-delete-files")!);
+  // Nothing of it was imported, so its files are the only copy.
+  expect(document.getElementById("remove-confirm-delete-files")).not.toBeChecked();
   fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
   expect(await screen.findByText("Removed from the download client")).toBeInTheDocument();
-  expect(calls.find((c) => c.path === "/api/v1/downloads/external/torrent-1/remove")?.body).toEqual(
-    { delete_files: false },
+  expect(
+    calls.find((c) => c.path === "/api/v1/downloads/unmatched/torrent-1/remove")?.body,
+  ).toEqual({ delete_files: false });
+});
+
+test.each(["tab=external", "tab=issues&kind=needs_matching"])(
+  "downloads_old_link_%s_opens_the_unmatched_tab",
+  async (query) => {
+    stubApi(
+      baseRoutes({
+        "GET /api/v1/downloads/": { body: { data: [] } },
+        "GET /api/v1/downloads/unmatched": { body: unmatchedScan({ torrents: [torrent()] }) },
+      }),
+    );
+    renderApp(`/downloads?${query}`);
+    await waitFor(() => expect(document.getElementById("unmatched-torrent-1")).not.toBeNull());
+    expect(document.getElementById("downloads-filter-chip-kind")).toBeNull();
+  },
+);
+
+test("downloads_unmatched_tab_says_when_no_scan_ran_and_when_it_fails", async () => {
+  stubApi(
+    baseRoutes({
+      "GET /api/v1/downloads/": { body: { data: [] } },
+      "GET /api/v1/downloads/unmatched": { body: unmatchedScan({ scanned_at: null }) },
+    }),
   );
+  renderApp("/downloads?tab=unmatched");
+  expect(await screen.findByText("Not checked yet")).toBeInTheDocument();
+  cleanup();
+
+  stubApi(
+    baseRoutes({
+      "GET /api/v1/downloads/": { body: { data: [] } },
+      "GET /api/v1/downloads/unmatched": { status: 500, body: {} },
+    }),
+  );
+  renderApp("/downloads?tab=unmatched");
+  expect(await screen.findByText("Failed to load downloads")).toBeInTheDocument();
+  expect(screen.queryByText("Nothing unmatched")).toBeNull();
 });
 
 const IMPORT_RUNNING =
@@ -1036,7 +1094,9 @@ test("downloads_issues_tab_classifies_filters_and_resolves_issues", async () => 
   expect(screen.getByRole("radio", { name: "Download failed 2" })).toBeInTheDocument();
   expect(screen.getByRole("radio", { name: "Missing from client 1" })).toBeInTheDocument();
   expect(screen.getByRole("radio", { name: "Couldn't remove 1" })).toBeInTheDocument();
-  expect(screen.getByText("Some files could not be matched")).toBeInTheDocument();
+  expect(
+    screen.getByText("Some files could not be imported: no episode matches them"),
+  ).toBeInTheDocument();
   expect(within(list).getByText("Unresolved Movie")).toBeInTheDocument();
   expect(screen.getByText("Import failed: Permission denied")).toBeInTheDocument();
   expect(screen.getByText("Attempt #3")).toBeInTheDocument();
@@ -1111,7 +1171,7 @@ test("downloads_issues_tab_classifies_filters_and_resolves_issues", async () => 
   confirm.mockRestore();
 });
 
-test("downloads_page_tabs_follow_the_query_and_the_external_tab_is_empty", async () => {
+test("downloads_page_tabs_follow_the_query_and_the_unmatched_tab_is_empty", async () => {
   stubApi(baseRoutes({ "GET /api/v1/downloads/": { body: { data: [download()] } } }));
   renderApp("/downloads");
   const main = await screen.findByRole("main");
@@ -1125,8 +1185,8 @@ test("downloads_page_tabs_follow_the_query_and_the_external_tab_is_empty", async
   fireEvent.click(issuesTab);
   expect(await screen.findByText("No issues")).toBeInTheDocument();
   expect(screen.getByText("All downloads completed successfully")).toBeInTheDocument();
-  fireEvent.click(within(main).getByRole("link", { name: "External" }));
-  expect(await screen.findByText("Nothing unmanaged")).toBeInTheDocument();
+  fireEvent.click(within(main).getByRole("link", { name: "Unmatched" }));
+  expect(await screen.findByText("Nothing unmatched")).toBeInTheDocument();
 });
 
 test("downloads_page_selection_mode_batches_a_delete", async () => {

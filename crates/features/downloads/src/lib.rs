@@ -25,7 +25,6 @@ pub mod entities;
 mod error;
 pub mod events;
 pub mod external_policy;
-pub mod external_torrents;
 mod file_preview;
 pub mod file_selection;
 pub mod grab;
@@ -63,6 +62,7 @@ mod torrent_fetch;
 pub mod torrent_files;
 pub mod torrent_matcher;
 mod torrent_removal;
+pub mod unmatched;
 pub mod untracked;
 mod upgrade;
 pub mod wanted_files;
@@ -72,7 +72,7 @@ pub use client_configs::RUNTIME_CLIENT_PREFIX;
 pub use error::DownloadsError;
 pub use events::{
     DownloadCompleted, DownloadFailed, DownloadGrabCompleted, DownloadGrabDuplicate,
-    DownloadGrabFailed, DownloadImported, DownloadStarted, DownloadUpdated, ExternalScanUpdated,
+    DownloadGrabFailed, DownloadImported, DownloadStarted, DownloadUpdated, UnmatchedScanUpdated,
 };
 pub use grab::{DownloadsGrab, InitiateDownloadOptions, SeasonPack};
 pub use grab_counts::DownloadsTrackerGrabCounts;

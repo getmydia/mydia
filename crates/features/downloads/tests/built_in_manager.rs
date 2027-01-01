@@ -573,7 +573,7 @@ async fn a_client_waiting_for_the_vpn_to_start_is_no_warning() {
                 .list_downloads_with_status(&ListDownloads::default())
                 .await
                 .unwrap();
-            service.scan_external_torrents(None).await;
+            service.scan_unmatched_torrents(None).await;
             find_and_match_untracked(service, None).await;
         })
         .await;

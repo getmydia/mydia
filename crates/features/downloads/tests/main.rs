@@ -38,8 +38,8 @@ mod debrid;
 #[path = "entities.rs"]
 mod entities;
 
-#[path = "external_torrents.rs"]
-mod external_torrents;
+#[path = "unmatched.rs"]
+mod unmatched;
 
 #[path = "grab.rs"]
 mod grab;

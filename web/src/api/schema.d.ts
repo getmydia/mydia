@@ -1443,77 +1443,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/downloads/external": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Lists the torrents in the download clients that Mydia does not manage, as
-         *     of the last scan.
-         */
-        get: operations["downloads_list_external"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/downloads/external/rescan": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Reads every torrent client again. */
-        post: operations["downloads_rescan_external"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/downloads/external/{id}/adopt": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Matches an unmanaged torrent to a library title and queues its import. */
-        post: operations["downloads_adopt_external"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/downloads/external/{id}/remove": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Removes an unmanaged torrent from its client. */
-        post: operations["downloads_remove_external"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/downloads/history": {
         parameters: {
             query?: never;
@@ -1725,6 +1654,77 @@ export interface paths {
          *     tracks (the Issues tab's "Clear them"). Removes records from Mydia only.
          */
         post: operations["downloads_clear_removed_client"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/unmatched": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lists the torrents in the download clients that have no library title, as
+         *     of the last scan.
+         */
+        get: operations["downloads_list_unmatched"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/unmatched/rescan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reads every torrent client again. */
+        post: operations["downloads_rescan_unmatched"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/unmatched/{id}/adopt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Matches an unmatched torrent to a library title and queues its import. */
+        post: operations["downloads_adopt_unmatched"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/unmatched/{id}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Removes an unmatched torrent from its client. */
+        post: operations["downloads_remove_unmatched"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9530,53 +9530,6 @@ export interface components {
             /** Format: int64 */
             tvdb?: number | null;
         };
-        /** @description A library title a torrent may belong to. */
-        ExternalSuggestion: {
-            /**
-             * Format: double
-             * @description From 0 to 1.
-             */
-            confidence: number;
-            /** Format: uuid */
-            media_item_id: string;
-            title: string;
-        };
-        /** @description A torrent in a download client that Mydia does not manage. */
-        ExternalTorrentView: {
-            client: string;
-            /** Format: int64 */
-            download_speed: number;
-            /** Format: int64 */
-            eta?: number | null;
-            /** @description The client's "External torrents" setting keeps Mydia from adopting it. */
-            excluded_by_policy: boolean;
-            /** @description Stable across scans. */
-            id: string;
-            /** @description The title read from the release name. */
-            parsed_title?: string | null;
-            /** Format: double */
-            progress: number;
-            /** Format: double */
-            ratio: number;
-            /** Format: int64 */
-            size: number;
-            status: string;
-            suggestions: components["schemas"]["ExternalSuggestion"][];
-            title: string;
-        };
-        ExternalTorrentsResponse: {
-            /** @description Everything else. */
-            external: components["schemas"]["ExternalTorrentView"][];
-            /** @description Clients that could not be read, so the lists may be incomplete. */
-            failed_clients: string[];
-            /** @description Movie and TV releases Mydia could not match to a library title. */
-            needs_matching: components["schemas"]["ExternalTorrentView"][];
-            /**
-             * Format: date-time
-             * @description Absent until the first scan.
-             */
-            scanned_at?: string | null;
-        };
         FeedStatus: {
             enabled: boolean;
         };
@@ -12496,6 +12449,17 @@ export interface components {
             /** Format: uuid */
             media_item_id: string;
         };
+        /** @description A library title a torrent may belong to. */
+        MatchSuggestion: {
+            /**
+             * Format: double
+             * @description From 0 to 1.
+             */
+            confidence: number;
+            /** Format: uuid */
+            media_item_id: string;
+            title: string;
+        };
         /** @description One matched custom format in [`CustomFormatScoreResult`]. */
         MatchedFormatDetail: {
             name: string;
@@ -13948,7 +13912,7 @@ export interface components {
             /** @description `cancel`, `clear` or `reject`; defaults to `cancel`. */
             kind?: string | null;
         };
-        RemoveExternalRequest: {
+        RemoveUnmatchedRequest: {
             delete_files?: boolean;
         };
         RenamePasskeyRequest: {
@@ -15186,6 +15150,39 @@ export interface components {
         };
         UndoRequest: {
             file_ids: string[];
+        };
+        /** @description A torrent in a download client that Mydia has not matched to a title. */
+        UnmatchedTorrentView: {
+            client: string;
+            /** Format: int64 */
+            download_speed: number;
+            /** Format: int64 */
+            eta?: number | null;
+            /** @description The client's "External torrents" setting keeps Mydia from adopting it. */
+            excluded_by_policy: boolean;
+            /** @description Stable across scans. */
+            id: string;
+            /** @description The title read from the release name. */
+            parsed_title?: string | null;
+            /** Format: double */
+            progress: number;
+            /** Format: double */
+            ratio: number;
+            /** Format: int64 */
+            size: number;
+            status: string;
+            suggestions: components["schemas"]["MatchSuggestion"][];
+            title: string;
+        };
+        UnmatchedTorrentsResponse: {
+            /** @description Clients that could not be read, so the list may be incomplete. */
+            failed_clients: string[];
+            /**
+             * Format: date-time
+             * @description Absent until the first scan.
+             */
+            scanned_at?: string | null;
+            torrents: components["schemas"]["UnmatchedTorrentView"][];
         };
         /** @description The edit form. */
         UpdateBody: {
@@ -18995,147 +18992,6 @@ export interface operations {
             };
         };
     };
-    downloads_list_external: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Unmanaged torrents */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ExternalTorrentsResponse"];
-                };
-            };
-            /** @description Not signed in */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    downloads_rescan_external: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Unmanaged torrents */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ExternalTorrentsResponse"];
-                };
-            };
-            /** @description Guest or readonly user */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    downloads_adopt_external: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Torrent id from the scan */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MatchRequest"];
-            };
-        };
-        responses: {
-            /** @description Tracked, import queued */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DownloadResponse"];
-                };
-            };
-            /** @description The torrent is no longer in the client, or no such title */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Already tracked */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The episode belongs to another show */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    downloads_remove_external: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Torrent id from the scan */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RemoveExternalRequest"];
-            };
-        };
-        responses: {
-            /** @description Removed */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The torrent is no longer in the client */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The client could not remove it */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     downloads_list_history: {
         parameters: {
             query?: {
@@ -19627,6 +19483,147 @@ export interface operations {
             };
             /** @description Not signed in */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_list_unmatched: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unmatched torrents */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnmatchedTorrentsResponse"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_rescan_unmatched: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unmatched torrents */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnmatchedTorrentsResponse"];
+                };
+            };
+            /** @description Guest or readonly user */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_adopt_unmatched: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Torrent id from the scan */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Tracked, import queued */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadResponse"];
+                };
+            };
+            /** @description The torrent is no longer in the client, or no such title */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already tracked */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The episode belongs to another show */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_remove_unmatched: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Torrent id from the scan */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoveUnmatchedRequest"];
+            };
+        };
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The torrent is no longer in the client */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The client could not remove it */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

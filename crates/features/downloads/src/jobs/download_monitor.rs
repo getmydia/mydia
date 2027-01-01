@@ -1,6 +1,6 @@
 //! `Mydia.Jobs.DownloadMonitor`: polls clients, marks completions/failures,
 //! flags missing/stuck/stalled downloads, triggers imports, adopts orphaned
-//! and untracked downloads, refreshes the external-torrent scan and finishes
+//! and untracked downloads, refreshes the unmatched-torrent scan and finishes
 //! deferred client removal.
 //!
 //! Each poll also runs the built-in client's file selection and seeding
@@ -1032,12 +1032,12 @@ impl Worker for DownloadMonitor {
             count = untracked_matched.len(),
             "Matched untracked torrent(s) to library items"
         );
-        // Refresh the derived view of torrents Mydia does not manage. Runs
+        // Refresh the derived view of unmatched torrents. Runs
         // after adoption so anything just adopted is already tracked and drops
         // out of the scan on this pass rather than the next one.
-        let external_scan = self
+        let unmatched_scan = self
             .downloads
-            .refresh_external_torrents(self.error_reporter.as_ref())
+            .refresh_unmatched_torrents(self.error_reporter.as_ref())
             .await;
         self.finish_pending_removals().await;
 
@@ -1046,8 +1046,7 @@ impl Worker for DownloadMonitor {
             stalled_count = stalled,
             stall_update_failures = failures,
             untracked_matched = untracked_matched.len(),
-            external_needs_matching = external_scan.needs_matching.len(),
-            external_other = external_scan.external.len(),
+            unmatched = unmatched_scan.torrents.len(),
             "Download monitoring completed"
         );
         self.maybe_schedule_fast_followup(has_active, job).await;

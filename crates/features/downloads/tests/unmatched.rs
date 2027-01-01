@@ -1,4 +1,4 @@
-//! The `DownloadMonitor`'s external-torrent scan against a fake Transmission
+//! The `DownloadMonitor`'s unmatched-torrent scan against a fake Transmission
 //! RPC server: the cached scan lists torrents Mydia does not track, drops
 //! tracked and already-imported ones, applies the client's `external_torrents`
 //! setting, and records failed clients.
@@ -27,10 +27,10 @@ use common::{ctx, job_rows, make_job, spawn_router};
 use mydia_core::clock::Clock as _;
 use mydia_db::harness::{backends, execute_all};
 use mydia_downloads::DownloadsError;
-use mydia_downloads::external_torrents::{ExternalScan, ExternalTorrentKind, stable_id};
 use mydia_downloads::history::NewDownload;
 use mydia_downloads::jobs::DownloadMonitor;
 use mydia_downloads::model::{ClientConfigInput, DownloadState};
+use mydia_downloads::unmatched::{UnmatchedScan, stable_id};
 use mydia_jobs::{Outcome, Worker as _};
 use mydia_release_parser::MediaType;
 use serde_json::{Value, json};
@@ -166,7 +166,7 @@ async fn insert_imported_file(db: &mydia_db::Db, media_item: Uuid, client: &str,
 }
 
 #[tokio::test]
-async fn download_monitor_refreshes_external_torrents_scan() {
+async fn download_monitor_refreshes_the_unmatched_scan() {
     for backend in backends() {
         let url = spawn_mock(
             json!([
@@ -176,11 +176,11 @@ async fn download_monitor_refreshes_external_torrents_scan() {
                     &[]
                 ),
                 torrent(
-                    "needs-dune",
+                    "unmatched-dune",
                     "Dune.Part.Two.2024.2160p.WEB-DL.x265-GROUP",
                     &[]
                 ),
-                torrent("ext-iso", "ubuntu-24.04-desktop-amd64.iso", &[]),
+                torrent("iso", "ubuntu-24.04-desktop-amd64.iso", &[]),
                 torrent("tracked", "Tracked.Movie.2000.1080p.BluRay", &[]),
                 torrent("imported", "Imported.Movie.2001.1080p.BluRay", &[]),
             ]),
@@ -208,49 +208,36 @@ async fn download_monitor_refreshes_external_torrents_scan() {
         let job = make_job("Mydia.Jobs.DownloadMonitor", json!({}), 1, 5);
         assert_eq!(worker.perform(&job).await, Outcome::Ok, "{backend:?}");
 
-        let scan = service.external_scan();
+        let scan = service.unmatched_scan();
         assert_eq!(scan.scanned_at, Some(ctx.clock.now()), "{backend:?}");
         assert!(scan.failed_clients.is_empty(), "{backend:?}");
 
-        assert_eq!(
-            scan.needs_matching.len(),
-            1,
-            "{backend:?} {:?}",
-            scan.needs_matching
-        );
-        let needs = &scan.needs_matching[0];
-        assert_eq!(needs.client_name, "mock-transmission");
-        assert_eq!(needs.client_id, "needs-dune");
-        assert_eq!(needs.title, "Dune.Part.Two.2024.2160p.WEB-DL.x265-GROUP");
-        assert_eq!(needs.kind, ExternalTorrentKind::NeedsMatching);
-        assert!(!needs.excluded_by_policy);
-        assert_eq!(needs.id, stable_id("mock-transmission", "needs-dune"));
-        assert_eq!(needs.parsed.as_ref().unwrap().r#type, MediaType::Movie);
+        // One list, whether the name reads as a release or not; the tracked,
+        // imported and just-adopted torrents are not in it.
+        let mut ids: Vec<&str> = scan.torrents.iter().map(|t| t.client_id.as_str()).collect();
+        ids.sort_unstable();
+        assert_eq!(ids, ["iso", "unmatched-dune"], "{backend:?}");
+        let found = |id: &str| scan.torrents.iter().find(|t| t.client_id == id).unwrap();
+        let release = found("unmatched-dune");
+        assert_eq!(release.client_name, "mock-transmission");
+        assert_eq!(release.client_id, "unmatched-dune");
+        assert_eq!(release.title, "Dune.Part.Two.2024.2160p.WEB-DL.x265-GROUP");
+        assert!(!release.excluded_by_policy);
+        assert_eq!(release.id, stable_id("mock-transmission", "unmatched-dune"));
+        assert_eq!(release.parsed.as_ref().unwrap().r#type, MediaType::Movie);
 
-        assert_eq!(scan.external.len(), 1, "{backend:?} {:?}", scan.external);
-        let ext = &scan.external[0];
-        assert_eq!(ext.client_name, "mock-transmission");
-        assert_eq!(ext.client_id, "ext-iso");
-        assert_eq!(ext.title, "ubuntu-24.04-desktop-amd64.iso");
-        assert_eq!(ext.kind, ExternalTorrentKind::External);
-        assert!(!ext.excluded_by_policy);
-        assert_eq!(ext.parsed.as_ref().unwrap().r#type, MediaType::Unknown);
-        assert!(ext.suggestions.is_empty());
-        assert_eq!(ext.status, DownloadState::Seeding);
-        assert_eq!(ext.progress, 100.0);
-        assert_eq!(ext.size, 200);
-        assert_eq!(ext.save_path, "/downloads/ubuntu-24.04-desktop-amd64.iso");
+        let iso = found("iso");
+        assert_eq!(iso.client_name, "mock-transmission");
+        assert_eq!(iso.client_id, "iso");
+        assert_eq!(iso.title, "ubuntu-24.04-desktop-amd64.iso");
+        assert!(!iso.excluded_by_policy);
+        assert_eq!(iso.parsed.as_ref().unwrap().r#type, MediaType::Unknown);
+        assert!(iso.suggestions.is_empty());
+        assert_eq!(iso.status, DownloadState::Seeding);
+        assert_eq!(iso.progress, 100.0);
+        assert_eq!(iso.size, 200);
+        assert_eq!(iso.save_path, "/downloads/ubuntu-24.04-desktop-amd64.iso");
 
-        // Tracked, imported and just-adopted torrents are not in the scan.
-        for client_id in ["adopt-matrix", "tracked", "imported"] {
-            assert!(
-                scan.needs_matching
-                    .iter()
-                    .chain(scan.external.iter())
-                    .all(|torrent| torrent.client_id != client_id),
-                "{client_id} should not be in the scan: {backend:?}"
-            );
-        }
         let downloads = service.list_downloads().await.unwrap();
         assert!(
             downloads
@@ -260,19 +247,19 @@ async fn download_monitor_refreshes_external_torrents_scan() {
         );
 
         // The cache is readable without I/O and findable by derived id.
-        assert_eq!(service.find_external_torrent(&ext.id).as_ref(), Some(ext));
+        assert_eq!(service.find_unmatched_torrent(&iso.id).as_ref(), Some(iso));
         assert_eq!(
-            service.find_external_torrent(&needs.id).as_ref(),
-            Some(needs)
+            service.find_unmatched_torrent(&release.id).as_ref(),
+            Some(release)
         );
-        assert!(service.find_external_torrent("nope").is_none());
+        assert!(service.find_unmatched_torrent("nope").is_none());
     }
 }
 
 #[tokio::test]
-async fn external_scan_applies_the_external_torrents_setting() {
+async fn unmatched_scan_applies_the_external_torrents_setting() {
     for backend in backends() {
-        // ignore: a parseable movie release stays external, flagged, and is
+        // ignore: a parseable movie release is listed, flagged, and is
         // not scored for suggestions.
         let url = spawn_mock(
             json!([torrent(
@@ -295,16 +282,15 @@ async fn external_scan_applies_the_external_torrents_setting() {
         let worker = DownloadMonitor::new(ctx.service.clone());
         let job = make_job("Mydia.Jobs.DownloadMonitor", json!({}), 1, 5);
         assert_eq!(worker.perform(&job).await, Outcome::Ok, "{backend:?}");
-        let scan = ctx.service.external_scan();
-        assert!(scan.needs_matching.is_empty(), "{backend:?}");
-        assert_eq!(scan.external.len(), 1, "{backend:?}");
-        assert_eq!(scan.external[0].client_id, "movie-ignored");
-        assert!(scan.external[0].excluded_by_policy);
-        assert!(scan.external[0].parsed.is_some());
-        assert!(scan.external[0].suggestions.is_empty());
+        let scan = ctx.service.unmatched_scan();
+        assert_eq!(scan.torrents.len(), 1, "{backend:?}");
+        assert_eq!(scan.torrents[0].client_id, "movie-ignored");
+        assert!(scan.torrents[0].excluded_by_policy);
+        assert!(scan.torrents[0].parsed.is_some());
+        assert!(scan.torrents[0].suggestions.is_empty());
 
         // category_only: only a torrent carrying the configured category is
-        // adopted; the other renders under External, flagged, still parsed.
+        // adopted; the other is listed too, flagged, still parsed.
         let url = spawn_mock(
             json!([
                 torrent(
@@ -333,36 +319,45 @@ async fn external_scan_applies_the_external_torrents_setting() {
         let worker = DownloadMonitor::new(ctx.service.clone());
         let job = make_job("Mydia.Jobs.DownloadMonitor", json!({}), 1, 5);
         assert_eq!(worker.perform(&job).await, Outcome::Ok, "{backend:?}");
-        let scan = ctx.service.external_scan();
-        assert_eq!(scan.needs_matching.len(), 1, "{backend:?}");
-        assert_eq!(scan.needs_matching[0].client_id, "movie-mydia");
-        assert!(!scan.needs_matching[0].excluded_by_policy);
-        assert_eq!(scan.external.len(), 1, "{backend:?}");
-        assert_eq!(scan.external[0].client_id, "movie-other");
-        assert!(scan.external[0].excluded_by_policy);
-        assert!(scan.external[0].parsed.is_some());
+        let scan = ctx.service.unmatched_scan();
+        let mut listed: Vec<(&str, bool, bool)> = scan
+            .torrents
+            .iter()
+            .map(|t| {
+                (
+                    t.client_id.as_str(),
+                    t.excluded_by_policy,
+                    t.parsed.is_some(),
+                )
+            })
+            .collect();
+        listed.sort_unstable();
+        assert_eq!(
+            listed,
+            [("movie-mydia", false, true), ("movie-other", true, true)],
+            "{backend:?}"
+        );
     }
 }
 
 #[tokio::test]
-async fn external_scan_records_failed_clients() {
+async fn unmatched_scan_records_failed_clients() {
     for backend in backends() {
         let url = spawn_mock(json!([]), true).await;
         let ctx = ctx(backend).await;
         add_transmission_config(&ctx, "mock-transmission", &url, None, None).await;
 
-        assert_eq!(ctx.service.external_scan(), ExternalScan::empty());
+        assert_eq!(ctx.service.unmatched_scan(), UnmatchedScan::empty());
 
-        let scan = ctx.service.refresh_external_torrents(None).await;
+        let scan = ctx.service.refresh_unmatched_torrents(None).await;
         assert_eq!(
             scan.failed_clients,
             vec!["mock-transmission".to_owned()],
             "{backend:?}"
         );
-        assert!(scan.needs_matching.is_empty());
-        assert!(scan.external.is_empty());
+        assert!(scan.torrents.is_empty());
         assert!(scan.scanned_at.is_some());
-        assert_eq!(ctx.service.external_scan(), scan);
+        assert_eq!(ctx.service.unmatched_scan(), scan);
     }
 }
 
@@ -382,12 +377,12 @@ async fn an_adopted_torrent_is_tracked_and_queued_for_import() {
         add_transmission_config(&ctx, "mock-transmission", &url, None, None).await;
         let movie = Uuid::new_v4();
         insert_media_item(ctx.db.db(), movie, "movie", "Lighthouse Road", 2024).await;
-        let scan = ctx.service.refresh_external_torrents(None).await;
-        let found = scan.needs_matching[0].clone();
+        let scan = ctx.service.refresh_unmatched_torrents(None).await;
+        let found = scan.torrents[0].clone();
 
         let row = ctx
             .service
-            .adopt_external_torrent(&found, movie, None)
+            .adopt_unmatched_torrent(&found, movie, None)
             .await
             .unwrap();
         assert_eq!(row.indexer.as_deref(), Some("manual"));
@@ -413,12 +408,12 @@ async fn an_adopted_torrent_is_tracked_and_queued_for_import() {
                 "partial": false,
             })
         );
-        assert!(ctx.service.find_external_torrent(&found.id).is_none());
+        assert!(ctx.service.find_unmatched_torrent(&found.id).is_none());
 
         // A second tab that still shows the torrent.
         let again = ctx
             .service
-            .adopt_external_torrent(&found, movie, None)
+            .adopt_unmatched_torrent(&found, movie, None)
             .await;
         assert!(
             matches!(&again, Err(DownloadsError::Conflict(code)) if code == "already_tracked"),
@@ -429,7 +424,7 @@ async fn an_adopted_torrent_is_tracked_and_queued_for_import() {
 }
 
 #[tokio::test]
-async fn a_removed_external_torrent_leaves_the_client_and_the_scan() {
+async fn a_removed_unmatched_torrent_leaves_the_client_and_the_scan() {
     for backend in backends() {
         let url = spawn_mock(
             json!([
@@ -441,22 +436,22 @@ async fn a_removed_external_torrent_leaves_the_client_and_the_scan() {
         .await;
         let ctx = ctx(backend).await;
         add_transmission_config(&ctx, "mock-transmission", &url, None, None).await;
-        let scan = ctx.service.refresh_external_torrents(None).await;
+        let scan = ctx.service.refresh_unmatched_torrents(None).await;
         let mut events = ctx.events.subscribe_all();
 
         ctx.service
-            .remove_external_torrent(&scan.external[0], false)
+            .remove_unmatched_torrent(&scan.torrents[0], false)
             .await
             .unwrap();
         assert_eq!(
             events.recv().await.unwrap().topic,
-            "download.external_updated"
+            "download.unmatched_updated"
         );
-        let left = |scan: ExternalScan| -> Vec<String> {
-            scan.external.into_iter().map(|t| t.client_id).collect()
+        let left = |scan: UnmatchedScan| -> Vec<String> {
+            scan.torrents.into_iter().map(|t| t.client_id).collect()
         };
-        assert_eq!(left(ctx.service.external_scan()), ["iso-2"]);
-        let rescanned = ctx.service.refresh_external_torrents(None).await;
+        assert_eq!(left(ctx.service.unmatched_scan()), ["iso-2"]);
+        let rescanned = ctx.service.refresh_unmatched_torrents(None).await;
         assert_eq!(left(rescanned), ["iso-2"], "{backend:?}");
     }
 }

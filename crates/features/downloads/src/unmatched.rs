@@ -1,10 +1,12 @@
-//! `Mydia.Downloads.ExternalTorrents` and its `Classifier`: torrents that
-//! live in a download client but do not belong to Mydia.
+//! `Mydia.Downloads.ExternalTorrents` and its `Classifier`: the unmatched
+//! torrents, which are in a download client without a library title.
 //!
-//! Derived on every scan and never written to the database. A torrent
-//! qualifies when it is in a configured torrent client and Mydia has neither a
+//! Derived on every scan and never written to the database. A torrent is
+//! unmatched when it is in a configured torrent client and Mydia has neither a
 //! download row for it (`downloads`) nor imported files carrying its
-//! provenance (`media_files.metadata`). Results are cached in memory and read
+//! provenance (`media_files.metadata`). Being unmatched is a state, not a
+//! failure, and there is one list of them (deviation: Elixir splits it by
+//! what the name parses to and shows the movie and TV releases as issues). Results are cached in memory and read
 //! without I/O; `refresh` scans every client and stores the result.
 
 use std::collections::{HashMap, HashSet};
@@ -26,7 +28,7 @@ use uuid::Uuid;
 use crate::clients::adapter_for;
 use crate::entities::downloads;
 use crate::error::DownloadsError;
-use crate::events::ExternalScanUpdated;
+use crate::events::UnmatchedScanUpdated;
 use crate::external_policy::{self, Decision};
 use crate::history::NewDownload;
 use crate::import_jobs::whole_import_args;
@@ -42,24 +44,13 @@ const MAX_CLIENT_CONCURRENCY: usize = 10;
 /// Suggestions carried per torrent (`Classifier.@max_suggestions`).
 const MAX_SUGGESTIONS: usize = 3;
 
-/// Where an external torrent renders (`ExternalTorrent.kind`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ExternalTorrentKind {
-    /// A parseable movie or TV release from a client whose policy would adopt
-    /// it (the Issues tab).
-    NeedsMatching,
-    /// Anything else (the External tab).
-    External,
-}
-
-/// A torrent sitting in a download client that Mydia does not manage.
+/// A torrent in a download client that Mydia has not matched to a title.
 #[derive(Debug, Clone, PartialEq)]
-pub struct ExternalTorrent {
+pub struct UnmatchedTorrent {
     pub id: String,
     pub client_name: String,
     pub client_id: String,
     pub title: String,
-    pub kind: ExternalTorrentKind,
     pub status: DownloadState,
     pub progress: f64,
     pub size: i64,
@@ -75,15 +66,14 @@ pub struct ExternalTorrent {
 
 /// The result of one pass over the download clients (`ExternalScan`).
 #[derive(Debug, Clone, Default, PartialEq)]
-pub struct ExternalScan {
-    pub needs_matching: Vec<ExternalTorrent>,
-    pub external: Vec<ExternalTorrent>,
+pub struct UnmatchedScan {
+    pub torrents: Vec<UnmatchedTorrent>,
     pub scanned_at: Option<DateTime<Utc>>,
     /// The clients whose listing call errored, by name.
     pub failed_clients: Vec<String>,
 }
 
-impl ExternalScan {
+impl UnmatchedScan {
     /// The scan shown before the first refresh has landed (`scanned_at` nil
     /// means "not scanned yet", not "scanned and found nothing").
     #[must_use]
@@ -151,26 +141,20 @@ pub fn decide_all<S: BuildHasher>(
         .collect()
 }
 
-/// Splits foreign client torrents into those Mydia could match and "not
-/// Mydia's" (`Classifier.classify/2`). Only entries the client's policy would
-/// adopt can reach `needs_matching`.
+/// Describes each unmatched torrent: what its name parses to and the library
+/// titles it may belong to (`Classifier.classify/2`, without its split).
 #[must_use]
-pub fn classify(
+pub fn describe(
     entries: &[(String, DownloadStatus, Decision)],
     pool: &CandidatePool,
     reporter: Option<&Arc<dyn ErrorReporter>>,
-) -> (Vec<ExternalTorrent>, Vec<ExternalTorrent>) {
-    let mut needs_matching = Vec::new();
-    let mut external = Vec::new();
-    for (client_name, status, decision) in entries {
-        let torrent = build(client_name, status, *decision, pool, reporter);
-        if torrent.kind == ExternalTorrentKind::NeedsMatching {
-            needs_matching.push(torrent);
-        } else {
-            external.push(torrent);
-        }
-    }
-    (needs_matching, external)
+) -> Vec<UnmatchedTorrent> {
+    entries
+        .iter()
+        .map(|(client_name, status, decision)| {
+            build(client_name, status, *decision, pool, reporter)
+        })
+        .collect()
 }
 
 fn build(
@@ -179,13 +163,12 @@ fn build(
     decision: Decision,
     pool: &CandidatePool,
     reporter: Option<&Arc<dyn ErrorReporter>>,
-) -> ExternalTorrent {
-    let mut torrent = ExternalTorrent {
+) -> UnmatchedTorrent {
+    let mut torrent = UnmatchedTorrent {
         id: stable_id(client_name, &status.id),
         client_name: client_name.to_owned(),
         client_id: status.id.clone(),
         title: status.name.clone(),
-        kind: ExternalTorrentKind::External,
         status: status.state,
         progress: status.progress,
         size: status.size,
@@ -200,21 +183,12 @@ fn build(
     match parse_release(&status.name) {
         Ok(parsed) if matches!(parsed.r#type, MediaType::Movie | MediaType::TvShow) => {
             torrent.suggestions = suggestions_for(decision, &parsed, pool, reporter);
-            torrent.kind = kind_for(decision);
             torrent.parsed = Some(parsed);
         }
         Ok(parsed) => torrent.parsed = Some(parsed),
         Err(_) => {}
     }
     torrent
-}
-
-fn kind_for(decision: Decision) -> ExternalTorrentKind {
-    if decision == Decision::Adopt {
-        ExternalTorrentKind::NeedsMatching
-    } else {
-        ExternalTorrentKind::External
-    }
 }
 
 /// A category-scoped exclusion still gets suggestions (a manual pull is
@@ -264,8 +238,8 @@ fn suggestions_for(
 impl Downloads {
     /// `ExternalTorrents.get/0`: reads the cached scan and never performs I/O.
     #[must_use]
-    pub fn external_scan(&self) -> ExternalScan {
-        self.external_scan
+    pub fn unmatched_scan(&self) -> UnmatchedScan {
+        self.unmatched_scan
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
@@ -273,35 +247,34 @@ impl Downloads {
 
     /// `ExternalTorrents.put/1`: stores a scan in the cache and tells the open
     /// pages.
-    pub fn put_external_scan(&self, scan: ExternalScan) {
+    pub fn put_unmatched_scan(&self, scan: UnmatchedScan) {
         *self
-            .external_scan
+            .unmatched_scan
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = scan;
-        self.events.publish(ExternalScanUpdated {});
+        self.events.publish(UnmatchedScanUpdated {});
     }
 
     /// Drops one torrent from the cached scan, so it leaves the page without
     /// waiting for the next scan.
-    fn forget_external_torrent(&self, id: &str) {
+    fn forget_unmatched_torrent(&self, id: &str) {
         {
             let mut scan = self
-                .external_scan
+                .unmatched_scan
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            scan.needs_matching.retain(|torrent| torrent.id != id);
-            scan.external.retain(|torrent| torrent.id != id);
+            scan.torrents.retain(|torrent| torrent.id != id);
         }
-        self.events.publish(ExternalScanUpdated {});
+        self.events.publish(UnmatchedScanUpdated {});
     }
 
     /// `Queue.adopt_external_torrent/3`: records a download for a torrent
     /// Mydia did not start and queues its import. The row looks like one
     /// Mydia grabbed, so everything downstream treats it as ordinary work.
     /// A torrent that already has a row is `Conflict("already_tracked")`.
-    pub async fn adopt_external_torrent(
+    pub async fn adopt_unmatched_torrent(
         &self,
-        torrent: &ExternalTorrent,
+        torrent: &UnmatchedTorrent,
         media_item_id: Uuid,
         episode_id: Option<Uuid>,
     ) -> Result<downloads::Model, DownloadsError> {
@@ -322,7 +295,7 @@ impl Downloads {
             })
             .await;
         if let Ok(_) | Err(DownloadsError::Conflict(_)) = &created {
-            self.forget_external_torrent(&torrent.id);
+            self.forget_unmatched_torrent(&torrent.id);
         }
         let download = created?;
         let args = whole_import_args(download.id.0, Some(&torrent.save_path));
@@ -332,47 +305,46 @@ impl Downloads {
 
     /// `Queue.remove_external_torrent/2`: removes a torrent without a download
     /// row from its client. One the client no longer has counts as removed.
-    pub async fn remove_external_torrent(
+    pub async fn remove_unmatched_torrent(
         &self,
-        torrent: &ExternalTorrent,
+        torrent: &UnmatchedTorrent,
         delete_files: bool,
     ) -> Result<(), DownloadsError> {
         self.remove_client_torrent(&torrent.client_name, &torrent.client_id, delete_files)
             .await
             .map_err(|error| DownloadsError::unavailable(error.to_string()))?;
-        self.forget_external_torrent(&torrent.id);
+        self.forget_unmatched_torrent(&torrent.id);
         Ok(())
     }
 
-    /// `ExternalTorrents.find/1`: one torrent by its derived id across both
-    /// lists of the cached scan.
+    /// `ExternalTorrents.find/1`: one torrent of the cached scan by its
+    /// derived id.
     #[must_use]
-    pub fn find_external_torrent(&self, id: &str) -> Option<ExternalTorrent> {
-        let scan = self.external_scan();
-        scan.needs_matching
+    pub fn find_unmatched_torrent(&self, id: &str) -> Option<UnmatchedTorrent> {
+        self.unmatched_scan()
+            .torrents
             .into_iter()
-            .chain(scan.external)
             .find(|torrent| torrent.id == id)
     }
 
     /// `ExternalTorrents.scan/0`: performs the scan without touching the
     /// cache.
-    pub async fn scan_external_torrents(
+    pub async fn scan_unmatched_torrents(
         &self,
         reporter: Option<&Arc<dyn ErrorReporter>>,
-    ) -> ExternalScan {
+    ) -> UnmatchedScan {
         let configs = match self.list_client_configs().await {
             Ok(configs) => configs,
             Err(error) => {
                 tracing::warn!(
                     %error,
-                    "Could not load download client configs for external-torrent scan"
+                    "Could not load download client configs for unmatched-torrent scan"
                 );
-                return ExternalScan::empty();
+                return UnmatchedScan::empty();
             }
         };
         // Every enabled torrent client is listed, including one set to
-        // `ignore`: the External tab is where its torrents stay visible.
+        // `ignore`: its torrents are unmatched too, and can be matched by hand.
         let torrent_clients: Vec<ClientConfig> = configs
             .into_iter()
             .filter(|config| {
@@ -400,7 +372,7 @@ impl Downloads {
             Err(error) => {
                 tracing::warn!(
                     %error,
-                    "Could not check imported torrents for external-torrent scan"
+                    "Could not check imported torrents for unmatched-torrent scan"
                 );
                 HashSet::new()
             }
@@ -409,24 +381,23 @@ impl Downloads {
             !imported.contains(&(client_name.clone(), status.id.clone()))
         });
         let decided = decide_all(entries, &configs_by_name);
-        let (needs_matching, external) = if decided.is_empty() {
-            (Vec::new(), Vec::new())
+        let torrents = if decided.is_empty() {
+            Vec::new()
         } else {
             let pool = match CandidatePool::load(&library, false).await {
                 Ok(pool) => pool,
                 Err(error) => {
                     tracing::warn!(
                         %error,
-                        "Could not load library items for external-torrent scan"
+                        "Could not load library items for unmatched-torrent scan"
                     );
                     CandidatePool::default()
                 }
             };
-            classify(&decided, &pool, reporter)
+            describe(&decided, &pool, reporter)
         };
-        ExternalScan {
-            needs_matching,
-            external,
+        UnmatchedScan {
+            torrents,
             scanned_at: Some(self.now()),
             failed_clients,
         }
@@ -434,12 +405,12 @@ impl Downloads {
 
     /// `ExternalTorrents.refresh/0`: scans every torrent client and stores the
     /// result in the cache.
-    pub async fn refresh_external_torrents(
+    pub async fn refresh_unmatched_torrents(
         &self,
         reporter: Option<&Arc<dyn ErrorReporter>>,
-    ) -> ExternalScan {
-        let scan = self.scan_external_torrents(reporter).await;
-        self.put_external_scan(scan.clone());
+    ) -> UnmatchedScan {
+        let scan = self.scan_unmatched_torrents(reporter).await;
+        self.put_unmatched_scan(scan.clone());
         scan
     }
 }
@@ -646,144 +617,80 @@ mod tests {
         assert_eq!(decided[1].2, Decision::Adopt);
     }
 
+    fn described(name: &str, decision: Decision, pool: &CandidatePool) -> UnmatchedTorrent {
+        let mut torrents = describe(&[entry(name, decision)], pool, None);
+        assert_eq!(torrents.len(), 1, "{name}");
+        torrents.remove(0)
+    }
+
     #[test]
-    fn classify_splits_by_parsed_type_and_policy() {
-        let (needs, external) = classify(
-            &[entry(
+    fn describe_lists_every_torrent_whatever_its_name_or_policy() {
+        let cases = [
+            (
                 "Dune.Part.Two.2024.2160p.WEB-DL.x265-GROUP",
-                Decision::Adopt,
-            )],
-            &empty_pool(),
-            None,
-        );
-        assert_eq!(needs.len(), 1);
-        assert!(external.is_empty());
-        assert_eq!(needs[0].kind, ExternalTorrentKind::NeedsMatching);
-        assert_eq!(needs[0].parsed.as_ref().unwrap().r#type, MediaType::Movie);
-        assert!(!needs[0].excluded_by_policy);
-
-        let (needs, external) = classify(
-            &[entry(
+                Some(MediaType::Movie),
+            ),
+            (
                 "The.Bear.S03E02.1080p.WEB-DL.x264-GROUP",
+                Some(MediaType::TvShow),
+            ),
+            ("ubuntu-24.04-desktop-amd64.iso", Some(MediaType::Unknown)),
+            // A name the validator refuses.
+            ("From.S04E05.1080p.WEB.h264-ETHEL.exe", None),
+        ];
+        for (name, parsed) in cases {
+            for decision in [
                 Decision::Adopt,
-            )],
-            &empty_pool(),
-            None,
-        );
-        assert_eq!(needs.len(), 1);
-        assert!(external.is_empty());
-        assert_eq!(needs[0].parsed.as_ref().unwrap().r#type, MediaType::TvShow);
-    }
-
-    #[test]
-    fn classify_sends_non_media_and_rejected_names_to_external() {
-        let (needs, external) = classify(
-            &[entry("ubuntu-24.04-desktop-amd64.iso", Decision::Adopt)],
-            &empty_pool(),
-            None,
-        );
-        assert!(needs.is_empty());
-        assert_eq!(external.len(), 1);
-        assert_eq!(external[0].kind, ExternalTorrentKind::External);
-        assert!(external[0].suggestions.is_empty());
-
-        let (needs, external) = classify(
-            &[entry(
-                "From.S04E05.1080p.WEB.h264-ETHEL.exe",
-                Decision::Adopt,
-            )],
-            &empty_pool(),
-            None,
-        );
-        assert!(needs.is_empty());
-        assert_eq!(external.len(), 1);
-        assert!(external[0].parsed.is_none());
-        assert!(external[0].suggestions.is_empty());
-    }
-
-    #[test]
-    fn classify_policy_exclusions_are_external_and_flagged() {
-        for decision in [Decision::ExcludedByIgnore, Decision::ExcludedByCategory] {
-            let (needs, external) = classify(
-                &[entry(
-                    "Dune.Part.Two.2024.2160p.WEB-DL.x265-GROUP",
-                    decision,
-                )],
-                &empty_pool(),
-                None,
-            );
-            assert!(needs.is_empty());
-            assert_eq!(external.len(), 1);
-            assert_eq!(external[0].kind, ExternalTorrentKind::External);
-            assert!(external[0].excluded_by_policy);
-            assert!(external[0].parsed.is_some());
-            assert!(external[0].suggestions.is_empty());
+                Decision::ExcludedByCategory,
+                Decision::ExcludedByIgnore,
+            ] {
+                let torrent = described(name, decision, &empty_pool());
+                assert_eq!(torrent.title, name);
+                assert_eq!(torrent.parsed.map(|p| p.r#type), parsed, "{name}");
+                assert_eq!(torrent.excluded_by_policy, decision != Decision::Adopt);
+                assert!(torrent.suggestions.is_empty());
+            }
         }
-
-        // A non-media name from an ignored client is still flagged.
-        let (_, external) = classify(
-            &[entry("ubuntu-24.04.iso", Decision::ExcludedByIgnore)],
-            &empty_pool(),
-            None,
-        );
-        assert!(external[0].excluded_by_policy);
     }
 
     #[test]
-    fn classify_scores_suggestions_except_for_ignored_clients() {
+    fn describe_scores_suggestions_except_for_ignored_clients() {
         let bear = show(Uuid::new_v4(), "The Bear");
         let pool = CandidatePool {
             movies: Vec::new(),
             tv_shows: vec![bear.clone()],
         };
-        let (needs, _) = classify(
-            &[entry(
-                "The.Bear.S03E02.1080p.WEB-DL.x264-GROUP",
-                Decision::Adopt,
-            )],
-            &pool,
-            None,
-        );
-        assert_eq!(needs[0].suggestions[0].media_item_id, bear.id);
-        assert!(needs[0].suggestions[0].confidence > 0.3);
+        let name = "The.Bear.S03E02.1080p.WEB-DL.x264-GROUP";
+        let torrent = described(name, Decision::Adopt, &pool);
+        assert_eq!(torrent.suggestions[0].media_item_id, bear.id);
+        assert!(torrent.suggestions[0].confidence > 0.3);
         assert!(
-            needs[0].suggestions[0]
+            torrent.suggestions[0]
                 .match_reason
                 .starts_with("Title similarity: ")
         );
 
         // A category-scoped exclusion keeps suggestions for a manual pull.
-        let (_, external) = classify(
-            &[entry(
-                "The.Bear.S03E02.1080p.WEB-DL.x264-GROUP",
-                Decision::ExcludedByCategory,
-            )],
-            &pool,
-            None,
-        );
-        assert_eq!(external[0].suggestions[0].media_item_id, bear.id);
+        let torrent = described(name, Decision::ExcludedByCategory, &pool);
+        assert_eq!(torrent.suggestions[0].media_item_id, bear.id);
 
         // An ignored client is not scored.
-        let (_, external) = classify(
-            &[entry(
-                "The.Bear.S03E02.1080p.WEB-DL.x264-GROUP",
-                Decision::ExcludedByIgnore,
-            )],
-            &pool,
-            None,
-        );
-        assert!(external[0].suggestions.is_empty());
+        let torrent = described(name, Decision::ExcludedByIgnore, &pool);
+        assert!(torrent.suggestions.is_empty());
     }
 
     #[test]
-    fn classify_carries_status_fields_and_stable_ids() {
+    fn describe_carries_status_fields_and_stable_ids() {
         let mut first = status("hash-a", "ubuntu-24.04-desktop-amd64.iso");
         first.state = DownloadState::Seeding;
         first.progress = 12.5;
-        first.save_path = "/downloads".to_owned();
-        let entries = vec![("qbit".to_owned(), first.clone(), Decision::Adopt)];
-        let (_, external) = classify(&entries, &empty_pool(), None);
-        let torrent = &external[0];
+        let entries = [
+            ("qbit".to_owned(), first.clone(), Decision::Adopt),
+            // The same client id in two clients gets two different ids.
+            ("transmission".to_owned(), first, Decision::Adopt),
+        ];
+        let torrents = describe(&entries, &empty_pool(), None);
+        let torrent = &torrents[0];
         assert_eq!(torrent.client_name, "qbit");
         assert_eq!(torrent.client_id, "hash-a");
         assert_eq!(torrent.title, "ubuntu-24.04-desktop-amd64.iso");
@@ -792,20 +699,8 @@ mod tests {
         assert_eq!(torrent.size, 1_000_000);
         assert_eq!(torrent.save_path, "/downloads");
         assert_eq!(torrent.id, stable_id("qbit", "hash-a"));
-
-        let (_, again) = classify(&entries, &empty_pool(), None);
-        assert_eq!(again[0].id, torrent.id);
-
-        // The same client id in two clients gets two different ids.
-        let (_, two_clients) = classify(
-            &[
-                ("qbit".to_owned(), first.clone(), Decision::Adopt),
-                ("transmission".to_owned(), first, Decision::Adopt),
-            ],
-            &empty_pool(),
-            None,
-        );
-        assert_ne!(two_clients[0].id, two_clients[1].id);
+        assert_ne!(torrent.id, torrents[1].id);
+        assert_eq!(describe(&entries, &empty_pool(), None)[0].id, torrent.id);
     }
 
     #[test]

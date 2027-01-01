@@ -29,19 +29,9 @@ import {
   stallNotice,
   statusLabel,
   type summaryOf,
-  torrentStatusLabel,
 } from "./format";
 import { HeroIcon } from "./heroIcons";
-import {
-  type DownloadIssue,
-  ISSUE_KINDS,
-  type Issue,
-  type IssueKind,
-  issueKindLabel,
-  slugify,
-  type TorrentIssue,
-} from "./issues";
-import { LibrarySearchForm } from "./LibrarySearchForm";
+import { ISSUE_KINDS, type Issue, type IssueKind, issueKindLabel, slugify } from "./issues";
 import { type QueueSearch, type QueueTab, queuePath, type StatusKey } from "./queueSearch";
 import { chipText, chipTitle } from "./seedingGoal";
 
@@ -1012,11 +1002,14 @@ function UploadedMetric({ download }: { download: DownloadView }) {
   );
 }
 
-const waitsForMatch = (kind: IssueKind) => kind === "needs_matching" || kind === "unresolved";
 const statusClass = (kind: IssueKind) =>
-  waitsForMatch(kind) ? "status-warning" : kind === "missing" ? "status-neutral" : "status-error";
+  kind === "unresolved" ? "status-warning" : kind === "missing" ? "status-neutral" : "status-error";
 const reasonClass = (kind: IssueKind) =>
-  waitsForMatch(kind) ? "text-warning" : kind === "missing" ? "text-base-content/60" : "text-error";
+  kind === "unresolved"
+    ? "text-warning"
+    : kind === "missing"
+      ? "text-base-content/60"
+      : "text-error";
 
 /** `IssueComponents.issue_row/1`. */
 export function IssueRow({
@@ -1033,12 +1026,6 @@ export function IssueRow({
   onApplyMapping,
   applyingMapping,
   onDismiss,
-  canEdit,
-  searchOpen,
-  matching,
-  onToggleSearch,
-  onMatch,
-  onRemoveTorrent,
 }: {
   issue: Issue;
   clientUrl: string | undefined;
@@ -1053,12 +1040,6 @@ export function IssueRow({
   onApplyMapping?: () => void;
   applyingMapping?: boolean;
   onDismiss: () => void;
-  canEdit: boolean;
-  searchOpen: boolean;
-  matching: boolean;
-  onToggleSearch: () => void;
-  onMatch: (mediaItemId: string) => void;
-  onRemoveTorrent: () => void;
 }) {
   const t = useT();
   const kindLabel = issueKindLabel(t, issue.kind);
@@ -1067,9 +1048,7 @@ export function IssueRow({
       id={`issues-${issue.id}`}
       className="list-row items-center gap-3 px-3 sm:px-4 py-2.5 hover:bg-base-300/40 transition-colors"
     >
-      {issue.kind !== "needs_matching" && (
-        <SelectBox selectionMode={selectionMode} checked={selected} onToggle={onToggleSelect} />
-      )}
+      <SelectBox selectionMode={selectionMode} checked={selected} onToggle={onToggleSelect} />
       <div className="list-col-grow min-w-0">
         <div className="flex items-center gap-2 min-w-0">
           {/** biome-ignore lint/a11y/useAriaPropsSupportedByRole: mirrors Elixir markup (UI parity) */}
@@ -1089,20 +1068,14 @@ export function IssueRow({
             <span className="font-medium text-sm truncate min-w-0">{issue.title}</span>
           )}
         </div>
-        {issue.kind !== "needs_matching" ? (
-          <button
-            id={`issue-open-${issue.id}`}
-            type="button"
-            onClick={onOpen}
-            className="block max-w-full truncate text-left text-xs text-base-content/40 hover:text-base-content/70 cursor-pointer transition-colors max-sm:min-h-6"
-          >
-            {issue.subtitle ?? t("Details")}
-          </button>
-        ) : (
-          issue.subtitle && (
-            <div className="truncate text-xs text-base-content/40">{issue.subtitle}</div>
-          )
-        )}
+        <button
+          id={`issue-open-${issue.id}`}
+          type="button"
+          onClick={onOpen}
+          className="block max-w-full truncate text-left text-xs text-base-content/40 hover:text-base-content/70 cursor-pointer transition-colors max-sm:min-h-6"
+        >
+          {issue.subtitle ?? t("Details")}
+        </button>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-xs min-w-0">
           <span
             className={`truncate min-w-0 basis-full sm:basis-auto sm:flex-1 ${reasonClass(issue.kind)}`}
@@ -1126,118 +1099,30 @@ export function IssueRow({
               )}
             </>
           )}
-          {issue.kind === "needs_matching" && (
-            <>
-              <span className="badge badge-xs badge-ghost">
-                {torrentStatusLabel(t, issue.torrent.status)}
-              </span>
-              {["downloading", "seeding"].includes(issue.torrent.status) && (
-                <span className="shrink-0 tabular-nums text-base-content/60">
-                  {formatProgress(issue.torrent.progress)}%
-                </span>
-              )}
-            </>
-          )}
           {issue.client && (
             <ClientChip id={`issue-client-${issue.id}`} name={issue.client} url={clientUrl} />
           )}
         </div>
-        {issue.kind === "needs_matching" && searchOpen && (
-          <TorrentMatcher issue={issue} matching={matching} onMatch={onMatch} />
-        )}
       </div>
       <div className="flex items-center gap-1 shrink-0 max-sm:row-start-2 max-sm:col-span-full max-sm:justify-end max-sm:-mt-2">
-        {issue.kind !== "needs_matching" ? (
-          <>
-            <PrimaryAction
-              issue={issue}
-              onMatchFiles={onMatchFiles}
-              onRetryImport={onRetryImport}
-              onRetryDownload={onRetryDownload}
-              onRetryRemoval={onRetryRemoval}
-              onApplyMapping={onApplyMapping}
-              applyingMapping={applyingMapping}
-              onDismiss={onDismiss}
-            />
-            <IssueMenu
-              issue={issue}
-              onOpen={onOpen}
-              onMatchFiles={onMatchFiles}
-              onDismiss={onDismiss}
-            />
-          </>
-        ) : (
-          canEdit && (
-            <>
-              <button
-                id={`issue-match-${issue.id}`}
-                type="button"
-                className="btn btn-sm btn-outline"
-                aria-expanded={searchOpen}
-                onClick={onToggleSearch}
-              >
-                <HeroIcon name="magnifying-glass" className="size-4" />
-                <span className="hidden sm:inline">{t("Match…")}</span>
-              </button>
-              <button
-                id={`issue-remove-torrent-${issue.id}`}
-                type="button"
-                className="btn btn-sm btn-ghost btn-square text-error"
-                title={t("Remove from client")}
-                aria-label={t("Remove from client")}
-                onClick={onRemoveTorrent}
-              >
-                <HeroIcon name="trash" className="size-4" />
-              </button>
-            </>
-          )
-        )}
+        <PrimaryAction
+          issue={issue}
+          onMatchFiles={onMatchFiles}
+          onRetryImport={onRetryImport}
+          onRetryDownload={onRetryDownload}
+          onRetryRemoval={onRetryRemoval}
+          onApplyMapping={onApplyMapping}
+          applyingMapping={applyingMapping}
+          onDismiss={onDismiss}
+        />
+        <IssueMenu
+          issue={issue}
+          onOpen={onOpen}
+          onMatchFiles={onMatchFiles}
+          onDismiss={onDismiss}
+        />
       </div>
     </li>
-  );
-}
-
-/** The library titles a torrent may belong to, and a search for any other. */
-function TorrentMatcher({
-  issue: { torrent },
-  matching,
-  onMatch,
-}: {
-  issue: TorrentIssue;
-  matching: boolean;
-  onMatch: (mediaItemId: string) => void;
-}) {
-  const t = useT();
-  return (
-    <>
-      {torrent.suggestions.length > 0 && (
-        <div className="mt-2">
-          <span className="text-xs text-base-content/60 mb-1 block">{t("Suggestions:")}</span>
-          <div className="flex flex-wrap gap-2">
-            {torrent.suggestions.map((suggestion) => (
-              <button
-                key={suggestion.media_item_id}
-                id={`adopt-${torrent.id}-${suggestion.media_item_id}`}
-                type="button"
-                className="btn btn-xs btn-outline btn-primary h-auto min-h-6 max-w-full whitespace-normal text-left"
-                disabled={matching}
-                onClick={() => onMatch(suggestion.media_item_id)}
-              >
-                <span className="line-clamp-2 min-w-0 break-words">{suggestion.title}</span>
-                <span className="badge badge-xs ml-1 shrink-0">
-                  {Math.round(suggestion.confidence * 100)}%
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-      <LibrarySearchForm
-        id={torrent.id}
-        disabled={matching}
-        onSelect={(item) => onMatch(item.id)}
-      />
-    </>
   );
 }
 
@@ -1251,7 +1136,7 @@ function PrimaryAction({
   applyingMapping,
   onDismiss,
 }: {
-  issue: DownloadIssue;
+  issue: Issue;
   onMatchFiles: () => void;
   onRetryImport: () => void;
   onRetryDownload: () => void;
@@ -1357,7 +1242,7 @@ function IssueMenu({
   onMatchFiles,
   onDismiss,
 }: {
-  issue: DownloadIssue;
+  issue: Issue;
   onOpen: () => void;
   onMatchFiles: () => void;
   onDismiss: () => void;

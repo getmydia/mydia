@@ -1039,7 +1039,7 @@ function ClientForm({
             </h4>
             <p className="text-xs text-base-content/50">
               {t(
-                "What Mydia does with torrents already in this client that it did not add. Anything Mydia does not adopt stays visible under Downloads, External, where you can match it by hand.",
+                "What Mydia does with torrents already in this client that it did not add. Anything Mydia does not adopt stays visible under Downloads, Unmatched, where you can match it by hand.",
               )}
             </p>
             <label htmlFor="download-client-external-torrents" className="label-text mb-1 block">

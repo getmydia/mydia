@@ -267,9 +267,17 @@ These fields appear when adding or editing a client in the Admin UI. Not every f
 | Watch Folder, Completed Folder | Blackhole only, both required | `/downloads/watch` |
 | Priority | Client priority | `1` |
 | Download Directory | The shared folder the client saves in, or where Mydia saves files it fetches (debrid, seedbox). [It does not change where the client saves](../how-to/connect-download-client.md#download-directory) | `/downloads` |
-| External torrents | How Mydia treats torrents it did not add (qBittorrent, Transmission, rqbit) | - |
+| External torrents | How Mydia treats torrents it did not add (qBittorrent, Transmission, rqbit). The ones it does not match are listed under [Unmatched](#unmatched-torrents) | - |
 | Remove After Import | Remove the download from the client once it is imported. [Torrents may seed first](../how-to/connect-download-client.md#remove-after-import) | `false` |
 | Stalled timeout | Minutes without progress before a download is flagged as stalled | `60` |
+
+## Unmatched Torrents
+
+The **Unmatched** tab of the Downloads page lists the torrents in qBittorrent, Transmission and rqbit that are not matched to a title in your library, whether you added them to the client yourself or Mydia could not tell what they are. Nothing is wrong with them, and nothing is imported from one until it is matched.
+
+Mydia looks at them every 2 minutes. When a torrent clearly belongs to a title in your library, Mydia matches and imports it by itself, unless the client's **External torrents** setting says otherwise. Torrents that may belong to a title are listed first. To match one by hand, select **Match…**, then pick a suggestion or search your library.
+
+The **Issues** tab is for downloads that have a title but went wrong, such as a failed download or import.
 
 ## Seeding After Import
 

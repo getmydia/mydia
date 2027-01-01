@@ -4683,7 +4683,7 @@ msgid "Could not reach the server. Check your connection and try again."
 msgstr ""
 
 #: web/src/features/downloads/DownloadsPage.tsx
-#: web/src/features/downloads/ExternalTab.tsx
+#: web/src/features/downloads/UnmatchedTab.tsx
 msgid "Could not read %{clients}. This list may be incomplete."
 msgstr ""
 
@@ -6643,10 +6643,6 @@ msgstr ""
 
 #: web/src/features/media_servers/ServerFormModal.tsx
 msgid "Export only (Mydia → server)"
-msgstr ""
-
-#: web/src/features/downloads/DownloadsPage.tsx
-msgid "External"
 msgstr ""
 
 #: web/src/features/settings/ProxySection.tsx
@@ -9153,7 +9149,7 @@ msgstr ""
 msgid "Matched in description"
 msgstr ""
 
-#: web/src/features/downloads/QueueParts.tsx
+#: web/src/features/downloads/UnmatchedTab.tsx
 msgid "Match…"
 msgstr ""
 
@@ -9788,6 +9784,10 @@ msgstr ""
 msgid "Mydia is removing the download and will search again."
 msgstr ""
 
+#: web/src/features/downloads/DownloadsPage.tsx
+msgid "Mydia looks for unmatched torrents every 2 minutes."
+msgstr ""
+
 #: web/src/features/indexers/manualSearch/FileChoiceDialog.tsx
 msgid "Mydia picked %{count} of %{total} file"
 msgid_plural "Mydia picked %{count} of %{total} files"
@@ -9891,10 +9891,6 @@ msgstr ""
 
 #: web/src/features/indexers/presentation.ts
 msgid "Needs login"
-msgstr ""
-
-#: web/src/features/downloads/issues.ts
-msgid "Needs matching"
 msgstr ""
 
 #: web/src/features/plugins/IntegrationsPage.tsx
@@ -10362,10 +10358,6 @@ msgstr ""
 msgid "No library indexers."
 msgstr ""
 
-#: web/src/features/downloads/issues.ts
-msgid "No library match"
-msgstr ""
-
 #: web/src/features/settings/LibraryPathsPage.tsx
 msgid "No library paths configured yet. Add a media directory to get started."
 msgstr ""
@@ -10727,12 +10719,16 @@ msgstr ""
 msgid "Not added"
 msgstr ""
 
-#: web/src/features/downloads/ExternalTab.tsx
+#: web/src/features/downloads/UnmatchedTab.tsx
 msgid "Not adopted by client setting"
 msgstr ""
 
 #: web/src/features/library/AdminDuplicatesPage.tsx
 msgid "Not analyzed"
+msgstr ""
+
+#: web/src/features/downloads/DownloadsPage.tsx
+msgid "Not checked yet"
 msgstr ""
 
 #: web/src/features/settings/VpnSection.tsx
@@ -10931,7 +10927,7 @@ msgid "Nothing to trash"
 msgstr ""
 
 #: web/src/features/downloads/DownloadsPage.tsx
-msgid "Nothing unmanaged"
+msgid "Nothing unmatched"
 msgstr ""
 
 #: web/src/features/plugins/PluginActivityPage.tsx
@@ -11392,7 +11388,7 @@ msgstr ""
 msgid "Parked from this title"
 msgstr ""
 
-#: web/src/features/downloads/issues.ts
+#: web/src/features/downloads/UnmatchedTab.tsx
 msgid "Parsed: %{title}"
 msgstr ""
 
@@ -12906,6 +12902,10 @@ msgstr ""
 msgid "Remove %{title} from the download client and clear it from Mydia?"
 msgstr ""
 
+#: web/src/features/downloads/DownloadsPage.tsx
+msgid "Remove %{title} from the download client?"
+msgstr ""
+
 #: web/src/features/downloads/AdminClientsPage.tsx
 #: web/src/features/downloads/BuiltInForm.tsx
 msgid "Remove After Import"
@@ -12964,7 +12964,7 @@ msgid "Remove from Library"
 msgstr ""
 
 #: web/src/features/downloads/DownloadsPage.tsx
-#: web/src/features/downloads/QueueParts.tsx
+#: web/src/features/downloads/UnmatchedTab.tsx
 msgid "Remove from client"
 msgstr ""
 
@@ -13320,7 +13320,7 @@ msgstr ""
 msgid "Res:"
 msgstr ""
 
-#: web/src/features/downloads/ExternalTab.tsx
+#: web/src/features/downloads/UnmatchedTab.tsx
 #: web/src/features/subtitles/SubtitleManager.tsx
 msgid "Rescan"
 msgstr ""
@@ -14193,10 +14193,6 @@ msgstr ""
 
 #: web/src/features/indexers/SearchPage.tsx
 msgid "Search for movies, TV shows, or specific releases..."
-msgstr ""
-
-#: web/src/features/downloads/ExternalTab.tsx
-msgid "Search library to match"
 msgstr ""
 
 #: web/src/features/downloads/LibrarySearchForm.tsx
@@ -15192,7 +15188,7 @@ msgid "Some downloads are stalled"
 msgstr ""
 
 #: web/src/features/downloads/issues.ts
-msgid "Some files could not be matched"
+msgid "Some files could not be imported: no episode matches them"
 msgstr ""
 
 #: web/src/features/library/detail/SeasonOrder.tsx
@@ -15566,7 +15562,7 @@ msgstr ""
 msgid "Suggestions on each person's Home page"
 msgstr ""
 
-#: web/src/features/downloads/QueueParts.tsx
+#: web/src/features/downloads/UnmatchedTab.tsx
 msgid "Suggestions:"
 msgstr ""
 
@@ -16476,7 +16472,7 @@ msgstr ""
 msgid "This client uses the legacy single category %{category} for all content types. Saving will migrate it to per-content-type categories below."
 msgstr ""
 
-#: web/src/features/downloads/ExternalTab.tsx
+#: web/src/features/downloads/UnmatchedTab.tsx
 msgid "This client's External torrents setting tells Mydia not to adopt it"
 msgstr ""
 
@@ -16911,12 +16907,12 @@ msgstr ""
 msgid "Torrents and the outbound proxy can then go through it. Choose what uses it in the built-in client's settings and the outbound proxy row."
 msgstr ""
 
-#: web/src/features/downloads/DownloadsPage.tsx
-msgid "Torrents in your clients that Mydia does not manage will appear here"
+#: web/src/features/downloads/UnmatchedTab.tsx
+msgid "Torrents in your download clients that are not matched to a title in your library. Nothing is imported from a torrent until it is matched."
 msgstr ""
 
-#: web/src/features/downloads/ExternalTab.tsx
-msgid "Torrents in your download clients that Mydia does not manage. They are not tracked and nothing is imported from them."
+#: web/src/features/downloads/DownloadsPage.tsx
+msgid "Torrents in your download clients without a title in your library will appear here"
 msgstr ""
 
 #: web/src/features/downloads/BuiltInForm.tsx
@@ -17467,6 +17463,10 @@ msgstr ""
 
 #: web/src/features/accounts/ProfilePasskeys.tsx
 msgid "Unlink SSO from your account?"
+msgstr ""
+
+#: web/src/features/downloads/DownloadsPage.tsx
+msgid "Unmatched"
 msgstr ""
 
 #: web/src/features/library/PosterCard.tsx
@@ -18138,7 +18138,7 @@ msgid "Western animation, movies and series, out of Movies and TV."
 msgstr ""
 
 #: web/src/features/downloads/AdminClientsPage.tsx
-msgid "What Mydia does with torrents already in this client that it did not add. Anything Mydia does not adopt stays visible under Downloads, External, where you can match it by hand."
+msgid "What Mydia does with torrents already in this client that it did not add. Anything Mydia does not adopt stays visible under Downloads, Unmatched, where you can match it by hand."
 msgstr ""
 
 #: web/src/features/plugins/PluginSettingsModal.tsx
