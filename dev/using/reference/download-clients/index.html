@@ -2098,6 +2098,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#unmatched-torrents" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Unmatched Torrents
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#seeding-after-import" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3906,6 +3917,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#unmatched-torrents" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Unmatched Torrents
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#seeding-after-import" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4355,7 +4377,7 @@ process left behind when gluetun restarts.</p>
 </tr>
 <tr>
 <td>External torrents</td>
-<td>How Mydia treats torrents it did not add (qBittorrent, Transmission, rqbit)</td>
+<td>How Mydia treats torrents it did not add (qBittorrent, Transmission, rqbit). The ones it does not match are listed under <a href="#unmatched-torrents">Unmatched</a></td>
 <td>-</td>
 </tr>
 <tr>
@@ -4370,6 +4392,10 @@ process left behind when gluetun restarts.</p>
 </tr>
 </tbody>
 </table>
+<h2 id="unmatched-torrents">Unmatched Torrents</h2>
+<p>The <strong>Unmatched</strong> tab of the Downloads page lists the torrents in qBittorrent, Transmission and rqbit that are not matched to a title in your library, whether you added them to the client yourself or Mydia could not tell what they are. Nothing is wrong with them, and nothing is imported from one until it is matched.</p>
+<p>Mydia looks at them every 2 minutes. When a torrent clearly belongs to a title in your library, Mydia matches and imports it by itself, unless the client's <strong>External torrents</strong> setting says otherwise. Torrents that may belong to a title are listed first. To match one by hand, select <strong>Match…</strong>, then pick a suggestion or search your library.</p>
+<p>The <strong>Issues</strong> tab is for downloads that have a title but went wrong, such as a failed download or import.</p>
 <h2 id="seeding-after-import">Seeding After Import</h2>
 <p>The <strong>Imported</strong> view of the Downloads page lists every imported download that is still in a client, and the number on its button is how many there are. Finished Usenet downloads that their client still holds are listed too. Delete the ones you no longer need from there, or remove them all from their clients with <strong>Clear completed</strong> in the <strong>More actions</strong> menu. A download leaves the view once its client no longer has it, and <strong>Activity</strong> shows its import for 90 days.</p>
 <p>Each torrent is labelled <strong>Seeding</strong> or <strong>Paused</strong>, and the view can show only one of the two. <strong>Pause seeding</strong> stops the upload and keeps the torrent and its files, and <strong>Resume seeding</strong> starts it again.</p>
