@@ -512,40 +512,68 @@ class _SubtitleTrackSelectorSheetState
   Widget _buildResults(BuildContext context) {
     final outcome =
         _outcome ?? const SubtitleSearchOutcome(results: [], providers: []);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: TextButton.icon(
-            onPressed: () => setState(() => _mode = _SheetMode.tracks),
-            icon: const Icon(Icons.arrow_back, size: 18),
-            label: Text(context.l10n.subtitleBackToTracks),
-            style: TextButton.styleFrom(
-              foregroundColor: context.palette.textSecondary,
+    final buttonStyle = TextButton.styleFrom(
+      foregroundColor: context.palette.textSecondary,
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              children: [
+                TextButton.icon(
+                  onPressed: () => setState(() => _mode = _SheetMode.tracks),
+                  icon: const Icon(Icons.arrow_back, size: 18),
+                  label: Text(context.l10n.subtitleBackToTracks),
+                  style: buttonStyle,
+                ),
+                TextButton.icon(
+                  onPressed: () =>
+                      setState(() => _showAllLanguages = !_showAllLanguages),
+                  icon: Icon(
+                    _showAllLanguages ? Icons.expand_less : Icons.expand_more,
+                    size: 18,
+                  ),
+                  label: Text(
+                    _showAllLanguages
+                        ? context.l10n.subtitleSearchFewerLanguages
+                        : context.l10n.subtitleSearchMoreLanguages,
+                  ),
+                  style: buttonStyle,
+                ),
+              ],
             ),
           ),
-        ),
-        _buildLanguageChips(),
-        if (_error != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-            child: Text(
-              _error!,
-              style: const TextStyle(color: AppColors.warningText),
+          // Every language together is taller than a phone's sheet, so the
+          // chips scroll on their own and leave room for the results.
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: constraints.maxHeight * 0.4),
+            child: _buildLanguageChips(),
+          ),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+              child: Text(
+                _error!,
+                style: const TextStyle(color: AppColors.warningText),
+              ),
+            ),
+          const SizedBox(height: 12),
+          Flexible(
+            child: SubtitleSearchResults(
+              results: outcome.results,
+              providers: outcome.providers,
+              languages: _languages,
+              onSelect: _download,
             ),
           ),
-        const SizedBox(height: 12),
-        Flexible(
-          child: SubtitleSearchResults(
-            results: outcome.results,
-            providers: outcome.providers,
-            languages: _languages,
-            onSelect: _download,
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -560,53 +588,21 @@ class _SubtitleTrackSelectorSheetState
       if (_showAllLanguages) ...SubtitleCandidate.moreSearchLanguages,
       ..._languages,
     };
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Every language together is taller than a phone's sheet, so the
-        // chips scroll on their own and leave room for the results.
-        ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(context).height * 0.35,
-          ),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final code in codes)
-                  _LanguageChip(
-                    key: ValueKey('language-chip-$code'),
-                    code: code,
-                    isSelected: _languages.contains(code),
-                    onTap: () => _toggleLanguage(code),
-                  ),
-              ],
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final code in codes)
+            _LanguageChip(
+              key: ValueKey('language-chip-$code'),
+              code: code,
+              isSelected: _languages.contains(code),
+              onTap: () => _toggleLanguage(code),
             ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: TextButton.icon(
-            onPressed: () =>
-                setState(() => _showAllLanguages = !_showAllLanguages),
-            icon: Icon(
-              _showAllLanguages ? Icons.expand_less : Icons.expand_more,
-              size: 18,
-            ),
-            label: Text(
-              _showAllLanguages
-                  ? context.l10n.subtitleSearchFewerLanguages
-                  : context.l10n.subtitleSearchMoreLanguages,
-            ),
-            style: TextButton.styleFrom(
-              foregroundColor: context.palette.textSecondary,
-            ),
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

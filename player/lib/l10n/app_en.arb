@@ -1121,7 +1121,7 @@
   "commonReset": "Reset",
   "@commonReset": {"description": "Button that puts a value or a layout back to its default."},
   "subtitleSearchMoreLanguages": "More languages",
-  "@subtitleSearchMoreLanguages": {"description": "Button under the language chips of the online subtitle search that shows every other language."},
+  "@subtitleSearchMoreLanguages": {"description": "Button above the language chips of the online subtitle search that shows every other language."},
   "subtitleSearchFewerLanguages": "Fewer languages",
   "@subtitleSearchFewerLanguages": {"description": "The same button once every language is shown; hides the less common ones again."},
   "subtitleSearchNoResults": "No subtitles found for {languages}. Try adding another language.",
