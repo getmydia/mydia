@@ -270,6 +270,14 @@ msgid "Mydia already has a subtitle with identical content for this file"
 msgstr "Mydia ya tiene un subtítulo con contenido idéntico para este archivo"
 
 #: web/src/i18n/serverMessageList.ts
+msgid "Mydia is already up to date"
+msgstr "Mydia ya está actualizado"
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Mydia may not replace its own program file: update it the way it was installed"
+msgstr "Mydia no tiene permiso para reemplazar su propio archivo de programa: actualízalo de la misma forma en que se instaló"
+
+#: web/src/i18n/serverMessageList.ts
 msgid ""
 "Mydia was busy with other searches and did not ask the tracker. Try again."
 msgstr ""
@@ -655,6 +663,10 @@ msgid "already has a rule"
 msgstr "ya tiene una regla"
 
 #: web/src/i18n/serverMessageList.ts
+msgid "another update is already running"
+msgstr "ya hay otra actualización en curso"
+
+#: web/src/i18n/serverMessageList.ts
 msgid "are still associated with this entry"
 msgstr "todavía están asociados a esta entrada"
 
@@ -674,12 +686,20 @@ msgid "color-scheme must be `light` or `dark`, got %{value}."
 msgstr "color-scheme debe ser `light` o `dark`, pero es %{value}."
 
 #: web/src/i18n/serverMessageList.ts
+msgid "could not replace the program: %{reason}"
+msgstr "no se pudo reemplazar el programa: %{reason}"
+
+#: web/src/i18n/serverMessageList.ts
 msgid "does not exist"
 msgstr "no existe"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "does not match confirmation"
 msgstr "no coincide con la confirmación"
+
+#: web/src/i18n/serverMessageList.ts
+msgid "download failed: %{reason}"
+msgstr "la descarga falló: %{reason}"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "either TMDB ID, TVDB ID, or IMDB ID must be provided"
@@ -948,6 +968,10 @@ msgid "that poster cannot be used"
 msgstr "ese póster no se puede usar"
 
 #: web/src/i18n/serverMessageList.ts
+msgid "the downloaded release is not usable: %{reason}"
+msgstr "la versión descargada no se puede usar: %{reason}"
+
+#: web/src/i18n/serverMessageList.ts
 msgid "the file is being imported or deleted"
 msgstr "el archivo se está importando o eliminando"
 
@@ -960,12 +984,28 @@ msgid "the image is larger than 10 MB"
 msgstr "la imagen supera los 10 MB"
 
 #: web/src/i18n/serverMessageList.ts
+msgid "the new version does not run on this machine: %{reason}"
+msgstr "la nueva versión no funciona en este equipo: %{reason}"
+
+#: web/src/i18n/serverMessageList.ts
+msgid "the new version is installed, but Mydia did not restart: restart it yourself"
+msgstr "la nueva versión está instalada, pero Mydia no se reinició: reinícialo manualmente"
+
+#: web/src/i18n/serverMessageList.ts
 msgid "the outbound proxy is unavailable"
 msgstr "el proxy de salida no está disponible"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "the p2p node is not ready"
 msgstr "el nodo p2p no está listo"
+
+#: web/src/i18n/serverMessageList.ts
+msgid "the release has no checksum for %{file}"
+msgstr "la versión no incluye una suma de comprobación para %{file}"
+
+#: web/src/i18n/serverMessageList.ts
+msgid "the update service did not answer: see `journalctl -u mydia-update`"
+msgstr "el servicio de actualización no respondió: consulta `journalctl -u mydia-update`"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "this download was already imported"

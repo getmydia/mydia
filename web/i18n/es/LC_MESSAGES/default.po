@@ -4779,6 +4779,10 @@ msgstr "No se pudo iniciar la conexión. Inténtalo de nuevo."
 msgid "Could not start the re-sync."
 msgstr "No se pudo iniciar la resincronización."
 
+#: web/src/features/system/StatusPage.tsx
+msgid "Could not start the update"
+msgstr "No se pudo iniciar la actualización"
+
 #: web/src/features/metadata/titles.tsx
 msgid "Could not submit the request. Please try again."
 msgstr "No se pudo enviar la solicitud. Inténtalo de nuevo."
@@ -5469,6 +5473,7 @@ msgstr "Descripción"
 msgid "Deselect all"
 msgstr "Deseleccionar todo"
 
+#: web/src/features/downloads/HistoryTab.tsx
 #: web/src/features/downloads/QueueParts.tsx
 #: web/src/features/library/home/Hero.tsx
 #: web/src/features/plugins/PluginRow.tsx
@@ -5924,6 +5929,10 @@ msgid "Downloading %{count} episode"
 msgid_plural "Downloading %{count} episodes"
 msgstr[0] "Descargando %{count} episodio"
 msgstr[1] "Descargando %{count} episodios"
+
+#: web/src/features/system/StatusPage.tsx
+msgid "Downloading and installing the new version. Mydia restarts when it is done."
+msgstr "Descargando e instalando la nueva versión. Mydia se reiniciará al terminar."
 
 #: web/src/features/indexers/EngineSection.tsx
 msgid "Downloading the Prowlarr-based engine"
@@ -6507,6 +6516,10 @@ msgstr "Todas las asignaciones de usuarios de este servidor estaban en pausa, as
 #: web/src/features/settings/SmartSpaceCard.tsx
 msgid "Everyone who started the show"
 msgstr "Todos los que empezaron la serie"
+
+#: web/src/features/downloads/DownloadsPage.tsx
+msgid "Everything Mydia imports from a download client will be listed here"
+msgstr "Aquí aparecerá todo lo que Mydia importe de un cliente de descargas"
 
 #: web/src/features/import_lists/ImportListItemsModal.tsx
 msgid "Everything on this list is already in your library."
@@ -7306,6 +7319,11 @@ msgstr "Termina de iniciar sesión en la ventana que se abrió."
 msgid "Finished"
 msgstr "Terminado"
 
+#: web/src/features/downloads/HistoryTab.tsx
+msgctxt "download"
+msgid "Finished"
+msgstr "Terminada"
+
 #: web/src/features/plugins/PluginLogsModal.tsx
 msgid "Fires a synthetic event so you can confirm the plugin works without waiting for real media. Watch the Activity tab for the resulting log lines."
 msgstr "Lanza un evento sintético para que confirmes que el complemento funciona sin esperar a contenido real. Mira la pestaña Actividad para ver las líneas de registro resultantes."
@@ -7752,6 +7770,7 @@ msgstr "Destacados"
 msgid "Highly Rated"
 msgstr "Muy valoradas"
 
+#: web/src/features/downloads/DownloadsPage.tsx
 #: web/src/features/library/detail/HistoryRail.tsx
 msgid "History"
 msgstr "Historial"
@@ -7985,6 +8004,10 @@ msgstr "Importar selección"
 msgid "Import theme"
 msgstr "Importar tema"
 
+#: web/src/features/downloads/HistoryTab.tsx
+msgid "Imported"
+msgstr "Importada"
+
 #: web/src/features/downloads/DetailDrawer.tsx
 #: web/src/features/downloads/DownloadsPage.tsx
 #: web/src/features/downloads/QueueParts.tsx
@@ -8049,6 +8072,11 @@ msgstr "En 90 días"
 msgid "In cinemas"
 msgstr "En cines"
 
+#: web/src/features/downloads/HistoryTab.tsx
+msgctxt "download"
+msgid "In client"
+msgstr "En el cliente"
+
 #: web/src/features/import_lists/labels.ts
 #: web/src/features/library/home/TrendingRail.tsx
 #: web/src/features/metadata/DiscoverParts.tsx
@@ -8096,6 +8124,7 @@ msgid "Includes hearing impaired captions"
 msgstr "Incluye subtítulos para sordos"
 
 #: web/src/features/downloads/AdminReleaseBlacklistPage.tsx
+#: web/src/features/downloads/HistoryTab.tsx
 #: web/src/features/indexers/manualSearch/FilterControls.tsx
 #: web/src/features/indexers/manualSearch/Results.tsx
 msgid "Indexer"
@@ -8175,6 +8204,10 @@ msgstr "Instalar"
 msgid "Install %{name}"
 msgstr "Instalar %{name}"
 
+#: web/src/features/settings/SettingsPage.tsx
+msgid "Install a newer release as soon as the update check finds one and nothing is playing, then restart Mydia. Needs Check for updates. Only for a server installed from a download: a Docker image or a package is updated from outside. An update can change the database so that the version before it no longer opens it, so keep backups."
+msgstr "Instala una versión más reciente en cuanto la búsqueda de actualizaciones la encuentre y no se esté reproduciendo nada, y después reinicia Mydia. Requiere Buscar actualizaciones. Solo para un servidor instalado desde una descarga: una imagen de Docker o un paquete se actualizan desde fuera. Una actualización puede cambiar la base de datos de modo que la versión anterior ya no pueda abrirla, así que guarda copias de seguridad."
+
 #: web/src/features/plugins/SideloadModal.tsx
 #: web/src/features/plugins/SourcesCard.tsx
 msgid "Install from file"
@@ -8187,6 +8220,10 @@ msgstr "Instalar versión de la tienda"
 #: web/src/features/remote_access/DevicesPage.tsx
 msgid "Install the Mydia player, then connect it with a pairing code above."
 msgstr "Instala el reproductor de Mydia y conéctalo con un código de vinculación de arriba."
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Install updates automatically"
+msgstr "Instalar actualizaciones automáticamente"
 
 #: web/src/features/plugins/AdminPluginsPage.tsx
 msgid "Installed"
@@ -8243,6 +8280,10 @@ msgstr "Reglas inteligentes no válidas: %{errors}"
 #: web/src/features/accounts/messages.ts
 msgid "Invalid username or password"
 msgstr "Nombre de usuario o contraseña no válidos"
+
+#: web/src/features/downloads/DownloadsPage.tsx
+msgid "Issue dismissed"
+msgstr "Problema descartado"
 
 #: web/src/features/downloads/DownloadsPage.tsx
 msgid "Issues"
@@ -8792,6 +8833,7 @@ msgstr "Listas que añaden contenido automáticamente"
 msgid "Load More"
 msgstr "Cargar más"
 
+#: web/src/features/downloads/HistoryTab.tsx
 #: web/src/features/system/ActivityPage.tsx
 msgid "Load more"
 msgstr "Cargar más"
@@ -9687,6 +9729,10 @@ msgstr "Mi colección"
 msgid "My Requests"
 msgstr "Mis solicitudes"
 
+#: web/src/features/system/StatusPage.tsx
+msgid "Mydia %{version} is available"
+msgstr "Mydia %{version} está disponible"
+
 #: web/src/features/downloads/DetailDrawer.tsx
 msgid "Mydia can't see the download client's path. This usually means its volume isn't mounted into the Mydia container at the same path."
 msgstr "Mydia no puede ver la ruta del cliente de descargas. Normalmente significa que su volumen no está montado en el contenedor de Mydia en la misma ruta."
@@ -10213,6 +10259,10 @@ msgstr "No hay listas de importación configuradas. Activa un preajuste arriba o
 #: web/src/features/downloads/DownloadsPage.tsx
 msgid "No imported downloads"
 msgstr "Sin descargas importadas"
+
+#: web/src/features/downloads/DownloadsPage.tsx
+msgid "No imports yet"
+msgstr "Aún no hay importaciones"
 
 #: web/src/features/indexers/AdminIndexersPage.tsx
 msgid "No indexer connections."
@@ -12381,6 +12431,7 @@ msgstr "No se pudo volver a asociar: la biblioteca del archivo importado ya no e
 msgid "Re-match queued — the file will be moved and relinked."
 msgstr "Nueva asociación en cola: el archivo se moverá y se volverá a vincular."
 
+#: web/src/features/downloads/HistoryTab.tsx
 #: web/src/features/downloads/QueueParts.tsx
 msgid "Re-match to the correct title"
 msgstr "Volver a asociar con el título correcto"
@@ -12809,12 +12860,12 @@ msgid "Remove %{name}? You won't be able to sign in with it again."
 msgstr "¿Eliminar %{name}? No podrás volver a iniciar sesión con ella."
 
 #: web/src/features/downloads/DownloadsPage.tsx
-msgid "Remove %{title} from the download client and clear it from Mydia?"
-msgstr "¿Quitar %{title} del cliente de descargas y borrarlo de Mydia?"
-
-#: web/src/features/downloads/DownloadsPage.tsx
 msgid "Remove %{title} from the download client?"
 msgstr "¿Quitar %{title} del cliente de descargas?"
+
+#: web/src/features/downloads/DownloadsPage.tsx
+msgid "Remove %{title} from the download client? It stays in the history."
+msgstr "¿Quitar %{title} del cliente de descargas? Seguirá en el historial."
 
 #: web/src/features/downloads/AdminClientsPage.tsx
 #: web/src/features/downloads/BuiltInForm.tsx
@@ -12881,6 +12932,11 @@ msgstr "Quitar del cliente"
 #: web/src/features/collections/CollectionPage.tsx
 msgid "Remove from collection"
 msgstr "Quitar de la colección"
+
+#: web/src/features/downloads/DownloadsPage.tsx
+#: web/src/features/downloads/HistoryTab.tsx
+msgid "Remove from history"
+msgstr "Eliminar del historial"
 
 #: web/src/features/library/deleteUi.tsx
 msgid "Remove from library"
@@ -14795,6 +14851,10 @@ msgstr "Mostrar filtros"
 msgid "Show ignored (%{count})"
 msgstr "Mostrar ignorados (%{count})"
 
+#: web/src/features/downloads/HistoryTab.tsx
+msgid "Show in Imported"
+msgstr "Mostrar en Importadas"
+
 #: web/src/features/library/detail/HistoryRail.tsx
 #: web/src/features/metadata/PersonModal.tsx
 #: web/src/features/remote_access/DevicesPage.tsx
@@ -16151,6 +16211,10 @@ msgstr "El servicio de metadatos no está disponible temporalmente. Prueba con u
 msgid "The move could not be prepared. Try again."
 msgstr "No se pudo preparar el traslado. Inténtalo de nuevo."
 
+#: web/src/features/system/StatusPage.tsx
+msgid "The new version is installed. Mydia is restarting."
+msgstr "La nueva versión está instalada. Mydia se está reiniciando."
+
 #: web/src/features/accounts/AdminUsersPage.tsx
 msgid "The old password will no longer work after reset."
 msgstr "La contraseña anterior dejará de funcionar después del restablecimiento."
@@ -16254,6 +16318,10 @@ msgstr "El tracker"
 #: web/src/features/indexers/TrackerTerms.tsx
 msgid "The tracker name as search results show it. Matching ignores case."
 msgstr "El nombre del tracker tal como aparece en los resultados de búsqueda. No se distinguen mayúsculas de minúsculas."
+
+#: web/src/features/system/StatusPage.tsx
+msgid "The update could not be installed"
+msgstr "No se pudo instalar la actualización"
 
 #: web/src/features/accounts/AdminUsersPage.tsx
 msgid "The user can change it after first login."
@@ -16745,6 +16813,7 @@ msgstr "Hasta el año"
 msgid "To: any"
 msgstr "Hasta: cualquiera"
 
+#: web/src/features/downloads/HistoryTab.tsx
 #: web/src/features/library/CalendarPage.tsx
 #: web/src/features/system/ActivityPage.tsx
 msgid "Today"
@@ -17455,6 +17524,10 @@ msgstr "Actualizar la contraseña"
 #: web/src/features/accounts/AdminUsersPage.tsx
 msgid "Update Role"
 msgstr "Actualizar rol"
+
+#: web/src/features/system/StatusPage.tsx
+msgid "Update and Restart"
+msgstr "Actualizar y reiniciar"
 
 #: web/src/features/downloads/AdminClientsPage.tsx
 msgid "Update client settings"
@@ -18192,6 +18265,7 @@ msgstr "Sí (monitorizado)"
 msgid "Yes, auto-add new items"
 msgstr "Sí, añadir automáticamente los elementos nuevos"
 
+#: web/src/features/downloads/HistoryTab.tsx
 #: web/src/features/system/ActivityPage.tsx
 msgid "Yesterday"
 msgstr "Ayer"
