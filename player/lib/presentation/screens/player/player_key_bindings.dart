@@ -101,6 +101,8 @@ class PlayerKeyContext {
     required this.isDesktop,
     required this.shiftPressed,
     required this.volume,
+    this.errorShowing = false,
+    this.errorHasFocus = false,
   });
 
   final bool directionalPrimary;
@@ -116,6 +118,12 @@ class PlayerKeyContext {
 
   /// The player's volume, 0-100.
   final double volume;
+
+  /// Whether the error page is on screen in place of the video.
+  final bool errorShowing;
+
+  /// Whether one of the error page's buttons holds focus.
+  final bool errorHasFocus;
 }
 
 /// What a key press asks the player screen to do. The screen executes it.
@@ -205,15 +213,41 @@ final class KeyCancelUpNext extends PlayerKeyCommand {
   const KeyCancelUpNext();
 }
 
+/// Focus the error page's Retry button.
+final class KeyFocusRetry extends PlayerKeyCommand {
+  const KeyFocusRetry();
+}
+
 /// Handled, with nothing to do.
 final class KeyConsumed extends PlayerKeyCommand {
   const KeyConsumed();
 }
 
+bool _isNavigationKey(LogicalKeyboardKey key) =>
+    key == LogicalKeyboardKey.arrowUp ||
+    key == LogicalKeyboardKey.arrowDown ||
+    key == LogicalKeyboardKey.arrowLeft ||
+    key == LogicalKeyboardKey.arrowRight ||
+    key == LogicalKeyboardKey.select ||
+    key == LogicalKeyboardKey.enter ||
+    key == LogicalKeyboardKey.gameButtonA;
+
 /// What [event] means for the player, or null when the key is not the
 /// player's to handle and must report `KeyEventResult.ignored`.
 PlayerKeyCommand? resolvePlayerKey(KeyEvent event, PlayerKeyContext context) {
   if (event is! KeyDownEvent) return null;
+
+  // On a remote, the error page's buttons own the arrows and OK. The failed
+  // player can still be loaded behind them, and there is no OSD to reveal.
+  // Focus can be off the buttons (a sheet that was open when the error came
+  // up hands it back to the player), and the player's own full-screen node
+  // has nothing beyond its edges for traversal to find, so the press moves it
+  // to Retry instead.
+  if (context.directionalPrimary &&
+      context.errorShowing &&
+      _isNavigationKey(event.logicalKey)) {
+    return context.errorHasFocus ? null : const KeyFocusRetry();
+  }
 
   // Arrow keys mean different things depending on the input tier and
   // whether the OSD is on screen. See `arrowIntentFor`'s own dartdoc.

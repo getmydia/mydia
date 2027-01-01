@@ -234,7 +234,10 @@ test("subtitle_search_selects_languages_and_downloads_a_result", async () => {
   const searchModal = await screen.findByRole("dialog", { name: "Search Subtitles" });
   expect(within(searchModal).getByRole("checkbox", { name: "English" })).toBeChecked();
   const moreToggle = document.getElementById("subtitle-language-more-toggle")!;
-  expect(moreToggle).toHaveTextContent("+12 more");
+  expect(moreToggle).toHaveTextContent("+44 more");
+  for (const name of ["Albanian", "Bosnian", "Croatian", "Romanian", "Serbian"]) {
+    expect(within(searchModal).getByRole("checkbox", { name })).not.toBeChecked();
+  }
   fireEvent.click(within(searchModal).getByRole("checkbox", { name: "French" }));
   fireEvent.click(within(searchModal).getByRole("button", { name: "Search" }));
   await waitFor(() =>

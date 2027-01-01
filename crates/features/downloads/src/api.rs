@@ -22,6 +22,7 @@ use uuid::Uuid;
 use crate::activity_summary::ActivitySummary;
 use crate::error::DownloadsError;
 use crate::history::ListDownloads;
+use crate::import_history::{self, HistoryQuery};
 use crate::model::{
     ClientConfigInput, ClientSummary, ClientView, DownloadView, HealthResult, PathMappingInput,
     PathMappingView, ReleaseBlacklistInput, ReleaseBlacklistView, RemovalKind, RetryKind,
@@ -162,6 +163,7 @@ pub(crate) fn legacy_routes() -> Router<AppState> {
         ClientConfigInput,
         HealthResult,
         DownloadListResponse,
+        DownloadHistoryResponse,
         ActivitySummary,
         DownloadResponse,
         GrabStatus,
@@ -280,6 +282,17 @@ pub(crate) struct DownloadListResponse {
     pub data: Vec<DownloadView>,
 }
 
+/// Past imports, newest first.
+#[derive(Debug, Serialize, ToSchema)]
+pub(crate) struct DownloadHistoryResponse {
+    /// At most 50. `in_client` is null while the client has not answered since
+    /// the import, and `status_as_of` says when it last did.
+    pub data: Vec<DownloadView>,
+    pub has_more: bool,
+    /// Every client an import came from.
+    pub clients: Vec<String>,
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 pub(crate) struct DownloadResponse {
     pub data: DownloadView,
@@ -387,7 +400,8 @@ pub(crate) struct CleanupResponse {
 #[derive(Debug, Default, Deserialize, IntoParams, ToSchema)]
 #[into_params(parameter_in = Query)]
 pub(crate) struct DownloadListParams {
-    /// `all` (default), `active`, `completed`, `imported`, `failed`,
+    /// `all` (default), `current` (all but the imports that are done and in no
+    /// client), `active`, `completed`, `imported`, `failed`,
     /// `unresolved_files`.
     pub filter: Option<String>,
     /// Alias for `filter`.
@@ -399,9 +413,12 @@ pub(crate) struct DownloadListParams {
 #[derive(Debug, Default, Deserialize, IntoParams, ToSchema)]
 #[into_params(parameter_in = Query)]
 pub(crate) struct HistoryParams {
-    pub filter: Option<String>,
-    pub media_item_id: Option<String>,
-    pub episode_id: Option<String>,
+    /// Part of the library title or of the release name.
+    pub search: Option<String>,
+    /// The download client the import came from.
+    pub client: Option<String>,
+    /// How many entries to skip.
+    pub offset: Option<usize>,
 }
 
 #[derive(Debug, Default, Deserialize, IntoParams, ToSchema)]
@@ -450,13 +467,19 @@ fn parse_filter(value: Option<&String>) -> Result<Option<String>, DownloadsError
         Some(filter)
             if matches!(
                 filter.as_str(),
-                "all" | "active" | "completed" | "imported" | "failed" | "unresolved_files"
+                "all"
+                    | "current"
+                    | "active"
+                    | "completed"
+                    | "imported"
+                    | "failed"
+                    | "unresolved_files"
             ) =>
         {
             Ok(Some(filter))
         }
         Some(other) => Err(DownloadsError::invalid(format!(
-            "filter must be one of: all, active, completed, imported, failed, unresolved_files (got {other:?})"
+            "filter must be one of: all, current, active, completed, imported, failed, unresolved_files (got {other:?})"
         ))),
     }
 }
@@ -951,7 +974,7 @@ pub(crate) async fn activity_summary(
     Ok(Json(service(&state).activity_summary().await?))
 }
 
-/// Lists download history (the same rows, filter defaults to all).
+/// Lists past imports, also those whose torrent left its client. Asks no client.
 #[utoipa::path(
     get,
     path = "/history",
@@ -959,7 +982,7 @@ pub(crate) async fn activity_summary(
     tag = "downloads",
     params(HistoryParams),
     responses(
-        (status = 200, description = "Download history", body = DownloadListResponse),
+        (status = 200, description = "Past imports", body = DownloadHistoryResponse),
         (status = 401, description = "Not signed in")
     )
 )]
@@ -967,19 +990,18 @@ pub(crate) async fn list_history(
     State(state): State<AppState>,
     CurrentUser(principal): CurrentUser,
     Query(params): Query<HistoryParams>,
-) -> Result<Json<DownloadListResponse>, ApiError> {
-    let filter = parse_filter(params.filter.as_ref())?.or_else(|| Some("all".to_owned()));
-    list_views(
-        &state,
-        &principal,
-        &ListDownloads {
-            filter,
-            media_item_id: parse_uuid_param(params.media_item_id.as_ref(), "media_item_id")?,
-            episode_id: parse_uuid_param(params.episode_id.as_ref(), "episode_id")?,
-            ..ListDownloads::default()
-        },
-    )
-    .await
+) -> Result<Json<DownloadHistoryResponse>, ApiError> {
+    let query = HistoryQuery {
+        search: params.search,
+        client: params.client.filter(|client| !client.is_empty()),
+        offset: params.offset.unwrap_or(0),
+    };
+    let page = import_history::page(&state, &principal, &query).await?;
+    Ok(Json(DownloadHistoryResponse {
+        data: page.entries,
+        has_more: page.has_more,
+        clients: page.clients,
+    }))
 }
 
 /// Shows one download with live status.
@@ -1355,7 +1377,8 @@ pub(crate) async fn rematch_download(
     }))
 }
 
-/// Dismisses a download row without contacting its client.
+/// Dismisses a download without contacting its client. What is wrong with an
+/// import is dismissed first; its record goes when nothing is.
 #[utoipa::path(
     delete,
     path = "/{id}",

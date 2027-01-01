@@ -146,7 +146,10 @@ pub fn download_info_hash(download: &downloads::Model) -> Option<String> {
     if let Some(hash) = info_hash_from_url(download.download_url.as_deref()) {
         return Some(hash);
     }
-    let client_id = download.download_client_id.as_deref()?;
+    let metadata = download_metadata(download);
+    let client_id = download.download_client_id.as_deref().or_else(|| {
+        metadata_value(&metadata, crate::import_history::PAST_CLIENT_ID).and_then(Value::as_str)
+    })?;
     let is_hex = client_id.len() == 40 && client_id.bytes().all(|b| b.is_ascii_hexdigit());
     is_hex.then(|| client_id.to_ascii_lowercase())
 }

@@ -82,6 +82,48 @@ class SubtitleCandidate {
     'tr',
   ];
 
+  /// The further languages the sheet offers behind "More languages", by English
+  /// name. Together with [searchLanguages] these are the web UI's languages
+  /// (`web/src/app/languages.ts`).
+  static const moreSearchLanguages = [
+    'sq',
+    'eu',
+    'bn',
+    'bs',
+    'bg',
+    'ca',
+    'hr',
+    'cs',
+    'da',
+    'et',
+    'fi',
+    'gl',
+    'ka',
+    'el',
+    'he',
+    'hu',
+    'is',
+    'id',
+    'lv',
+    'lt',
+    'mk',
+    'ms',
+    'ml',
+    'no',
+    'fa',
+    'ro',
+    'sr',
+    'sk',
+    'sl',
+    'tl',
+    'ta',
+    'te',
+    'th',
+    'uk',
+    'ur',
+    'vi',
+  ];
+
   /// Maps an ISO 639-2 code, as reported for embedded tracks, to ISO 639-1,
   /// which is what provider search expects.
   static String? toIso6391(String code) {

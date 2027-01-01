@@ -75,7 +75,7 @@ fn has_traversal(value: &str) -> bool {
 /// match every path the client reports. Elixir also refused a single folder,
 /// but `/downloads` is where most containers put their downloads. A Windows
 /// share (`//nas/share`) is a folder here; `/.` is still the root.
-fn is_root(value: &str) -> bool {
+pub(crate) fn is_root(value: &str) -> bool {
     let mut folders = value
         .split('/')
         .filter(|part| !part.is_empty() && *part != ".");
@@ -558,22 +558,6 @@ impl Downloads {
         search_roots(raw.as_deref(), &library_paths)
     }
 
-    /// `PathMapping.rewrite/1`: longest matching remote prefix wins; a rewrite
-    /// escaping its local prefix returns the original path.
-    pub async fn rewrite_path(&self, path: &str) -> Result<String, DownloadsError> {
-        let mappings = self.list_path_mappings().await?;
-        for mapping in &mappings {
-            if under_prefix(path, &mapping.remote_prefix) {
-                return Ok(apply_mapping(
-                    path,
-                    &mapping.remote_prefix,
-                    &mapping.local_prefix,
-                ));
-            }
-        }
-        Ok(path.to_owned())
-    }
-
     /// Distinct reported paths of downloads that failed with a
     /// `path_mapping_mismatch` (`History.list_failed_remote_paths/0`).
     pub async fn list_failed_remote_paths(&self) -> Result<Vec<String>, DownloadsError> {
@@ -625,7 +609,17 @@ pub fn under_prefix(path: &str, prefix: &str) -> bool {
     path == prefix || path.starts_with(&format!("{prefix}/"))
 }
 
-fn apply_mapping(path: &str, remote: &str, local: &str) -> String {
+/// `PathMapping.rewrite/1`: the longest remote prefix wins, as
+/// [`Downloads::list_path_mappings`] orders them, and a rewrite that escapes
+/// its local prefix leaves the path as it is. `None` when no mapping covers it.
+pub fn rewrite(mappings: &[PathMappingView], path: &str) -> Option<String> {
+    mappings
+        .iter()
+        .find(|mapping| under_prefix(path, &mapping.remote_prefix))
+        .map(|mapping| apply_mapping(path, &mapping.remote_prefix, &mapping.local_prefix))
+}
+
+pub(crate) fn apply_mapping(path: &str, remote: &str, local: &str) -> String {
     let joined = if local.ends_with('/') {
         format!("{}{}", local, path[remote.len()..].trim_start_matches('/'))
     } else {

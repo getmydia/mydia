@@ -701,9 +701,9 @@ impl Downloads {
                 tracing::info!(
                     download_id = %stale.id.0,
                     title = %stale.title,
-                    "Deleting stale download record before grab finalize"
+                    "Taking the torrent over from a stale download record"
                 );
-                self.delete_download(stale.id.0).await?;
+                self.retire_download(&stale).await?;
                 self.set_client_fields(download.clone(), client_name, client_id, selection)
                     .await
             }
@@ -1058,9 +1058,10 @@ impl Downloads {
     }
 
     /// Whether an earlier download that is no longer under way still holds the
-    /// torrent. An automatic grab never takes it over: its import may still be
-    /// running, or its removal about to delete the torrent and its files, and
-    /// the row does not show either.
+    /// torrent. An import whose torrent left the client does not. An automatic
+    /// grab never takes a held one over: its import may still be running, or its
+    /// removal about to delete the torrent and its files, and the row does not
+    /// show either.
     ///
     /// Refuses here what says more than that: the torrent is downloading, for
     /// what `options` asks for (`already_tracked`) or for something else
@@ -1082,6 +1083,9 @@ impl Downloads {
         };
         if row.removal_requested_at.is_some() {
             return Ok(true);
+        }
+        if self.left_client(&row) {
+            return Ok(false);
         }
         let same =
             row.media_item_id == options.media_item_id.map(DbUuid) && same_target(&row, options);
@@ -1113,8 +1117,8 @@ impl Downloads {
     ///
     /// The extra is looked for even when the old download is still listed:
     /// passing the release over without a ban would choose it again at every
-    /// search. Once that download is cleared, a release whose imported files
-    /// were deleted is grabbed again.
+    /// search. Once that download left its client, a release whose imported
+    /// files were deleted is grabbed again.
     async fn refuse_settled_release(
         &self,
         input: &TorrentInput,
@@ -1655,8 +1659,8 @@ impl Downloads {
     }
 
     /// `Queue.ClientSelection.create_download_record_with_retry/4`: on a
-    /// unique `(download_client, download_client_id)` conflict, delete the
-    /// stale row and retry once.
+    /// unique `(download_client, download_client_id)` conflict with an import
+    /// whose torrent left the client, leave that one its record and retry once.
     async fn create_download_record_with_retry(
         &self,
         new_download: NewDownload,
@@ -1666,22 +1670,22 @@ impl Downloads {
         let retry = new_download.clone();
         match self.create_download(new_download).await {
             Ok(download) => Ok(download),
-            Err(error) if unique_client_violation(&error) => {
+            Err(DownloadsError::Conflict(message)) if message == "already_tracked" => {
                 let stale = downloads::Entity::find()
                     .filter(downloads::Column::DownloadClient.eq(client_name))
                     .filter(downloads::Column::DownloadClientId.eq(client_id))
                     .one(self.db.conn())
                     .await?;
-                let Some(stale) = stale else {
-                    return Err(error);
+                let Some(stale) = stale.filter(|row| self.left_client(row)) else {
+                    return Err(DownloadsError::Conflict(message));
                 };
-                tracing::warn!(
+                tracing::info!(
                     client = %client_name,
                     %client_id,
                     download_id = %stale.id.0,
-                    "Unique constraint on download_client_id, deleting stale record and retrying"
+                    "Taking the torrent over from an import that left its client"
                 );
-                self.delete_download(stale.id.0).await?;
+                self.retire_download(&stale).await?;
                 self.create_download(retry).await
             }
             Err(error) => Err(error),

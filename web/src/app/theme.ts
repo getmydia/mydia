@@ -30,6 +30,7 @@ const DARK: Record<string, string> = {
 /** The bases of the imported themes, by id (`setCustomThemes`). */
 let customLight: Record<string, string> = {};
 let customDark: Record<string, string> = {};
+let registered: readonly CustomTheme[] = [];
 const lightBases = () => ({ ...LIGHT, ...customLight });
 const darkBases = () => ({ ...DARK, ...customDark });
 
@@ -90,16 +91,34 @@ function setThemeColor(color: string) {
 
 const MIRROR = "mydia-theme";
 
+/** The server's themes are registered: the mirror's copies are no longer needed. */
+let themesLoaded = false;
+
+function isCustomTheme(value: unknown): value is CustomTheme {
+  const c = value as Partial<Record<keyof CustomTheme, unknown>> | null;
+  return (
+    typeof c?.id === "string" &&
+    typeof c.scheme === "string" &&
+    typeof c.base === "string" &&
+    typeof c.css === "string"
+  );
+}
+
 /**
  * The browser's last-known choice (`localStorage["mydia-theme"]`, the mirror
- * Elixir's root layout script keeps), for pages with no user. Ignored unless
- * every field is a known value.
+ * Elixir's root layout script keeps), for pages with no user and until the
+ * user is known. Ignored unless every field is a known value. The mirror also
+ * holds the imported themes the choice names, so a page opens in one without
+ * showing the default until the server's list arrives.
  */
 function readMirror(): ThemePrefs {
   try {
     const m = JSON.parse(localStorage.getItem(MIRROR) ?? "null") as Record<string, unknown> | null;
     if (!m || !MODES.includes(m.mode as string)) {
       return {};
+    }
+    if (!themesLoaded && Array.isArray(m.custom)) {
+      registerThemes(m.custom.filter(isCustomTheme));
     }
     if (
       !(typeof m.light === "string" && m.light in lightBases()) ||
@@ -129,6 +148,7 @@ function writeMirror() {
         lightBase: lights[light],
         darkBase: darks[dark],
         radius: root.dataset.radius ?? "theme",
+        custom: registered.filter((c) => c.id === light || c.id === dark),
       }),
     );
   } catch {
@@ -158,11 +178,12 @@ export function applyTheme(prefs: ThemePrefs, source: "user" | "default" = "user
 const STYLE_ID = "custom-themes-css";
 
 /**
- * Registers the instance's imported themes: a stylesheet rule for each, as
+ * Registers imported themes: a stylesheet rule for each, as
  * `custom_theme_styles/1` puts in Elixir's root layout, and their ids and
  * bases for the theme choice. The declarations are validated by the server.
  */
-export function setCustomThemes(themes: readonly CustomTheme[]) {
+function registerThemes(themes: readonly CustomTheme[]) {
+  registered = themes;
   const bases = (scheme: string) =>
     Object.fromEntries(themes.filter((c) => c.scheme === scheme).map((c) => [c.id, c.base]));
   customLight = bases("light");
@@ -174,6 +195,12 @@ export function setCustomThemes(themes: readonly CustomTheme[]) {
     document.head.append(style);
   }
   style.textContent = themes.map((theme) => `[data-theme="${theme.id}"]{${theme.css}}`).join("\n");
+}
+
+/** Registers the instance's imported themes and applies the choice again. */
+export function setCustomThemes(themes: readonly CustomTheme[]) {
+  themesLoaded = true;
+  registerThemes(themes);
   // A choice that named one of them applied as the default until now.
   applyTheme(current, currentSource);
 }

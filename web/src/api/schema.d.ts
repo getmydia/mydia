@@ -1450,7 +1450,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Lists download history (the same rows, filter defaults to all). */
+        /** Lists past imports, also those whose torrent left its client. Asks no client. */
         get: operations["downloads_list_history"];
         put?: never;
         post?: never;
@@ -1742,7 +1742,10 @@ export interface paths {
         get: operations["downloads_show_download"];
         put?: never;
         post?: never;
-        /** Dismisses a download row without contacting its client. */
+        /**
+         * Dismisses a download without contacting its client. What is wrong with an
+         *     import is dismissed first; its record goes when nothing is.
+         */
         delete: operations["downloads_dismiss_download"];
         options?: never;
         head?: never;
@@ -9155,10 +9158,22 @@ export interface components {
              */
             speed?: number | null;
         };
+        /** @description Past imports, newest first. */
+        DownloadHistoryResponse: {
+            /** @description Every client an import came from. */
+            clients: string[];
+            /**
+             * @description At most 50. `in_client` is null while the client has not answered since
+             *     the import, and `status_as_of` says when it last did.
+             */
+            data: components["schemas"]["DownloadView"][];
+            has_more: boolean;
+        };
         DownloadListParams: {
             episode_id?: string | null;
             /**
-             * @description `all` (default), `active`, `completed`, `imported`, `failed`,
+             * @description `all` (default), `current` (all but the imports that are done and in no
+             *     client), `active`, `completed`, `imported`, `failed`,
              *     `unresolved_files`.
              */
             filter?: string | null;
@@ -9847,9 +9862,12 @@ export interface components {
             status: string;
         };
         HistoryParams: {
-            episode_id?: string | null;
-            filter?: string | null;
-            media_item_id?: string | null;
+            /** @description The download client the import came from. */
+            client?: string | null;
+            /** @description How many entries to skip. */
+            offset?: number | null;
+            /** @description Part of the library title or of the release name. */
+            search?: string | null;
         };
         /** @description Body of `POST /api/v1/hls/start`. */
         HlsStartRequest: {
@@ -18457,7 +18475,8 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description `all` (default), `active`, `completed`, `imported`, `failed`,
+                 * @description `all` (default), `current` (all but the imports that are done and in no
+                 *     client), `active`, `completed`, `imported`, `failed`,
                  *     `unresolved_files`.
                  */
                 filter?: string;
@@ -18995,9 +19014,12 @@ export interface operations {
     downloads_list_history: {
         parameters: {
             query?: {
-                filter?: string;
-                media_item_id?: string;
-                episode_id?: string;
+                /** @description Part of the library title or of the release name. */
+                search?: string;
+                /** @description The download client the import came from. */
+                client?: string;
+                /** @description How many entries to skip. */
+                offset?: number;
             };
             header?: never;
             path?: never;
@@ -19005,13 +19027,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Download history */
+            /** @description Past imports */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DownloadListResponse"];
+                    "application/json": components["schemas"]["DownloadHistoryResponse"];
                 };
             };
             /** @description Not signed in */

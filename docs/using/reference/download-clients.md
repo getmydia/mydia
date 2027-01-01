@@ -266,7 +266,7 @@ These fields appear when adding or editing a client in the Admin UI. Not every f
 | Categories | Category for each content type (Movies, TV Shows, Music). qBittorrent, Transmission, rTorrent, SABnzbd and NZBGet | `mydia` |
 | Watch Folder, Completed Folder | Blackhole only, both required | `/downloads/watch` |
 | Priority | Client priority | `1` |
-| Download Directory | The shared folder the client saves in, or where Mydia saves files it fetches (debrid, seedbox). [It does not change where the client saves](../how-to/connect-download-client.md#download-directory) | `/downloads` |
+| Download Directory | The folder the client saves in, as Mydia sees it, or where Mydia saves files it fetches (debrid, seedbox). [It does not change where the client saves](../how-to/connect-download-client.md#download-directory) | `/downloads` |
 | External torrents | How Mydia treats torrents it did not add (qBittorrent, Transmission, rqbit). The ones it does not match are listed under [Unmatched](#unmatched-torrents) | - |
 | Remove After Import | Remove the download from the client once it is imported. [Torrents may seed first](../how-to/connect-download-client.md#remove-after-import) | `false` |
 | Stalled timeout | Minutes without progress before a download is flagged as stalled | `60` |
@@ -281,11 +281,24 @@ The **Issues** tab is for downloads that have a title but went wrong, such as a 
 
 ## Seeding After Import
 
-The **Imported** view of the Downloads page lists every imported download that is still in a client, and the number on its button is how many there are. Finished Usenet downloads that their client still holds are listed too. Delete the ones you no longer need from there, or remove them all from their clients with **Clear completed** in the **More actions** menu. A download leaves the view once its client no longer has it, and **Activity** shows its import for 90 days.
+The **Imported** view of the Downloads page lists every imported download that is still in a client, and the number on its button is how many there are. Finished Usenet downloads that their client still holds are listed too. Delete the ones you no longer need from there, or remove them all from their clients with **Clear completed** in the **More actions** menu. A download leaves the view once its client no longer has it, and stays in the **History** tab.
 
 Each torrent is labelled **Seeding** or **Paused**, and the view can show only one of the two. **Pause seeding** stops the upload and keeps the torrent and its files, and **Resume seeding** starts it again.
 
 **Pause seeding** is not offered for qBittorrent, Transmission and rTorrent while **Remove After Import** is on, because Mydia removes a stopped torrent from those clients, files included.
+
+## Import History
+
+The **History** tab of the Downloads page lists everything Mydia imported from a download client, newest first, whether or not the torrent is still there. Search it by title or release name, or show one client only. Each import is labelled with where its download is now:
+
+- **Seeding** or **Paused**: the torrent is still in its client.
+- **In client**: its client still holds it, such as a finished Usenet download.
+- **Finished**: it left its client.
+- **Imported**: its client has not answered yet, or is no longer set up in Mydia.
+
+An import stays in the history when **Remove After Import**, **Delete** or **Clear completed** removes its download. **Remove from history** takes a finished one off the list and changes nothing in your library. Removing a title from your library removes its imports from the history too.
+
+Imports whose download was deleted or cleared in an earlier version are not listed, because that deleted their record.
 
 ## Stalled Downloads
 

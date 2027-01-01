@@ -137,7 +137,7 @@ export function AddConfigFields({
   return (
     <>
       <div className="form-control mb-4">
-        <label className="label" htmlFor="add-config-library">
+        <label className="label mb-1" htmlFor="add-config-library">
           <span className="label-text font-semibold">{t("Library")}</span>
           {!form.automaticLibrary && (
             <span className="label-text-alt text-error" aria-hidden="true">
@@ -155,7 +155,7 @@ export function AddConfigFields({
             <select
               id="add-config-library"
               name="config[library_path_id]"
-              className="select select-bordered"
+              className="select select-bordered w-full"
               value={form.libraryPathId}
               required={!form.automaticLibrary}
               onChange={(e) => form.setLibraryPathId(e.target.value)}
@@ -170,22 +170,22 @@ export function AddConfigFields({
               ))}
             </select>
             {form.automaticLibrary && (
-              <span className="label-text-alt mt-1 text-base-content/60">
+              <p className="mt-1 text-xs text-base-content/60">
                 {t("Automatic uses the library its franchise is in, else your default.")}
-              </span>
+              </p>
             )}
           </>
         )}
       </div>
 
       <div className="form-control mb-4">
-        <label className="label" htmlFor="add-config-quality-profile">
+        <label className="label mb-1" htmlFor="add-config-quality-profile">
           <span className="label-text font-semibold">{t("Quality Profile")}</span>
         </label>
         <select
           id="add-config-quality-profile"
           name="config[quality_profile_id]"
-          className="select select-bordered"
+          className="select select-bordered w-full"
           value={form.qualityProfileId}
           onChange={(e) => form.setQualityProfileId(e.target.value)}
         >
@@ -219,13 +219,13 @@ export function AddConfigFields({
 
       {form.mediaType === "tv_show" && (
         <div className="form-control mb-4">
-          <label className="label" htmlFor="add-config-season-monitoring">
+          <label className="label mb-1" htmlFor="add-config-season-monitoring">
             <span className="label-text font-semibold">{t("Season Monitoring")}</span>
           </label>
           <select
             id="add-config-season-monitoring"
             name="config[season_monitoring]"
-            className="select select-bordered"
+            className="select select-bordered w-full"
             value={form.seasonMonitoring}
             onChange={(e) => form.setSeasonMonitoring(e.target.value as SeasonMonitoring)}
           >

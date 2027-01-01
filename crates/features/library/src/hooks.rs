@@ -845,8 +845,8 @@ pub trait DownloadImporter: Send + Sync {
     /// `match_status: "unresolved_files"` and replaces `metadata`.
     async fn set_unresolved_files(&self, download_id: Uuid, metadata: Value) -> Result<(), String>;
 
-    /// Applies the configured path mappings to `path` (`PathMapping.rewrite/1`).
-    async fn map_path(&self, path: &str) -> Result<String, String> {
+    /// Where `path`, as the download's client reports it, is on this host.
+    async fn map_path(&self, _download: &DownloadRecord, path: &str) -> Result<String, String> {
         Ok(path.to_owned())
     }
 

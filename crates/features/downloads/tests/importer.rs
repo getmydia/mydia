@@ -13,6 +13,7 @@ use crate::common;
 use chrono::TimeDelta;
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use async_trait::async_trait;
 use axum::Json;
@@ -120,7 +121,10 @@ async fn lists_files_maps_paths_and_reads_record_fields() {
             })
             .await
             .unwrap();
-        let mapped = importer.map_path("/remote/downloads/bh-1").await.unwrap();
+        let mapped = importer
+            .map_path(&record, "/remote/downloads/bh-1")
+            .await
+            .unwrap();
         assert_eq!(
             mapped,
             format!(
@@ -226,7 +230,10 @@ async fn database_errors_are_not_taken_for_missing_settings() {
             &["ALTER TABLE path_mapping_configs RENAME TO path_mapping_configs_gone"],
         )
         .await;
-        let error = importer.map_path("/remote/bh-1").await.unwrap_err();
+        let error = importer
+            .map_path(&record, "/remote/bh-1")
+            .await
+            .unwrap_err();
         assert_eq!(error, "database_error", "{backend:?}");
 
         execute_all(
@@ -962,5 +969,161 @@ async fn real_rematch_moves_the_file_and_publishes_download_updated() {
         assert_eq!(last.title, "Release");
         assert_eq!(last.status, "updated");
         assert!(last.imported_at.is_some(), "{backend:?}");
+    }
+}
+
+/// A qBittorrent in a container of its own, which saves in `/downloads`. Its
+/// one torrent is `content`, and `asked` counts the requests for its save
+/// folder.
+async fn container_qbittorrent(save_path: &str, content: &str, asked: Arc<AtomicUsize>) -> i32 {
+    let info = json!([{
+        "hash": "torrent-1",
+        "name": "Harbor Lights",
+        "state": "stalledUP",
+        "progress": 1.0,
+        "save_path": save_path,
+        "content_path": content,
+    }]);
+    let app = axum::Router::new()
+        .route(
+            "/api/v2/torrents/info",
+            get(move || async move { Json(info) }),
+        )
+        .route(
+            "/api/v2/app/defaultSavePath",
+            get(move || async move {
+                asked.fetch_add(1, Ordering::SeqCst);
+                "/downloads"
+            }),
+        );
+    port_of(&common::spawn_router(app).await)
+}
+
+fn listed(files: &[mydia_library::hooks::DownloadSourceFile]) -> Vec<&str> {
+    files.iter().map(|file| file.path.as_str()).collect()
+}
+
+/// The client saves in `/downloads` and Mydia sees that folder elsewhere: the
+/// Download Directory says where, without a path mapping or a second volume.
+#[tokio::test]
+async fn the_download_directory_locates_files_the_client_names_elsewhere() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        let importer = DownloadsImporter::new(ctx.service.clone());
+        let media = tempfile::tempdir().unwrap();
+        let root = format!("{}/downloads", mydia_core::paths::to_stored(media.path()));
+        let folder = media.path().join("downloads");
+        std::fs::create_dir_all(folder.join("movies/Harbor Lights")).unwrap();
+        std::fs::write(folder.join("harbor.mkv"), b"abc").unwrap();
+        std::fs::write(folder.join("movies/Harbor Lights/film.mkv"), b"abc").unwrap();
+
+        // A single file, and a folder below the one of its category.
+        for (number, (save_path, content, local)) in [
+            ("/downloads", "/downloads/harbor.mkv", "harbor.mkv"),
+            (
+                "/downloads/movies",
+                "/downloads/movies/Harbor Lights",
+                "movies/Harbor Lights/film.mkv",
+            ),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let port = container_qbittorrent(save_path, content, Arc::default()).await;
+            let input = ClientConfigInput {
+                download_directory: Some(format!("{root}/")),
+                ..torrent_client(&format!("QB {number}"), "qbittorrent", port)
+            };
+            let record = record_in_client(&ctx, input, json!({})).await;
+            let files = importer.list_download_files(&record, None).await.unwrap();
+            assert_eq!(listed(&files), [format!("{root}/{local}")], "{backend:?}");
+            // The library looks for the download's folder the same way.
+            let mapped = importer.map_path(&record, "/downloads/movies").await;
+            assert_eq!(mapped.unwrap(), format!("{root}/movies"), "{backend:?}");
+            // A folder the client does not share, and one that is not there.
+            for path in [
+                "/other/harbor.mkv",
+                "/downloads/gone.mkv",
+                "/downloads/../x",
+            ] {
+                let mapped = importer.map_path(&record, path).await;
+                assert_eq!(mapped.unwrap(), path, "{backend:?}");
+            }
+        }
+
+        // Without it there is nothing to tell where the files are.
+        let port = container_qbittorrent("/downloads", "/downloads/harbor.mkv", Arc::default());
+        let input = torrent_client("QB unset", "qbittorrent", port.await);
+        let record = record_in_client(&ctx, input, json!({})).await;
+        let error = importer.list_download_files(&record, None).await;
+        assert_eq!(error.unwrap_err(), "scoped_files_missing:1", "{backend:?}");
+    }
+}
+
+/// The shared folder is refused under the client's name for it too.
+#[tokio::test]
+async fn the_clients_own_save_folder_is_refused_as_a_download() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        let importer = DownloadsImporter::new(ctx.service.clone());
+        let shared = tempfile::tempdir().unwrap();
+        std::fs::write(shared.path().join("someone.elses.mkv"), b"abc").unwrap();
+        // The content path ends below `/downloads`, yet names all of it.
+        let port = container_qbittorrent("/downloads/x", "/downloads", Arc::default()).await;
+        let input = ClientConfigInput {
+            download_directory: Some(mydia_core::paths::to_stored(shared.path())),
+            ..torrent_client("QB", "qbittorrent", port)
+        };
+        let record = record_in_client(&ctx, input, json!({})).await;
+        let error = importer.list_download_files(&record, None).await;
+        assert_eq!(
+            error.unwrap_err(),
+            "save_path_is_download_root:/downloads",
+            "{backend:?}"
+        );
+    }
+}
+
+/// Setups that work without the Download Directory keep working whatever it
+/// says, and do not ask the client where it saves.
+#[tokio::test]
+async fn a_path_mapping_and_a_path_that_exists_come_before_the_download_directory() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        let importer = DownloadsImporter::new(ctx.service.clone());
+        let temp = tempfile::tempdir().unwrap();
+        let root = mydia_core::paths::to_stored(temp.path());
+        for folder in ["directory", "mapped", "visible"] {
+            std::fs::create_dir(temp.path().join(folder)).unwrap();
+            std::fs::write(temp.path().join(folder).join("harbor.mkv"), b"abc").unwrap();
+        }
+        let visible = format!("{root}/visible");
+        ctx.service
+            .create_path_mapping(mydia_downloads::model::PathMappingInput {
+                remote_prefix: Some("/downloads".to_owned()),
+                local_prefix: Some(format!("{root}/mapped")),
+            })
+            .await
+            .unwrap();
+        for (name, reported, expected) in [
+            ("QB mapped", "/downloads", "mapped"),
+            ("QB visible", visible.as_str(), "visible"),
+        ] {
+            let asked = Arc::new(AtomicUsize::new(0));
+            let content = format!("{reported}/harbor.mkv");
+            let port = container_qbittorrent(reported, &content, asked.clone()).await;
+            let input = ClientConfigInput {
+                download_directory: Some(format!("{root}/directory")),
+                ..torrent_client(name, "qbittorrent", port)
+            };
+            let record = record_in_client(&ctx, input, json!({})).await;
+            let files = importer.list_download_files(&record, None).await.unwrap();
+            assert_eq!(
+                listed(&files),
+                [format!("{root}/{expected}/harbor.mkv")],
+                "{backend:?}"
+            );
+            assert_eq!(asked.load(Ordering::SeqCst), 0, "{backend:?} {name}");
+        }
     }
 }

@@ -26,6 +26,7 @@ class SettingsService {
   static const _autoSkipCommercialsKey = 'auto_skip_commercials';
   static const _librarySortKeyPrefix = 'library_sort_';
   static const _statsOverlayEnabledKey = 'stats_overlay_enabled';
+  static const _swipeGesturesEnabledKey = 'swipe_gestures_enabled';
   static const _legacyVideoOutputKey = 'legacy_video_output';
 
   /// The key the hatch had while it was macOS only. Read when
@@ -120,6 +121,20 @@ class SettingsService {
   /// Set whether the playback stats panel is drawn over the video.
   Future<void> setStatsOverlayEnabled(bool enabled) async {
     await _write(_statsOverlayEnabledKey, enabled.toString());
+  }
+
+  /// Whether vertical swipes over the video change volume and brightness.
+  ///
+  /// On by default. A device-level choice, like the stats overlay, so
+  /// [clearSettings] leaves it alone.
+  Future<bool> getSwipeGesturesEnabled() async {
+    final value = await _storage.read(_swipeGesturesEnabledKey);
+    return value != 'false';
+  }
+
+  /// Set whether vertical swipes over the video change volume and brightness.
+  Future<void> setSwipeGesturesEnabled(bool enabled) async {
+    await _write(_swipeGesturesEnabledKey, enabled.toString());
   }
 
   /// Whether playback uses media_kit's texture instead of the mpv gpu-next

@@ -158,6 +158,23 @@ A region outside both never redirects anything. Do not add per-screen arrow-key
 handlers to get the same effect; that is the pattern this replaced. Section
 order across a page is `FocusMemoryColumn`'s job, above.
 
+## The shell's banners
+
+The update, compatibility and offline banners sit above the page in the
+content region. Each page's route has its own focus scope, so a search from a
+page never finds them. `SidebarFocusBoundary` joins the two: UP with nothing
+above it on the page goes to the lowest banner's first button, and DOWN
+returns to the card that was left. RIGHT from the sidebar always enters the
+page, never a banner. `AppShell.bannerRegion` wraps the banners for this.
+
+## The player's error page
+
+The player's key handler holds focus on a node that fills the screen, and a
+directional search only looks past the edges of the focused node, so nothing
+drawn over the player can be reached by arrows alone. A page that replaces the
+video has to take focus when it appears, as `PlayerErrorView` does for Retry,
+and `resolvePlayerKey` has to leave it the arrows and OK.
+
 ## Testing
 
 TV tests are files named `*_tv_test.dart`. Their `group` skips itself unless
