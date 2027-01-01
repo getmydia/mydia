@@ -4895,6 +4895,10 @@ msgstr "Није могуће покренути повезивање. Поку�
 msgid "Could not start the re-sync."
 msgstr "Није могуће покренути поновну синхронизацију."
 
+#: web/src/features/system/StatusPage.tsx
+msgid "Could not start the update"
+msgstr ""
+
 #: web/src/features/metadata/titles.tsx
 msgid "Could not submit the request. Please try again."
 msgstr "Није могуће послати захтев. Покушајте поново."
@@ -6054,6 +6058,10 @@ msgid_plural "Downloading %{count} episodes"
 msgstr[0] "Преузимање %{count} епизоде"
 msgstr[1] "Преузимање %{count} епизоде"
 msgstr[2] "Преузимање %{count} епизода"
+
+#: web/src/features/system/StatusPage.tsx
+msgid "Downloading and installing the new version. Mydia restarts when it is done."
+msgstr ""
 
 #: web/src/features/indexers/EngineSection.tsx
 msgid "Downloading the Prowlarr-based engine"
@@ -8332,6 +8340,10 @@ msgstr "Инсталирај"
 msgid "Install %{name}"
 msgstr ""
 
+#: web/src/features/settings/SettingsPage.tsx
+msgid "Install a newer release as soon as the update check finds one and nothing is playing, then restart Mydia. Needs Check for updates. Only for a server installed from a download: a Docker image or a package is updated from outside. An update can change the database so that the version before it no longer opens it, so keep backups."
+msgstr ""
+
 #: web/src/features/plugins/SideloadModal.tsx
 #: web/src/features/plugins/SourcesCard.tsx
 msgid "Install from file"
@@ -8344,6 +8356,10 @@ msgstr "Инсталирај верзију из продавнице"
 #: web/src/features/remote_access/DevicesPage.tsx
 msgid "Install the Mydia player, then connect it with a pairing code above."
 msgstr "Инсталирајте Mydia плејер, а затим га повежите помоћу кода за упаривање изнад."
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Install updates automatically"
+msgstr ""
 
 #: web/src/features/plugins/AdminPluginsPage.tsx
 msgid "Installed"
@@ -9855,6 +9871,10 @@ msgstr "Моја колекција"
 #: web/src/features/requests/RequestsPage.tsx
 msgid "My Requests"
 msgstr "Моји захтеви"
+
+#: web/src/features/system/StatusPage.tsx
+msgid "Mydia %{version} is available"
+msgstr ""
 
 #: web/src/features/downloads/DetailDrawer.tsx
 msgid "Mydia can't see the download client's path. This usually means its volume isn't mounted into the Mydia container at the same path."
@@ -16391,6 +16411,10 @@ msgstr "Сервис за метаподатке је привремено не�
 msgid "The move could not be prepared. Try again."
 msgstr "Премештање није могло бити припремљено. Покушајте поново."
 
+#: web/src/features/system/StatusPage.tsx
+msgid "The new version is installed. Mydia is restarting."
+msgstr ""
+
 #: web/src/features/accounts/AdminUsersPage.tsx
 msgid "The old password will no longer work after reset."
 msgstr "Стара лозинка више неће радити након ресетовања."
@@ -16495,6 +16519,10 @@ msgstr "Трекер"
 #: web/src/features/indexers/TrackerTerms.tsx
 msgid "The tracker name as search results show it. Matching ignores case."
 msgstr "Назив трекера онако како се приказује у резултатима претраге. Упаривање не разликује велика и мала слова."
+
+#: web/src/features/system/StatusPage.tsx
+msgid "The update could not be installed"
+msgstr ""
 
 #: web/src/features/accounts/AdminUsersPage.tsx
 msgid "The user can change it after first login."
@@ -17708,6 +17736,10 @@ msgstr "Ажурирај лозинку"
 #: web/src/features/accounts/AdminUsersPage.tsx
 msgid "Update Role"
 msgstr "Ажурирај улогу"
+
+#: web/src/features/system/StatusPage.tsx
+msgid "Update and Restart"
+msgstr ""
 
 #: web/src/features/downloads/AdminClientsPage.tsx
 msgid "Update client settings"

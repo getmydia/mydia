@@ -274,8 +274,12 @@ msgid "Mydia is already up to date"
 msgstr "Mydia ya está actualizado"
 
 #: web/src/i18n/serverMessageList.ts
-msgid "Mydia may not replace its own program file: update it the way it was installed"
-msgstr "Mydia no tiene permiso para reemplazar su propio archivo de programa: actualízalo de la misma forma en que se instaló"
+msgid ""
+"Mydia may not replace its own program file: update it the way it was "
+"installed"
+msgstr ""
+"Mydia no tiene permiso para reemplazar su propio archivo de programa: "
+"actualízalo de la misma forma en que se instaló"
 
 #: web/src/i18n/serverMessageList.ts
 msgid ""
@@ -539,8 +543,8 @@ msgstr "La solicitud al tracker falló"
 
 #: web/src/i18n/serverMessageList.ts
 msgid ""
-"The server that has the Prowlarr-based engine answered with HTTP error "
-"%{status}."
+"The server that has the Prowlarr-based engine answered with HTTP error %"
+"{status}."
 msgstr ""
 "El servidor que tiene el motor basado en Prowlarr respondió con el error "
 "HTTP %{status}."
@@ -988,8 +992,11 @@ msgid "the new version does not run on this machine: %{reason}"
 msgstr "la nueva versión no funciona en este equipo: %{reason}"
 
 #: web/src/i18n/serverMessageList.ts
-msgid "the new version is installed, but Mydia did not restart: restart it yourself"
-msgstr "la nueva versión está instalada, pero Mydia no se reinició: reinícialo manualmente"
+msgid ""
+"the new version is installed, but Mydia did not restart: restart it yourself"
+msgstr ""
+"la nueva versión está instalada, pero Mydia no se reinició: reinícialo "
+"manualmente"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "the outbound proxy is unavailable"
@@ -1005,7 +1012,9 @@ msgstr "la versión no incluye una suma de comprobación para %{file}"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "the update service did not answer: see `journalctl -u mydia-update`"
-msgstr "el servicio de actualización no respondió: consulta `journalctl -u mydia-update`"
+msgstr ""
+"el servicio de actualización no respondió: consulta `journalctl -u mydia-"
+"update`"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "this download was already imported"

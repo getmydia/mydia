@@ -276,8 +276,12 @@ msgid "Mydia is already up to date"
 msgstr "O Mydia já está atualizado"
 
 #: web/src/i18n/serverMessageList.ts
-msgid "Mydia may not replace its own program file: update it the way it was installed"
-msgstr "O Mydia não tem permissão para substituir o próprio arquivo de programa: atualize-o da mesma forma como foi instalado"
+msgid ""
+"Mydia may not replace its own program file: update it the way it was "
+"installed"
+msgstr ""
+"O Mydia não tem permissão para substituir o próprio arquivo de programa: "
+"atualize-o da mesma forma como foi instalado"
 
 #: web/src/i18n/serverMessageList.ts
 msgid ""
@@ -512,8 +516,8 @@ msgstr ""
 #: web/src/i18n/serverMessageList.ts
 msgid "The file of the Prowlarr-based engine could not be written: %{reason}."
 msgstr ""
-"Não foi possível gravar o arquivo do mecanismo baseado no Prowlarr: "
-"%{reason}."
+"Não foi possível gravar o arquivo do mecanismo baseado no Prowlarr: %"
+"{reason}."
 
 #: web/src/i18n/serverMessageList.ts
 msgid ""
@@ -546,8 +550,8 @@ msgstr "A requisição ao tracker falhou"
 
 #: web/src/i18n/serverMessageList.ts
 msgid ""
-"The server that has the Prowlarr-based engine answered with HTTP error "
-"%{status}."
+"The server that has the Prowlarr-based engine answered with HTTP error %"
+"{status}."
 msgstr ""
 "O servidor que tem o mecanismo baseado no Prowlarr respondeu com o erro HTTP "
 "%{status}."
@@ -996,8 +1000,11 @@ msgid "the new version does not run on this machine: %{reason}"
 msgstr "a nova versão não funciona nesta máquina: %{reason}"
 
 #: web/src/i18n/serverMessageList.ts
-msgid "the new version is installed, but Mydia did not restart: restart it yourself"
-msgstr "a nova versão está instalada, mas o Mydia não reiniciou: reinicie-o manualmente"
+msgid ""
+"the new version is installed, but Mydia did not restart: restart it yourself"
+msgstr ""
+"a nova versão está instalada, mas o Mydia não reiniciou: reinicie-o "
+"manualmente"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "the outbound proxy is unavailable"
@@ -1013,7 +1020,8 @@ msgstr "a versão não tem uma soma de verificação para %{file}"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "the update service did not answer: see `journalctl -u mydia-update`"
-msgstr "o serviço de atualização não respondeu: consulte `journalctl -u mydia-update`"
+msgstr ""
+"o serviço de atualização não respondeu: consulte `journalctl -u mydia-update`"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "this download was already imported"
