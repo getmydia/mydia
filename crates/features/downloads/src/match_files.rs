@@ -302,17 +302,22 @@ impl Downloads {
         let (Some(save_path), Some(client)) = (save_path, row.download_client.as_deref()) else {
             return Ok(None);
         };
-        let Some(root) = self
+        let Some(client) = self
             .list_client_configs()
             .await?
             .into_iter()
             .find(|config| config.name == client)
-            .and_then(|config| config.download_directory)
-            .filter(|root| !root.is_empty())
+            .filter(|config| {
+                config
+                    .download_directory
+                    .as_deref()
+                    .is_some_and(|root| !root.is_empty())
+            })
         else {
             return Ok(None);
         };
-        let shared = self.is_download_root(save_path, Some(&root)).await?;
+        let paths = self.client_paths(Some(&client)).await?;
+        let shared = paths.is_download_root(save_path).await;
         Ok((!shared).then(|| save_path.to_owned()))
     }
 

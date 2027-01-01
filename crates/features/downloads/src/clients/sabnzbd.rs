@@ -336,6 +336,20 @@ impl DownloadClient for Sabnzbd {
         }
     }
 
+    async fn default_save_path(
+        &self,
+        config: &AdapterConfig,
+    ) -> Result<Option<String>, ClientError> {
+        let mut params = base_params(config, "fullstatus")?;
+        // The dashboard looks up the public address and measures the disks.
+        params.push(("skip_dashboard".to_owned(), "1".to_owned()));
+        let body = get_json(config, params).await?;
+        Ok(body
+            .pointer("/status/completedir")
+            .and_then(Value::as_str)
+            .map(str::to_owned))
+    }
+
     async fn get_status(
         &self,
         config: &AdapterConfig,

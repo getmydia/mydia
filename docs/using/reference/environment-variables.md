@@ -286,7 +286,7 @@ Configure multiple clients using numbered variables (`<N>` = 1, 2, 3, etc.):
 | `DOWNLOAD_CLIENT_<N>_WEB_UI_URL` | Address your browser uses to open the client's web UI from the Downloads page. Leave blank to derive it from `HOST` and `PORT`. Set it when `HOST` is a Docker hostname (such as `qbittorrent`) that your browser cannot resolve. | `https://qbit.example.org` |
 | `DOWNLOAD_CLIENT_<N>_CATEGORY` | Default category | - |
 | `DOWNLOAD_CLIENT_<N>_EXTERNAL_TORRENTS` | What to do with torrents Mydia did not add: `auto`, `adopt`, `category_only`, `ignore`. `category_only` works with qBittorrent and Transmission only. | `auto` |
-| `DOWNLOAD_CLIENT_<N>_DOWNLOAD_DIRECTORY` | Shared folder the client saves in (does not change where it saves), or where Mydia saves files it fetches (debrid, seedbox) | - |
+| `DOWNLOAD_CLIENT_<N>_DOWNLOAD_DIRECTORY` | Folder the client saves in, as Mydia sees it (does not change where it saves), or where Mydia saves files it fetches (debrid, seedbox) | - |
 | `DOWNLOAD_CLIENT_<N>_PROVIDER` | Debrid provider (debrid only) | `real_debrid` |
 | `DOWNLOAD_CLIENT_<N>_WATCH_FOLDER` | Watch folder (blackhole only) | `/downloads/watch` |
 | `DOWNLOAD_CLIENT_<N>_COMPLETED_FOLDER` | Completed folder (blackhole only) | `/downloads/complete` |

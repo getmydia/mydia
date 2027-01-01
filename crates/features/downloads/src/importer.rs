@@ -16,6 +16,7 @@ use sea_orm::{DatabaseTransaction, EntityTrait as _, Set};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::client_paths::ClientPaths;
 use crate::entities::downloads;
 use crate::error::DownloadsError;
 use crate::grab::MISSING_EPISODES;
@@ -128,21 +129,6 @@ fn list_files_in_path(path: &str) -> Result<Vec<SourceEntry>, PathError> {
     }
 }
 
-fn expanded(path: &str) -> String {
-    let stored = mydia_core::paths::to_stored(Path::new(path));
-    mydia_core::paths::expand(&stored).unwrap_or(stored)
-}
-
-fn shared_download_root(save_path: &str, download_root: Option<&str>) -> bool {
-    let Some(root) = download_root.filter(|r| !r.is_empty()) else {
-        return false;
-    };
-    if save_path.is_empty() || root.is_empty() {
-        return false;
-    }
-    expanded(save_path) == expanded(root)
-}
-
 /// How a failed query reaches the import job, which retries it. Taking it for
 /// an absent setting would end the import as "client removed", or look for the
 /// files at an unmapped path.
@@ -173,28 +159,27 @@ async fn list_local(path: String) -> Result<Vec<DownloadSourceFile>, String> {
     Ok(source_files(entries))
 }
 
-impl Downloads {
-    /// Whether `path`, as the client reports it, is `root`, the folder every
-    /// download of that client shares: as reported or once mapped.
-    pub(crate) async fn is_download_root(
-        &self,
-        path: &str,
-        root: Option<&str>,
-    ) -> Result<bool, DownloadsError> {
-        let Some(root) = root.filter(|root| !root.is_empty()) else {
-            return Ok(false);
-        };
-        Ok(shared_download_root(path, Some(root))
-            || shared_download_root(
-                &self.rewrite_path(path).await?,
-                Some(&self.rewrite_path(root).await?),
-            ))
-    }
-}
-
 #[derive(Clone)]
 pub struct DownloadsImporter {
     downloads: Downloads,
+}
+
+/// `path` on this host.
+async fn localize(paths: &ClientPaths<'_>, path: &str) -> String {
+    let local = paths.local(path).await;
+    if local != path {
+        tracing::info!(reported_path = path, mapped_path = %local, "Translated a client's path");
+    }
+    local
+}
+
+/// Refuses the client's shared folder before anything under it is listed: it
+/// holds every other download too.
+async fn refuse_download_root(paths: &ClientPaths<'_>, path: &str) -> Result<(), String> {
+    if paths.is_download_root(path).await {
+        return Err(format!("save_path_is_download_root:{path}"));
+    }
+    Ok(())
 }
 
 impl DownloadsImporter {
@@ -214,44 +199,27 @@ impl DownloadsImporter {
         Ok(configs.into_iter().find(|c| c.name == name))
     }
 
-    async fn rewrite(&self, path: &str) -> Result<String, String> {
-        let mapped = self
-            .downloads
-            .rewrite_path(path)
+    async fn client_paths<'a>(
+        &'a self,
+        client: Option<&'a ClientConfig>,
+    ) -> Result<ClientPaths<'a>, String> {
+        self.downloads
+            .client_paths(client)
             .await
-            .map_err(|error| database_error(&error))?;
-        if mapped != path {
-            tracing::info!(reported_path = path, mapped_path = %mapped, "Applied path mapping");
-        }
-        Ok(mapped)
-    }
-
-    /// Refuses the client's shared folder before anything under it is listed:
-    /// it holds every other download too.
-    async fn refuse_download_root(&self, path: &str, client: &ClientConfig) -> Result<(), String> {
-        let root = client.download_directory.as_deref();
-        if self
-            .downloads
-            .is_download_root(path, root)
-            .await
-            .map_err(|error| database_error(&error))?
-        {
-            return Err(format!("save_path_is_download_root:{path}"));
-        }
-        Ok(())
+            .map_err(|error| database_error(&error))
     }
 
     /// The files the client names as this download's content.
     async fn list_named_files(
         &self,
         download: &DownloadRecord,
-        client: &ClientConfig,
+        paths: &ClientPaths<'_>,
         named: &[String],
     ) -> Result<Vec<DownloadSourceFile>, String> {
         let mut mapped = Vec::with_capacity(named.len());
         for path in named {
-            self.refuse_download_root(path, client).await?;
-            mapped.push(self.rewrite(path).await?);
+            refuse_download_root(paths, path).await?;
+            mapped.push(localize(paths, path).await);
         }
         let entries = tokio::task::spawn_blocking(move || {
             mapped
@@ -276,13 +244,13 @@ impl DownloadsImporter {
         &self,
         download: &DownloadRecord,
         save_path: Option<&str>,
-        client: &ClientConfig,
+        paths: &ClientPaths<'_>,
     ) -> Result<Vec<DownloadSourceFile>, String> {
         let Some(save_path) = save_path.filter(|p| !p.is_empty()) else {
             return Err("client_error".into());
         };
-        self.refuse_download_root(save_path, client).await?;
-        let files = list_local(self.rewrite(save_path).await?).await?;
+        refuse_download_root(paths, save_path).await?;
+        let files = list_local(localize(paths, save_path).await).await?;
         tracing::info!(
             download_id = %download.id,
             save_path,
@@ -409,6 +377,7 @@ impl DownloadImporter for DownloadsImporter {
                 None => Err(self.missing_copy(download.id).await?.into()),
             };
         }
+        let paths = self.client_paths(Some(&config)).await?;
         let record_save_path = download
             .metadata
             .as_ref()
@@ -425,12 +394,12 @@ impl DownloadImporter for DownloadsImporter {
                     "Client query failed, trying save_path fallback"
                 );
                 return self
-                    .fallback_save_path(download, fallback_path, &config)
+                    .fallback_save_path(download, fallback_path, &paths)
                     .await;
             }
         };
         if let Some(named) = status.files.as_deref().filter(|files| !files.is_empty()) {
-            return self.list_named_files(download, &config, named).await;
+            return self.list_named_files(download, &paths, named).await;
         }
         if config.client_type == ClientType::Qbittorrent {
             // No content path of its own: `save_path` is the folder it shares
@@ -441,12 +410,11 @@ impl DownloadImporter for DownloadsImporter {
         if status.save_path.is_empty() {
             tracing::warn!(download_id = %download.id, "No save_path in client status");
             return self
-                .fallback_save_path(download, fallback_path, &config)
+                .fallback_save_path(download, fallback_path, &paths)
                 .await;
         }
-        self.refuse_download_root(&status.save_path, &config)
-            .await?;
-        let mapped = self.rewrite(&status.save_path).await?;
+        refuse_download_root(&paths, &status.save_path).await?;
+        let mapped = localize(&paths, &status.save_path).await;
         match list_local(mapped).await {
             Err(error) if error != "no_files" => {
                 tracing::warn!(
@@ -454,7 +422,7 @@ impl DownloadImporter for DownloadsImporter {
                     %error,
                     "Client status path listing failed, trying save_path fallback"
                 );
-                self.fallback_save_path(download, fallback_path, &config)
+                self.fallback_save_path(download, fallback_path, &paths)
                     .await
             }
             listed => listed,
@@ -626,8 +594,11 @@ impl DownloadImporter for DownloadsImporter {
         Ok(())
     }
 
-    async fn map_path(&self, path: &str) -> Result<String, String> {
-        self.rewrite(path).await
+    async fn map_path(&self, download: &DownloadRecord, path: &str) -> Result<String, String> {
+        let client = self
+            .client_config(download.download_client.as_deref())
+            .await?;
+        Ok(localize(&self.client_paths(client.as_ref()).await?, path).await)
     }
 
     async fn remove_from_client(&self, download: &DownloadRecord) -> Result<(), String> {
