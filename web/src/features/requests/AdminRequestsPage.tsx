@@ -509,7 +509,7 @@ function ApproveRequestModal({
 
       <form id="approve-form" onSubmit={handleSubmit}>
         <div className="form-control mb-4">
-          <label className="label" htmlFor="approve-library-path">
+          <label className="label mb-1" htmlFor="approve-library-path">
             <span className="label-text font-semibold">{t("Library")}</span>
             <span className="label-text-alt text-error">*</span>
           </label>
@@ -523,7 +523,7 @@ function ApproveRequestModal({
           ) : (
             <select
               id="approve-library-path"
-              className="select select-bordered"
+              className="select select-bordered w-full"
               value={libraryPathId}
               onChange={(e) => setLibraryPathId(e.target.value)}
               required
@@ -539,12 +539,12 @@ function ApproveRequestModal({
         </div>
 
         <div className="form-control mb-4">
-          <label className="label" htmlFor="approve-quality-profile">
+          <label className="label mb-1" htmlFor="approve-quality-profile">
             <span className="label-text font-semibold">{t("Quality Profile")}</span>
           </label>
           <select
             id="approve-quality-profile"
-            className="select select-bordered"
+            className="select select-bordered w-full"
             value={qualityProfileId}
             onChange={(e) => setQualityProfileId(e.target.value)}
           >
@@ -580,12 +580,12 @@ function ApproveRequestModal({
 
         {request.media_type === "tv_show" && (
           <div className="form-control mb-4">
-            <label className="label" htmlFor="approve-season-monitoring">
+            <label className="label mb-1" htmlFor="approve-season-monitoring">
               <span className="label-text font-semibold">{t("Season Monitoring")}</span>
             </label>
             <select
               id="approve-season-monitoring"
-              className="select select-bordered"
+              className="select select-bordered w-full"
               value={seasonMonitoring}
               onChange={(e) => setSeasonMonitoring(e.target.value as SeasonMonitoring)}
             >
@@ -617,12 +617,12 @@ function ApproveRequestModal({
         </div>
 
         <div className="form-control mb-4">
-          <label className="label" htmlFor="approve-admin-notes">
+          <label className="label mb-1" htmlFor="approve-admin-notes">
             <span className="label-text font-semibold">{t("Admin Notes (Optional)")}</span>
           </label>
           <textarea
             id="approve-admin-notes"
-            className="textarea textarea-bordered h-24"
+            className="textarea textarea-bordered h-24 w-full"
             placeholder={t("Add any notes about this approval...")}
             value={adminNotes}
             onChange={(e) => setAdminNotes(e.target.value)}
@@ -691,13 +691,13 @@ function RejectRequestModal({
 
       <form id="reject-form" onSubmit={handleSubmit}>
         <div className="form-control mb-4">
-          <label className="label" htmlFor="reject-reason">
+          <label className="label mb-1" htmlFor="reject-reason">
             <span className="label-text font-semibold">{t("Rejection Reason")}</span>
             <span className="label-text-alt text-error">*</span>
           </label>
           <textarea
             id="reject-reason"
-            className="textarea textarea-bordered h-24"
+            className="textarea textarea-bordered h-24 w-full"
             placeholder={t("Explain why this request is being rejected...")}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
@@ -706,12 +706,12 @@ function RejectRequestModal({
         </div>
 
         <div className="form-control mb-4">
-          <label className="label" htmlFor="reject-admin-notes">
+          <label className="label mb-1" htmlFor="reject-admin-notes">
             <span className="label-text font-semibold">{t("Admin Notes (Optional)")}</span>
           </label>
           <textarea
             id="reject-admin-notes"
-            className="textarea textarea-bordered h-20"
+            className="textarea textarea-bordered h-20 w-full"
             placeholder={t("Add any additional notes...")}
             value={adminNotes}
             onChange={(e) => setAdminNotes(e.target.value)}
