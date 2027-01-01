@@ -262,9 +262,11 @@ class AppShell extends ConsumerStatefulWidget {
                 child: _AppShellState._region(
                   enabled: regionsEnabled,
                   node: contentScope,
-                  onExit: (direction) => direction == TraversalDirection.left
-                      ? boundary.focusSidebar()
-                      : false,
+                  onExit: (direction) => switch (direction) {
+                    TraversalDirection.left => boundary.focusSidebar(),
+                    TraversalDirection.up => boundary.focusBanners(),
+                    _ => false,
+                  },
                   child: content,
                 ),
                 builder: (context, inset, child) =>
@@ -286,6 +288,52 @@ class AppShell extends ConsumerStatefulWidget {
       );
     },
   );
+
+  /// Wraps the banners above a page so a D-pad can enter and leave them.
+  ///
+  /// UP from the top of the page comes in through the content region's
+  /// `onExit`. The way back goes to the card that was left rather than to
+  /// whichever one is nearest below the button, which is why a move that
+  /// leaves the banners is sent through the boundary.
+  ///
+  /// Public and `@visibleForTesting` for the reason [railLayers] is.
+  @visibleForTesting
+  static Widget bannerRegion({
+    required bool enabled,
+    required SidebarFocusBoundary boundary,
+    required Widget child,
+  }) {
+    final node = boundary.bannersNode;
+    if (!enabled || node == null) return child;
+    return FocusTraversalGroup(
+      policy: RegionTraversalPolicy(
+        onExit: (direction) => switch (direction) {
+          TraversalDirection.left => boundary.focusSidebar(),
+          TraversalDirection.down => boundary.focusContent(),
+          _ => false,
+        },
+        requestFocusCallback:
+            (target, {alignmentPolicy, alignment, duration, curve}) {
+              if (!target.ancestors.contains(node) && boundary.focusContent()) {
+                return;
+              }
+              FocusMemory.requestFocus(
+                target,
+                alignmentPolicy: alignmentPolicy,
+                alignment: alignment,
+                duration: duration,
+                curve: curve,
+              );
+            },
+      ),
+      child: Focus(
+        focusNode: node,
+        canRequestFocus: false,
+        skipTraversal: true,
+        child: child,
+      ),
+    );
+  }
 
   /// Whether the shell lays out for a sidebar. On the native iPad sidebar
   /// the native width class decides, because at compact width iPadOS shows a
@@ -546,9 +594,17 @@ class _AppShellState extends ConsumerState<AppShell>
     debugLabel: 'content-region',
   );
 
+  /// Marks the banners above the page; see [SidebarFocusBoundary.bannersNode].
+  final FocusNode _bannersNode = FocusNode(
+    debugLabel: 'shell-banners',
+    skipTraversal: true,
+    canRequestFocus: false,
+  );
+
   late final SidebarFocusBoundary _focusBoundary = SidebarFocusBoundary(
     sidebarNode: _sidebarFocusNode,
     contentScope: _contentScopeNode,
+    bannersNode: _bannersNode,
   );
 
   /// The last non-detail location the shell showed. A detail page belongs to
@@ -661,6 +717,7 @@ class _AppShellState extends ConsumerState<AppShell>
     _sidebarFocusNode.dispose();
     _sidebarScopeNode.dispose();
     _contentScopeNode.dispose();
+    _bannersNode.dispose();
     _menuState.dispose();
     super.dispose();
   }
@@ -892,7 +949,15 @@ class _AppShellState extends ConsumerState<AppShell>
                           children: [
                             // The banners belong beside the rail, not under it.
                             AppShell.bannerArea(
-                              child: ShellPageInset(child: _banners(isOffline)),
+                              child: ShellPageInset(
+                                child: AppShell.bannerRegion(
+                                  enabled:
+                                      !nativeSidebar &&
+                                      InputCapabilities.directionalPrimary,
+                                  boundary: _focusBoundary,
+                                  child: _banners(isOffline),
+                                ),
+                              ),
                             ),
                             Expanded(child: widget.child),
                           ],

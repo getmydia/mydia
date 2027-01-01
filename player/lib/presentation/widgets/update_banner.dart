@@ -6,6 +6,7 @@ import '../../core/sources/current_source_status.dart';
 import '../../core/compatibility/compatibility_provider.dart';
 import '../../core/player/platform_features.dart';
 import '../../core/theme/colors.dart';
+import '../../core/update/install_environment.dart';
 import '../../core/update/update_dismissal_provider.dart';
 import '../../core/update/update_provider.dart';
 import '../../l10n/l10n.dart';
@@ -76,7 +77,16 @@ class UpdateBanner extends ConsumerWidget {
   /// without a url_launcher platform implementation.
   final UrlLauncher? launcher;
 
-  const UpdateBanner({super.key, this.supportedOverride, this.launcher});
+  /// Forwarded to [startUpdate], so a test is not at the mercy of whichever
+  /// install environment the host running it happens to be.
+  final InstallEnvironment? environmentOverride;
+
+  const UpdateBanner({
+    super.key,
+    this.supportedOverride,
+    this.launcher,
+    this.environmentOverride,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -161,7 +171,11 @@ class UpdateBanner extends ConsumerWidget {
                   : context.l10n.commonUpdate,
               color: color,
               isLoading: updateState.isApplying,
-              onPressed: () => startUpdate(context, ref),
+              onPressed: () => startUpdate(
+                context,
+                ref,
+                environmentOverride: environmentOverride,
+              ),
             ),
             const SizedBox(width: 8),
             BannerButton(
