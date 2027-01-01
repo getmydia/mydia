@@ -11,7 +11,7 @@
     "generate": "node generate.mjs"
   },
   "dependencies": {
-    "fast-xml-parser": "^5.12.1",
-    "marked": "^18.4.2"
+    "fast-xml-parser": "^5.12.2",
+    "marked": "^18.4.4"
   }
 }
