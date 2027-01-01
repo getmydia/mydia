@@ -5469,6 +5469,7 @@ msgstr "Descripción"
 msgid "Deselect all"
 msgstr "Deseleccionar todo"
 
+#: web/src/features/downloads/HistoryTab.tsx
 #: web/src/features/downloads/QueueParts.tsx
 #: web/src/features/library/home/Hero.tsx
 #: web/src/features/plugins/PluginRow.tsx
@@ -6508,6 +6509,10 @@ msgstr "Todas las asignaciones de usuarios de este servidor estaban en pausa, as
 msgid "Everyone who started the show"
 msgstr ""
 
+#: web/src/features/downloads/DownloadsPage.tsx
+msgid "Everything Mydia imports from a download client will be listed here"
+msgstr ""
+
 #: web/src/features/import_lists/ImportListItemsModal.tsx
 msgid "Everything on this list is already in your library."
 msgstr "Todo lo de esta lista ya está en tu biblioteca."
@@ -7306,6 +7311,11 @@ msgstr "Termina de iniciar sesión en la ventana que se abrió."
 msgid "Finished"
 msgstr "Terminado"
 
+#: web/src/features/downloads/HistoryTab.tsx
+msgctxt "download"
+msgid "Finished"
+msgstr ""
+
 #: web/src/features/plugins/PluginLogsModal.tsx
 msgid "Fires a synthetic event so you can confirm the plugin works without waiting for real media. Watch the Activity tab for the resulting log lines."
 msgstr "Lanza un evento sintético para que confirmes que el complemento funciona sin esperar a contenido real. Mira la pestaña Actividad para ver las líneas de registro resultantes."
@@ -7752,6 +7762,7 @@ msgstr "Destacados"
 msgid "Highly Rated"
 msgstr "Muy valoradas"
 
+#: web/src/features/downloads/DownloadsPage.tsx
 #: web/src/features/library/detail/HistoryRail.tsx
 msgid "History"
 msgstr "Historial"
@@ -7985,6 +7996,10 @@ msgstr "Importar selección"
 msgid "Import theme"
 msgstr ""
 
+#: web/src/features/downloads/HistoryTab.tsx
+msgid "Imported"
+msgstr ""
+
 #: web/src/features/downloads/DetailDrawer.tsx
 #: web/src/features/downloads/DownloadsPage.tsx
 #: web/src/features/downloads/QueueParts.tsx
@@ -8049,6 +8064,11 @@ msgstr "En 90 días"
 msgid "In cinemas"
 msgstr "En cines"
 
+#: web/src/features/downloads/HistoryTab.tsx
+msgctxt "download"
+msgid "In client"
+msgstr ""
+
 #: web/src/features/import_lists/labels.ts
 #: web/src/features/library/home/TrendingRail.tsx
 #: web/src/features/metadata/DiscoverParts.tsx
@@ -8096,6 +8116,7 @@ msgid "Includes hearing impaired captions"
 msgstr "Incluye subtítulos para sordos"
 
 #: web/src/features/downloads/AdminReleaseBlacklistPage.tsx
+#: web/src/features/downloads/HistoryTab.tsx
 #: web/src/features/indexers/manualSearch/FilterControls.tsx
 #: web/src/features/indexers/manualSearch/Results.tsx
 msgid "Indexer"
@@ -8243,6 +8264,10 @@ msgstr "Reglas inteligentes no válidas: %{errors}"
 #: web/src/features/accounts/messages.ts
 msgid "Invalid username or password"
 msgstr "Nombre de usuario o contraseña no válidos"
+
+#: web/src/features/downloads/DownloadsPage.tsx
+msgid "Issue dismissed"
+msgstr ""
 
 #: web/src/features/downloads/DownloadsPage.tsx
 msgid "Issues"
@@ -8792,6 +8817,7 @@ msgstr "Listas que añaden contenido automáticamente"
 msgid "Load More"
 msgstr "Cargar más"
 
+#: web/src/features/downloads/HistoryTab.tsx
 #: web/src/features/system/ActivityPage.tsx
 msgid "Load more"
 msgstr "Cargar más"
@@ -10213,6 +10239,10 @@ msgstr "No hay listas de importación configuradas. Activa un preajuste arriba o
 #: web/src/features/downloads/DownloadsPage.tsx
 msgid "No imported downloads"
 msgstr "Sin descargas importadas"
+
+#: web/src/features/downloads/DownloadsPage.tsx
+msgid "No imports yet"
+msgstr ""
 
 #: web/src/features/indexers/AdminIndexersPage.tsx
 msgid "No indexer connections."
@@ -12381,6 +12411,7 @@ msgstr ""
 msgid "Re-match queued — the file will be moved and relinked."
 msgstr "Nueva asociación en cola: el archivo se moverá y se volverá a vincular."
 
+#: web/src/features/downloads/HistoryTab.tsx
 #: web/src/features/downloads/QueueParts.tsx
 msgid "Re-match to the correct title"
 msgstr "Volver a asociar con el título correcto"
@@ -12809,11 +12840,11 @@ msgid "Remove %{name}? You won't be able to sign in with it again."
 msgstr "¿Eliminar %{name}? No podrás volver a iniciar sesión con ella."
 
 #: web/src/features/downloads/DownloadsPage.tsx
-msgid "Remove %{title} from the download client and clear it from Mydia?"
+msgid "Remove %{title} from the download client?"
 msgstr ""
 
 #: web/src/features/downloads/DownloadsPage.tsx
-msgid "Remove %{title} from the download client?"
+msgid "Remove %{title} from the download client? It stays in the history."
 msgstr ""
 
 #: web/src/features/downloads/AdminClientsPage.tsx
@@ -12881,6 +12912,11 @@ msgstr ""
 #: web/src/features/collections/CollectionPage.tsx
 msgid "Remove from collection"
 msgstr "Quitar de la colección"
+
+#: web/src/features/downloads/DownloadsPage.tsx
+#: web/src/features/downloads/HistoryTab.tsx
+msgid "Remove from history"
+msgstr ""
 
 #: web/src/features/library/deleteUi.tsx
 msgid "Remove from library"
@@ -14793,6 +14829,10 @@ msgstr ""
 
 #: web/src/features/metadata/DiscoverPage.tsx
 msgid "Show ignored (%{count})"
+msgstr ""
+
+#: web/src/features/downloads/HistoryTab.tsx
+msgid "Show in Imported"
 msgstr ""
 
 #: web/src/features/library/detail/HistoryRail.tsx
@@ -16745,6 +16785,7 @@ msgstr "Hasta el año"
 msgid "To: any"
 msgstr "Hasta: cualquiera"
 
+#: web/src/features/downloads/HistoryTab.tsx
 #: web/src/features/library/CalendarPage.tsx
 #: web/src/features/system/ActivityPage.tsx
 msgid "Today"
@@ -18192,6 +18233,7 @@ msgstr "Sí (monitorizado)"
 msgid "Yes, auto-add new items"
 msgstr "Sí, añadir automáticamente los elementos nuevos"
 
+#: web/src/features/downloads/HistoryTab.tsx
 #: web/src/features/system/ActivityPage.tsx
 msgid "Yesterday"
 msgstr "Ayer"
