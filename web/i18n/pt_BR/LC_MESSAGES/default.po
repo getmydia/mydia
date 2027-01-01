@@ -9587,7 +9587,7 @@ msgstr "Movido para a lixeira. Restaure em Configuração > Lixeira antes que se
 
 #: web/src/features/settings/SmartSpaceCard.tsx
 msgid "Moves watched TV to the trash for you, once everyone who matters has finished it. The usual trash retention applies from there."
-msgstr "Move para a lixeira as séries assistidas por você, depois que todos que importam terminarem. A partir daí vale a retenção normal da lixeira."
+msgstr "Move automaticamente as séries assistidas para a lixeira, depois que todos que importam terminarem. A partir daí vale a retenção normal da lixeira."
 
 #: web/src/features/collections/CollectionPage.tsx
 #: web/src/features/collections/labels.ts
@@ -9909,20 +9909,20 @@ msgstr "Nova lista do TMDB"
 #: web/src/features/indexers/ManualSearchModal.tsx
 msgid "New grabs for this episode are blocked until it finishes or is removed."
 msgid_plural "New grabs for this episode are blocked until they finish or are removed."
-msgstr[0] "Novas capturas deste episódio estão bloqueadas até que ele termine ou seja removido."
-msgstr[1] "Novas capturas deste episódio estão bloqueadas até que eles terminem ou sejam removidos."
+msgstr[0] "Novas capturas deste episódio estão bloqueadas até que esse download termine ou seja removido."
+msgstr[1] "Novas capturas deste episódio estão bloqueadas até que esses downloads terminem ou sejam removidos."
 
 #: web/src/features/indexers/ManualSearchModal.tsx
 msgid "New grabs for this movie are blocked until it finishes or is removed."
 msgid_plural "New grabs for this movie are blocked until they finish or are removed."
-msgstr[0] "Novas capturas deste filme estão bloqueadas até que ele termine ou seja removido."
-msgstr[1] "Novas capturas deste filme estão bloqueadas até que eles terminem ou sejam removidos."
+msgstr[0] "Novas capturas deste filme estão bloqueadas até que esse download termine ou seja removido."
+msgstr[1] "Novas capturas deste filme estão bloqueadas até que esses downloads terminem ou sejam removidos."
 
 #: web/src/features/indexers/ManualSearchModal.tsx
 msgid "New grabs for this season are blocked until it finishes or is removed."
 msgid_plural "New grabs for this season are blocked until they finish or are removed."
-msgstr[0] "Novas capturas desta temporada estão bloqueadas até que ele termine ou seja removido."
-msgstr[1] "Novas capturas desta temporada estão bloqueadas até que eles terminem ou sejam removidos."
+msgstr[0] "Novas capturas desta temporada estão bloqueadas até que esse download termine ou seja removido."
+msgstr[1] "Novas capturas desta temporada estão bloqueadas até que esses downloads terminem ou sejam removidos."
 
 #: web/src/features/indexers/DefinitionLogin.tsx
 msgid "New image"

@@ -431,7 +431,7 @@ msgstr "El motor de Prowlarr falló"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "The Prowlarr engine may not connect to this address"
-msgstr "El motor de Prowlarr no puede conectarse a esta dirección"
+msgstr "El motor de Prowlarr no tiene permiso para conectarse a esta dirección"
 
 #: web/src/i18n/serverMessageList.ts
 msgid ""

@@ -9909,20 +9909,20 @@ msgstr "Nueva lista de TMDB"
 #: web/src/features/indexers/ManualSearchModal.tsx
 msgid "New grabs for this episode are blocked until it finishes or is removed."
 msgid_plural "New grabs for this episode are blocked until they finish or are removed."
-msgstr[0] "Las nuevas capturas de este episodio están bloqueadas hasta que termine o se quite."
-msgstr[1] "Las nuevas capturas de este episodio están bloqueadas hasta que terminen o se quiten."
+msgstr[0] "Las nuevas capturas de este episodio están bloqueadas hasta que esa descarga termine o se quite."
+msgstr[1] "Las nuevas capturas de este episodio están bloqueadas hasta que esas descargas terminen o se quiten."
 
 #: web/src/features/indexers/ManualSearchModal.tsx
 msgid "New grabs for this movie are blocked until it finishes or is removed."
 msgid_plural "New grabs for this movie are blocked until they finish or are removed."
-msgstr[0] "Las nuevas capturas de esta película están bloqueadas hasta que termine o se quite."
-msgstr[1] "Las nuevas capturas de esta película están bloqueadas hasta que terminen o se quiten."
+msgstr[0] "Las nuevas capturas de esta película están bloqueadas hasta que esa descarga termine o se quite."
+msgstr[1] "Las nuevas capturas de esta película están bloqueadas hasta que esas descargas terminen o se quiten."
 
 #: web/src/features/indexers/ManualSearchModal.tsx
 msgid "New grabs for this season are blocked until it finishes or is removed."
 msgid_plural "New grabs for this season are blocked until they finish or are removed."
-msgstr[0] "Las nuevas capturas de esta temporada están bloqueadas hasta que termine o se quite."
-msgstr[1] "Las nuevas capturas de esta temporada están bloqueadas hasta que terminen o se quiten."
+msgstr[0] "Las nuevas capturas de esta temporada están bloqueadas hasta que esa descarga termine o se quite."
+msgstr[1] "Las nuevas capturas de esta temporada están bloqueadas hasta que esas descargas terminen o se quiten."
 
 #: web/src/features/indexers/DefinitionLogin.tsx
 msgid "New image"
