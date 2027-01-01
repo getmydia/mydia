@@ -1,131 +1,956 @@
-## This is a PO Template file.
-##
-## `msgid`s here are often extracted from source code.
-## Add new translations manually only if they're dynamic
-## translations that can't be statically extracted.
-##
-## Run `mix gettext.extract` to bring this file up to
-## date. Leave `msgstr`s empty as changing them here has no
-## effect: edit them in PO (`.po`) files instead.
+# # This is a PO Template file.
+# #
+# # `msgid`s here are often extracted from source code.
+# # Add new translations manually only if they're dynamic
+# # translations that can't be statically extracted.
+# #
+# # Run `mix gettext.extract` to bring this file up to
+# # date. Leave `msgstr`s empty as changing them here has no
+# # effect: edit them in PO (`.po`) files instead.
 msgid ""
 msgstr ""
-"Content-Type: text/plain; charset=UTF-8\n"
-"Language: sr\n"
-"Content-Transfer-Encoding: 8bit\n"
+"PO-Revision-Date: 2026-11-17 20:59+0000\n"
 "Last-Translator: Tony <t00n1x@users.noreply.hosted.weblate.org>\n"
-"Language-Team: Serbian <https://hosted.weblate.org/projects/mydia/errors/sr/>"
-"\n"
+"Language-Team: Serbian <https://hosted.weblate.org/projects/mydia/errors/sr/"
+">\n"
+"Language: sr\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && "
 "n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
-"PO-Revision-Date: 2026-11-17 20:59+0000\n"
 "X-Generator: Weblate 2026.12.dev0\n"
 
-## From Ecto.Changeset.cast/4
-msgid "can't be blank"
-msgstr "не сме бити празно"
+#: web/src/i18n/serverMessageList.ts
+msgid "%{key} has an unsupported value: %{value}."
+msgstr ""
 
-## From Ecto.Changeset.unique_constraint/3
-msgid "has already been taken"
-msgstr "веђ је заузето"
+#: web/src/i18n/serverMessageList.ts
+msgid "%{key}: set via the %{env} environment variable, not the database"
+msgstr ""
 
-## From Ecto.Changeset.put_change/3
-msgid "is invalid"
-msgstr "неважеђ"
+#: web/src/i18n/serverMessageList.ts
+msgid "A link for this user already exists on this server"
+msgstr ""
 
-## From Ecto.Changeset.validate_acceptance/3
-msgid "must be accepted"
-msgstr "мора бити прихвађено"
+#: web/src/i18n/serverMessageList.ts
+msgid "A request for this media is already pending"
+msgstr ""
 
-## From Ecto.Changeset.validate_format/3
-msgid "has invalid format"
-msgstr "има неважеђи формат"
+#: web/src/i18n/serverMessageList.ts
+msgid ""
+"A secure connection to the server that has the Prowlarr-based engine could "
+"not be made. Check this server's clock, and any proxy that inspects traffic."
+msgstr ""
 
-## From Ecto.Changeset.validate_subset/3
-msgid "has an invalid entry"
-msgstr "има неважеђи унос"
+#: web/src/i18n/serverMessageList.ts
+msgid "A show's file belongs to one of its episodes"
+msgstr ""
 
-## From Ecto.Changeset.validate_exclusion/3
-msgid "is reserved"
-msgstr "је резервисано"
+#: web/src/i18n/serverMessageList.ts
+msgid "A theme with this name already exists"
+msgstr ""
 
-## From Ecto.Changeset.validate_confirmation/3
-msgid "does not match confirmation"
-msgstr "не подудара се са потврдом"
+#: web/src/i18n/serverMessageList.ts
+msgid "ACME_DIRECTORY_URL must be an https:// URL"
+msgstr ""
 
-## From Ecto.Changeset.no_assoc_constraint/3
-msgid "is still associated with this entry"
-msgstr "је још увек повезано са овим уносом"
+#: web/src/i18n/serverMessageList.ts
+msgid ""
+"ACME_DOMAIN must be one domain name, such as mydia.example.com, got: %{value}"
+msgstr ""
 
+#: web/src/i18n/serverMessageList.ts
+msgid "Access forbidden"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Access forbidden - check API key"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "All subtitle providers failed"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Authentication failed"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Authentication failed - invalid API key"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Authentication failed: %{reason}"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Blacklist row not found"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Cannot edit runtime-configured media server."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Cannot write to %{path}. That library path is read-only."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid ""
+"Cloudflare protection detected. Configure FlareSolverr to access this "
+"indexer."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Could not look up the name %{name}"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Could not resolve metadata for this title: %{reason}"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Could not resolve where that media file lives on disk"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Could not save that subtitle. Check the server logs for details."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Could not write the subtitle file: %{reason}"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Custom format not found"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Device not found"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Download client not found"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Download not found"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Downloading the Prowlarr-based engine took too long or stalled."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Each %{server} account can be linked to only one Mydia user."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Each Mydia user can be linked to only one %{server} account."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Failed to extract subtitle track"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Failed to fulfill request: %{reason}"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Failed to update media item: %{reason}"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "FlareSolverr required but not configured"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Getting the Prowlarr-based engine ready failed unexpectedly."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Image-based subtitles cannot be converted to text"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Import candidate not found"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Import list item not found"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Import list not found"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Indexer definition not found"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Indexer not found in Prowlarr"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Internal server error"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Invalid API key"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid ""
+"Invalid TMDB list type/media_type combination: %{list_type} does not support "
+"media_type %{media_type}"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Job engine unavailable"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Library item not found"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Library path already has an active import run"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Library path has an active import run"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Library path not found"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Login failed: %{reason}"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Media file not found on disk"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Media item not found"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Media request not found"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Media server not found"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Missing required colors: %{colors}."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Missing user link credential: %{reason}"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Mydia already has a subtitle with identical content for this file"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid ""
+"Mydia was busy with other searches and did not ask the tracker. Try again."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "No URL configured"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "No answer from the tracker"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "No list ID configured"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "No media files available"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "No thumbnails available for this file"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Not a `key: value` declaration: %{line}."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Not found"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Not found: %{reason}"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Not tested"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Only TV shows have seasons and episodes"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid ""
+"Only movie, TV and mixed libraries can be imported. This path is a %{type} "
+"library."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Only pending requests can be modified"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Passkeys are not available here"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Path mapping not found"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Profile '%{name}' already exists."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Quality profile is in use by %{count} media item(s)"
+msgid_plural "Quality profile is in use by %{count} media item(s)"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Quality profile not found"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Query must be a non-empty string"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid ""
+"Refused to send a form to %{site}, which is not one of this indexer's hosts"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid ""
+"Refused to send a login or form to %{site}, which is not reached over https"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Request failed: %{reason}"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Request timeout"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Runtime indexer is read-only"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Runtime tracker rule is read-only"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Server unreachable: %{reason}"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Subtitle file not found on disk"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Subtitle not found"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Subtitle track not found"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Switch to the built-in engine before removing the cached one"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Sync run not found"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "That file is a %{format} subtitle, which Mydia cannot read"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "That file is not a subtitle Mydia can read"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "That is not a valid language code"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The HTTPS certificate works, but Mydia could not save it: %{reason}"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The Prowlarr engine failed"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The Prowlarr engine may not connect to this address"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid ""
+"The Prowlarr-based engine could not be downloaded, because the proxy or VPN "
+"is not available or refused the connection."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid ""
+"The Prowlarr-based engine could not be started. The system does not let its "
+"file run from Mydia's data directory, and loading it into memory did not "
+"work either."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid ""
+"The Prowlarr-based engine could not be started. The system does not let the "
+"file set in CARDIGANN_ENGINE_PATH run where it is, and loading it into "
+"memory did not work either."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid ""
+"The Prowlarr-based engine does not match this version of Mydia or this "
+"server's processor."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The Prowlarr-based engine was loaded, but it did not start."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The calendar feed already has a link"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The connection was lost while downloading the Prowlarr-based engine."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid ""
+"The downloaded file of the Prowlarr-based engine is damaged or incomplete."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The file has no library path"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The file of the Prowlarr-based engine could not be read: %{reason}."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The file of the Prowlarr-based engine could not be written: %{reason}."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid ""
+"The file of the Prowlarr-based engine is damaged, or is not the one this "
+"version of Mydia needs."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The file set in CARDIGANN_ENGINE_PATH could not be read: %{reason}."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid ""
+"The file set in CARDIGANN_ENGINE_PATH is damaged, or is not the Prowlarr-"
+"based engine this version of Mydia needs."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The player is off"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The request to the tracker failed"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid ""
+"The server that has the Prowlarr-based engine answered with HTTP error %"
+"{status}."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The server that has the Prowlarr-based engine could not be reached."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid ""
+"The server that has the Prowlarr-based engine redirected the download too "
+"often, or to an address that cannot be used."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The theme `name` needs at least one letter or digit."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The theme needs a `name`."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The tracker did not answer with a torrent"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The tracker is behind a Cloudflare challenge"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The tracker refused the login"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The tracker rejected the login (HTTP 401)"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The tracker's answer could not be read"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The tracker's login needs a person"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "There is already a subtitle for that language. Delete it first."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "There is no Prowlarr-based engine for this platform (%{platform})."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "This build of Mydia has no Prowlarr-based engine."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "This file has no hash or metadata IDs to search with"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "This media item is already in the library"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Timed out"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Tracker rule not found"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Unauthorized access to subtitle"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Unexpected response, check that the URL points at Prowlarr"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Unexpected response: %{reason}"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Unsupported import list type: %{type}"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Unsupported media server type: %{type}"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Unsupported subtitle format"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "User link not found"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "You do not have permission to edit media"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "You do not have permission to perform this action"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "already exists for this media type"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "already has a rule"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
 msgid "are still associated with this entry"
 msgstr "су још увек повезани са овим уносом"
 
-## From Ecto.Changeset.validate_length/3
-msgid "should have %{count} item(s)"
-msgid_plural "should have %{count} item(s)"
-msgstr[0] "треба да има %{count} ставку"
-msgstr[1] "треба да има %{count} ставке"
-msgstr[2] "треба да има %{count} ставки"
+# # From Ecto.Changeset.cast/4
+#: web/src/features/accounts/AdminApiKeysPage.tsx
+#: web/src/features/accounts/ProfilePage.tsx
+#: web/src/features/import_lists/ImportListFormModal.tsx
+#: web/src/features/indexers/AdminParts.tsx web/src/i18n/serverMessageList.ts
+msgid "can't be blank"
+msgstr "не сме бити празно"
 
-msgid "should be %{count} character(s)"
-msgid_plural "should be %{count} character(s)"
-msgstr[0] "треба да има %{count} знак"
-msgstr[1] "треба да има %{count} знака"
-msgstr[2] "треба да има %{count} знакова"
+#: web/src/i18n/serverMessageList.ts
+msgid "cannot contain a line break"
+msgstr ""
 
+#: web/src/i18n/serverMessageList.ts
+msgid "color-scheme must be `light` or `dark`, got %{value}."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "does not exist"
+msgstr ""
+
+# # From Ecto.Changeset.validate_confirmation/3
+#: web/src/i18n/serverMessageList.ts
+msgid "does not match confirmation"
+msgstr "не подудара се са потврдом"
+
+#: web/src/i18n/serverMessageList.ts
+msgid "either TMDB ID, TVDB ID, or IMDB ID must be provided"
+msgstr ""
+
+# # From Ecto.Changeset.unique_constraint/3
+#: web/src/i18n/serverMessageList.ts
+msgid "has already been taken"
+msgstr "веђ је заузето"
+
+# # From Ecto.Changeset.validate_subset/3
+#: web/src/i18n/serverMessageList.ts
+msgid "has an invalid entry"
+msgstr "има неважеђи унос"
+
+# # From Ecto.Changeset.validate_format/3
+#: web/src/i18n/serverMessageList.ts
+msgid "has invalid format"
+msgstr "има неважеђи формат"
+
+# # From Ecto.Changeset.put_change/3
+#: web/src/i18n/serverMessageList.ts
+msgid "is invalid"
+msgstr "неважеђ"
+
+#: web/src/i18n/serverMessageList.ts
+msgid "is required for this list type"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "is required unless env_name is set"
+msgstr ""
+
+# # From Ecto.Changeset.validate_exclusion/3
+#: web/src/i18n/serverMessageList.ts
+msgid "is reserved"
+msgstr "је резервисано"
+
+#: web/src/i18n/serverMessageList.ts
+msgid "is reserved by a built-in format"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "is reserved for the built-in torrent client"
+msgstr ""
+
+# # From Ecto.Changeset.no_assoc_constraint/3
+#: web/src/i18n/serverMessageList.ts
+msgid "is still associated with this entry"
+msgstr "је још увек повезано са овим уносом"
+
+#: web/src/i18n/serverMessageList.ts
+msgid "it is still used by %{count} library path(s); remove or move them first"
+msgid_plural ""
+"it is still used by %{count} library path(s); remove or move them first"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "it no longer exists"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "it stopped unexpectedly"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "library path not found"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "must be a TMDB list ID or URL"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "must be a folder, not the filesystem root (e.g. /downloads)"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "must be a path"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "must be a path, not a complete URL"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "must be a valid URL starting with http:// or https://"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "must be a valid email"
+msgstr ""
+
+# # From Ecto.Changeset.validate_acceptance/3
+#: web/src/i18n/serverMessageList.ts
+msgid "must be accepted"
+msgstr "мора бити прихвађено"
+
+#: web/src/i18n/serverMessageList.ts
+msgid "must be an absolute path (start with /)"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "must be an http:// or https:// address"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "must be between %{min} and %{max}"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "must be equal to %{number}"
+msgstr "мора бити једнако са %{number}"
+
+#: web/src/features/indexers/AdminParts.tsx web/src/i18n/serverMessageList.ts
+msgid "must be greater than %{number}"
+msgstr "мора бити веђе од %{number}"
+
+#: web/src/i18n/serverMessageList.ts
+msgid "must be greater than or equal to %{number}"
+msgstr "мора бити веђе или једнако од %{number}"
+
+#: web/src/i18n/serverMessageList.ts
+msgid "must be less than %{max} and greater than %{min}"
+msgstr ""
+
+# # From Ecto.Changeset.validate_number/3
+#: web/src/i18n/serverMessageList.ts
+msgid "must be less than %{number}"
+msgstr "мора бити маље од %{number}"
+
+#: web/src/i18n/serverMessageList.ts
+msgid "must be less than or equal to %{number}"
+msgstr "мора бити маље или једнако од %{number}"
+
+#: web/src/i18n/serverMessageList.ts
+msgid "must be one of: %{values}"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "must differ from the remote prefix"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "must include a valid host"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "must not contain '..' segments"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "must not include a fragment"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "must not include a query string"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "must use http or https scheme"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "no files selected"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "not a JPEG, PNG or WebP image"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "plugin has no enabled instance to test"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "plugin has no instance to test"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "plugin is not running"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "plugin not found"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "plugin source not found"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "referenced profile, library path, or collection does not exist"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "remote access is disabled"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "remote access is not configured"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "setup already completed"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "setup session not found"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
 msgid "should be %{count} byte(s)"
 msgid_plural "should be %{count} byte(s)"
 msgstr[0] "треба да буде %{count} бајт"
 msgstr[1] "треба да буде %{count} бајта"
 msgstr[2] "треба да буде %{count} бајтова"
 
-msgid "should have at least %{count} item(s)"
-msgid_plural "should have at least %{count} item(s)"
-msgstr[0] "треба да има најманје %{count} ставку"
-msgstr[1] "треба да има најманје %{count} ставке"
-msgstr[2] "треба да има најманје %{count} ставки"
+#: web/src/i18n/serverMessageList.ts
+msgid "should be %{count} character(s)"
+msgid_plural "should be %{count} character(s)"
+msgstr[0] "треба да има %{count} знак"
+msgstr[1] "треба да има %{count} знака"
+msgstr[2] "треба да има %{count} знакова"
 
-msgid "should be at least %{count} character(s)"
-msgid_plural "should be at least %{count} character(s)"
-msgstr[0] "треба да има најманје %{count} знак"
-msgstr[1] "треба да има најманје %{count} знака"
-msgstr[2] "треба да има најманје %{count} знакова"
-
+#: web/src/i18n/serverMessageList.ts
 msgid "should be at least %{count} byte(s)"
 msgid_plural "should be at least %{count} byte(s)"
 msgstr[0] "треба да има најманје %{count} бајт"
 msgstr[1] "треба да има најманје %{count} бајта"
 msgstr[2] "треба да има најманје %{count} бајтова"
 
-msgid "should have at most %{count} item(s)"
-msgid_plural "should have at most %{count} item(s)"
-msgstr[0] "треба да има највише %{count} ставку"
-msgstr[1] "треба да има највише %{count} ставке"
-msgstr[2] "треба да има највише %{count} ставки"
+#: web/src/i18n/serverMessageList.ts
+msgid "should be at least %{count} character(s)"
+msgid_plural "should be at least %{count} character(s)"
+msgstr[0] "треба да има најманје %{count} знак"
+msgstr[1] "треба да има најманје %{count} знака"
+msgstr[2] "треба да има најманје %{count} знакова"
 
-msgid "should be at most %{count} character(s)"
-msgid_plural "should be at most %{count} character(s)"
-msgstr[0] "треба да има највише %{count} знак"
-msgstr[1] "треба да има највише %{count} знака"
-msgstr[2] "треба да има највише %{count} знакова"
-
+#: web/src/i18n/serverMessageList.ts
 msgid "should be at most %{count} byte(s)"
 msgid_plural "should be at most %{count} byte(s)"
 msgstr[0] "треба да има највише %{count} бајт"
 msgstr[1] "треба да има највише %{count} бајта"
 msgstr[2] "треба да има највише %{count} бајтова"
 
-## From Ecto.Changeset.validate_number/3
-msgid "must be less than %{number}"
-msgstr "мора бити маље од %{number}"
+#: web/src/i18n/serverMessageList.ts
+msgid "should be at most %{count} character(s)"
+msgid_plural "should be at most %{count} character(s)"
+msgstr[0] "треба да има највише %{count} знак"
+msgstr[1] "треба да има највише %{count} знака"
+msgstr[2] "треба да има највише %{count} знакова"
 
-msgid "must be greater than %{number}"
-msgstr "мора бити веђе од %{number}"
+# # From Ecto.Changeset.validate_length/3
+#: web/src/i18n/serverMessageList.ts
+msgid "should have %{count} item(s)"
+msgid_plural "should have %{count} item(s)"
+msgstr[0] "треба да има %{count} ставку"
+msgstr[1] "треба да има %{count} ставке"
+msgstr[2] "треба да има %{count} ставки"
 
-msgid "must be less than or equal to %{number}"
-msgstr "мора бити маље или једнако од %{number}"
+#: web/src/i18n/serverMessageList.ts
+msgid "should have at least %{count} item(s)"
+msgid_plural "should have at least %{count} item(s)"
+msgstr[0] "треба да има најманје %{count} ставку"
+msgstr[1] "треба да има најманје %{count} ставке"
+msgstr[2] "треба да има најманје %{count} ставки"
 
-msgid "must be greater than or equal to %{number}"
-msgstr "мора бити веђе или једнако од %{number}"
+#: web/src/i18n/serverMessageList.ts
+msgid "should have at most %{count} item(s)"
+msgid_plural "should have at most %{count} item(s)"
+msgstr[0] "треба да има највише %{count} ставку"
+msgstr[1] "треба да има највише %{count} ставке"
+msgstr[2] "треба да има највише %{count} ставки"
 
-msgid "must be equal to %{number}"
-msgstr "мора бити једнако са %{number}"
+#: web/src/i18n/serverMessageList.ts
+msgid "that poster cannot be used"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "the file is being imported or deleted"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "the file is not on disk"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "the image is larger than 10 MB"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "the outbound proxy is unavailable"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "the p2p node is not ready"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "this download was already imported"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "this download's client cannot select files"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "wasm_base64 is not valid base64"
+msgstr ""
