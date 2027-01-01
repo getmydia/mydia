@@ -118,7 +118,10 @@ With **Remove After Import** on, Mydia deletes a download and its files from the
 - A torrent that is private, or may be, stays while Mydia does not know its tracker's rules, unless qBittorrent, Transmission or rTorrent has stopped it.
 - Usenet downloads go right after the import.
 
-It also applies to downloads that were imported before you turned it on.
+It also applies to downloads that were imported before you turned it on. The exception is torrents without a seeding limit that were imported before you updated to 1.0. They stay, as they did in 0.21:
+
+- In qBittorrent and Transmission, until the client stops them or you delete them.
+- In the built-in client, until you set a seeding limit and they reach it, or you delete them. Pausing one does not remove it.
 
 Where the limit comes from depends on the client:
 

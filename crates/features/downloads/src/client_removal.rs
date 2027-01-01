@@ -5,7 +5,8 @@
 //! client, the operator's seeding target are both met
 //! ([`crate::seeding_goal`]). After that, a seed-aware client's torrent is
 //! kept until the client stops it, unless the client says that no limit ever
-//! will ([`never_stops`]).
+//! will ([`never_stops`]). Imports from before the upgrade to 1.0 keep the rule
+//! they were made under ([`crate::upgraded_imports`]).
 
 use chrono::{DateTime, Utc};
 use mydia_db::types::UtcSeconds;
@@ -23,6 +24,17 @@ pub enum RemovalResult {
     Skipped,
     StillSeeding,
     Deferred,
+}
+
+/// What decides whether a torrent whose goals are met may go.
+#[derive(Debug, Clone, Copy)]
+struct Rule {
+    /// It has goals, and they are met by now.
+    guarded: bool,
+    /// The operator's target of the built-in client is one of them.
+    has_target: bool,
+    /// It was imported before the upgrade to 1.0.
+    earlier: bool,
 }
 
 /// `target` is already the one that applies to this download.
@@ -204,17 +216,22 @@ impl Downloads {
     }
 
     /// Whether a torrent whose known goals are met (`guarded`) or absent may
-    /// go: its client stopped it, or never will.
+    /// go: its client stopped it, or never will. An `earlier` import, from
+    /// before the upgrade to 1.0, goes only as it did then: once its client
+    /// stopped it, or the built-in client's target (`has_target`) is met.
     async fn done_seeding(
         &self,
         download: &downloads::Model,
         config: &ClientConfig,
         client_id: &str,
         status: &DownloadStatus,
-        guarded: bool,
+        rule: Rule,
     ) -> bool {
         if config.client_type == ClientType::Rqbit {
             // rqbit has no limits of its own, so a stopped torrent says nothing.
+            if rule.earlier && config.built_in.is_some() && !rule.has_target {
+                return false;
+            }
             // The target alone does not cover a private tracker's rules.
             let metadata = crate::blacklist::download_metadata(download);
             return crate::seeding_goal::goal_applies(&metadata)
@@ -225,7 +242,7 @@ impl Downloads {
         matches!(
             status.state,
             DownloadState::Paused | DownloadState::Completed
-        ) || never_stops(download, status, guarded)
+        ) || (!rule.earlier && never_stops(download, status, rule.guarded))
     }
 
     async fn remove_when_ready(
@@ -271,16 +288,22 @@ impl Downloads {
         if guarded && !terms_met(download, status.as_ref(), target.as_ref(), self.now()) {
             return Ok(RemovalResult::StillSeeding);
         }
-        if let Some(status) = status.as_ref()
-            && !self
-                .done_seeding(download, config, client_id, status, guarded)
+        if let Some(status) = status.as_ref() {
+            let rule = Rule {
+                guarded,
+                has_target: target.is_some(),
+                earlier: self.imported_before_upgrade(download).await?,
+            };
+            if !self
+                .done_seeding(download, config, client_id, status, rule)
                 .await
-        {
-            return Ok(if after_import {
-                RemovalResult::Deferred
-            } else {
-                RemovalResult::StillSeeding
-            });
+            {
+                return Ok(if after_import {
+                    RemovalResult::Deferred
+                } else {
+                    RemovalResult::StillSeeding
+                });
+            }
         }
         match adapter
             .remove_torrent(

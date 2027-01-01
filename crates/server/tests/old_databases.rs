@@ -7,6 +7,7 @@
     reason = "test: a setup or assertion failure must fail the test"
 )]
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -14,12 +15,17 @@ use axum::Json;
 use axum::Router;
 use axum::http::{StatusCode, Uri};
 use base64::Engine as _;
+use chrono::Utc;
 use mydia_accounts::Accounts;
 use mydia_core::paths::to_stored;
 use mydia_db::Backend;
 use mydia_db::harness::{TestDb, backends};
+use mydia_db::types::UtcSeconds;
+use mydia_downloads::Downloads;
+use mydia_downloads::client_removal::RemovalResult;
 use mydia_net::{Client, Method, RawRequest};
 use mydia_server::BoundServer;
+use sea_orm::Set;
 use serde_json::{Value, json};
 use tokio::io::AsyncReadExt as _;
 use tokio::net::TcpListener;
@@ -467,6 +473,91 @@ async fn lists_the_subtitles_elixir_stored_with_the_player_off() {
             assert_eq!(values(&tracks, "language"), ["eng", "fr"], "{tracks}");
             assert_eq!(values(&tracks, "origin"), ["embedded", "provider"]);
         }
+        let _ = stop.send(());
+        server.handle.await.unwrap().unwrap();
+    }
+}
+
+/// A Transmission without limits that seeds the seeded download's torrent, and
+/// how often it was told to remove it.
+async fn fake_transmission() -> (u16, Arc<AtomicUsize>) {
+    let removed = Arc::new(AtomicUsize::new(0));
+    let count = removed.clone();
+    let rpc = move |Json(body): Json<Value>| async move {
+        let arguments = match body["method"].as_str().unwrap() {
+            "torrent-get" => json!({"torrents": [{
+                "id": 1, "hashString": "5151515151515151515151515151515151515151",
+                "name": "Quillfeather Harbor", "status": 6, "percentDone": 1.0,
+                "uploadRatio": 0.1, "downloadDir": "/downloads", "addedDate": 1, "doneDate": 2,
+                "secondsSeeding": 600, "isPrivate": false, "seedRatioMode": 0, "seedIdleMode": 0
+            }]}),
+            "session-get" => {
+                json!({"seedRatioLimited": false, "idle-seeding-limit-enabled": false})
+            }
+            "torrent-remove" => {
+                count.fetch_add(1, Ordering::SeqCst);
+                json!({})
+            }
+            _ => json!({}),
+        };
+        Json(json!({"result": "success", "arguments": arguments}))
+    };
+    let router = Router::new().fallback(rpc);
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    (port, removed)
+}
+
+/// Remove After Import keeps a torrent Elixir imported and kept, and removes
+/// one that is imported after the upgrade.
+#[tokio::test]
+async fn keeps_the_torrents_elixir_imported() {
+    const DOWNLOAD: &str = "5eed0000-0000-4000-8000-000000000051";
+    for backend in backends() {
+        let db: TestDb = elixir_release("0.20.0", backend).await;
+        let imported = format!(
+            "UPDATE downloads SET imported_at = '2026-10-01 12:00:00', \
+             download_client = 'Old Transmission' WHERE id = '{DOWNLOAD}'"
+        );
+        execute(&db, &imported).await;
+        let data = tempfile::tempdir().unwrap();
+        let env = [("MYDIA_DATA_DIR", data.path().to_str().unwrap())];
+        let (server, stop) = start_with(&db, &env).await;
+        let (port, removed) = fake_transmission().await;
+        let admin = Admin::sign_in(&server, "0.20.0").await;
+        let client = json!({
+            "name": "Old Transmission",
+            "type": "transmission",
+            "host": "127.0.0.1",
+            "port": port,
+            "remove_completed": true,
+        });
+        admin
+            .call(Method::Post, "/api/v1/downloads/clients", Some(client))
+            .await;
+        let downloads = server.services.get::<Downloads>().unwrap();
+        let pending = async || {
+            let rows = downloads.pending_client_removals().await.unwrap();
+            rows.into_iter()
+                .find(|row| row.id.0.to_string() == DOWNLOAD)
+        };
+        let configs = downloads.list_client_configs().await.unwrap();
+        let row = pending().await.unwrap();
+        let result = downloads.finish_pending_client_removal(&row, &configs);
+        assert_eq!(result.await.unwrap(), RemovalResult::StillSeeding);
+        assert_eq!(removed.load(Ordering::SeqCst), 0, "{backend:?}");
+
+        let imported_now = downloads
+            .update_download(row, |row| {
+                let later = Utc::now() + chrono::Duration::minutes(1);
+                row.imported_at = Set(Some(UtcSeconds::new(later)));
+            })
+            .await
+            .unwrap();
+        let result = downloads.finish_pending_client_removal(&imported_now, &configs);
+        assert_eq!(result.await.unwrap(), RemovalResult::Removed);
+        assert!(removed.load(Ordering::SeqCst) > 0, "{backend:?}");
         let _ = stop.send(());
         server.handle.await.unwrap().unwrap();
     }

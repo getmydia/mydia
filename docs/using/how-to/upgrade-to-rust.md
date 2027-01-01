@@ -119,6 +119,11 @@ seconds for a running job, and Docker kills a container after 10 by default.
 Volumes, ports, `PUID`/`PGID`, GPU devices and the capabilities for the built-in
 VPN stay as they are. People have to sign in again in the web interface.
 
+Torrents you already imported keep seeding as before. For new imports,
+[Remove After Import](connect-download-client.md#remove-after-import), if you have
+it on, can delete a torrent without a seeding limit right after the import. The
+link has the rules for each client and for private trackers.
+
 ## Coming from a version before 0.14
 
 Mydia no longer supports music, book and adult libraries. The first start changes
