@@ -153,6 +153,16 @@ ignores it. There is no control to clear the box: a remembered shape expires
 after 14 days and a stall after an hour, and Original skips both before
 then.
 
+### A decoder that does not open
+
+mpv reports `Could not open codec.` for each decoder that refuses the stream,
+then tries the next one and finally software. On a direct play or copy source
+that first report is a fault, and the policy switches to a transcode rather
+than decode in software. A transcode or a downloaded file has nothing better
+to switch to, so the screen ignores the report (`decoderAttemptFailed`) and
+lets mpv carry on. `Failed to initialize a decoder for codec '...'` follows
+only when nothing opened, and that one shows the error page.
+
 ### A source lost mid-playback
 
 Verification judges the source, not the path to it. When the path itself
