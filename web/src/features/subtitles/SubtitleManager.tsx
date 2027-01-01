@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type FormEvent, useId, useState } from "react";
+import { COMMON_LANGUAGES, LANGUAGES, languageName } from "../../app/languages";
 import { type Flash, useFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { errorText } from "../accounts/adminUi";
@@ -20,7 +21,6 @@ import {
   subtitleTracksQuery,
   uploadSubtitle,
 } from "./api";
-import { COMMON_SUBTITLE_LANGUAGES, SUBTITLE_LANGUAGES, subtitleLanguageName } from "./languages";
 
 type T = ReturnType<typeof useT>;
 
@@ -676,16 +676,15 @@ function SubtitleSearchModal({
     search.mutate(selected);
   };
 
-  const commonCodes: readonly string[] = COMMON_SUBTITLE_LANGUAGES;
   const extraChips = selected
-    .filter((code) => !commonCodes.includes(code))
-    .map((code) => [code, subtitleLanguageName(code)] as const);
+    .filter((code) => !COMMON_LANGUAGES.includes(code))
+    .map((code) => [code, languageName(code)] as const);
   const chips: (readonly [string, string])[] = [
-    ...COMMON_SUBTITLE_LANGUAGES.map((code) => [code, subtitleLanguageName(code)] as const),
+    ...COMMON_LANGUAGES.map((code) => [code, languageName(code)] as const),
     ...extraChips,
   ];
   const chipCodes = chips.map(([code]) => code);
-  const more = SUBTITLE_LANGUAGES.filter(([code]) => !chipCodes.includes(code));
+  const more = LANGUAGES.filter(([code]) => !chipCodes.includes(code));
 
   return (
     <div
@@ -727,7 +726,11 @@ function SubtitleSearchModal({
             }}
           >
             {/** biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity) */}
-            <div className="filter" role="group" aria-label={t("Subtitle languages")}>
+            <div
+              className="filter max-h-[35dvh] overflow-y-auto"
+              role="group"
+              aria-label={t("Subtitle languages")}
+            >
               <button
                 type="button"
                 className="btn btn-square btn-sm filter-reset"
@@ -975,7 +978,7 @@ function SearchResults({
       <ProviderFailureBanner failed={failed} total={providers.length} />
       <ul className="list rounded-box bg-base-100">
         {results.map((result, index) => {
-          const name = subtitleLanguageName(result.language);
+          const name = languageName(result.language);
           return (
             <li
               // biome-ignore lint/suspicious/noArrayIndexKey: providers can return the same token twice; the results list is a read-only snapshot of one search
@@ -1139,7 +1142,7 @@ function SubtitleUploadModal({
               value={language}
               onChange={(e) => setLanguage(e.target.value)}
             >
-              {SUBTITLE_LANGUAGES.map(([code, label]) => (
+              {LANGUAGES.map(([code, label]) => (
                 <option key={code} value={code}>
                   {label}
                 </option>

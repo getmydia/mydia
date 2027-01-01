@@ -50,10 +50,6 @@ final class SubtitleTrackSelectionCancelled extends SubtitleTrackSelection {
 
 enum _SheetMode { tracks, searching, results, downloading }
 
-/// Languages offered as chips, in the same order [SubtitleCandidate]
-/// displays them.
-const _chipLanguages = SubtitleCandidate.searchLanguages;
-
 /// The line to show a viewer for [error]: its own message when it was
 /// written for one, and [fallback] for everything else.
 String _viewerMessage(AppLocalizations l10n, Object error, String fallback) {
@@ -159,6 +155,9 @@ class _SubtitleTrackSelectorSheetState
   List<String> _languages = SubtitleLanguagePrefs.defaults;
   SubtitleSearchOutcome? _outcome;
   String? _error;
+
+  /// Whether the chips include [SubtitleCandidate.moreSearchLanguages].
+  bool _showAllLanguages = false;
 
   /// Separate from [_error]: that field belongs to the search/download flow
   /// (`_SheetMode.results`), which this delay row is not part of -- it stays
@@ -556,22 +555,58 @@ class _SubtitleTrackSelectorSheetState
     // must still get a chip, or it would be silently unremovable. Built as
     // a set so the extra language does not appear twice when it is already
     // in the roster.
-    final codes = {..._chipLanguages, ..._languages};
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final code in codes)
-            _LanguageChip(
-              key: ValueKey('language-chip-$code'),
-              code: code,
-              isSelected: _languages.contains(code),
-              onTap: () => _toggleLanguage(code),
+    final codes = {
+      ...SubtitleCandidate.searchLanguages,
+      if (_showAllLanguages) ...SubtitleCandidate.moreSearchLanguages,
+      ..._languages,
+    };
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Every language together is taller than a phone's sheet, so the
+        // chips scroll on their own and leave room for the results.
+        ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * 0.35,
+          ),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final code in codes)
+                  _LanguageChip(
+                    key: ValueKey('language-chip-$code'),
+                    code: code,
+                    isSelected: _languages.contains(code),
+                    onTap: () => _toggleLanguage(code),
+                  ),
+              ],
             ),
-        ],
-      ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: TextButton.icon(
+            onPressed: () =>
+                setState(() => _showAllLanguages = !_showAllLanguages),
+            icon: Icon(
+              _showAllLanguages ? Icons.expand_less : Icons.expand_more,
+              size: 18,
+            ),
+            label: Text(
+              _showAllLanguages
+                  ? context.l10n.subtitleSearchFewerLanguages
+                  : context.l10n.subtitleSearchMoreLanguages,
+            ),
+            style: TextButton.styleFrom(
+              foregroundColor: context.palette.textSecondary,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

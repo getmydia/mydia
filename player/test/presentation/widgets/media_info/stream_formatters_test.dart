@@ -1,6 +1,7 @@
 import 'dart:ui' show Locale;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:player/domain/models/subtitle_candidate.dart';
 import 'package:player/l10n/l10n.dart';
 import 'package:player/presentation/widgets/media_info/stream_formatters.dart';
 
@@ -76,6 +77,19 @@ void main() {
     test(
       'names the language in the viewer\'s language',
       () => expect(es.languageName('eng'), 'Inglés'),
+    );
+    test('names every language the subtitle search offers', () {
+      for (final code in [
+        ...SubtitleCandidate.searchLanguages,
+        ...SubtitleCandidate.moreSearchLanguages,
+      ]) {
+        expect(l10n.languageName(code), isNot(code.toUpperCase()));
+      }
+      expect(l10n.languageName('rum'), 'Romanian');
+    });
+    test(
+      'keeps a tag with a region',
+      () => expect(l10n.languageName('pt-BR'), 'PT-BR'),
     );
     test(
       'upper cases unknown codes',

@@ -34,30 +34,6 @@ export type DiscoverSearch = {
 export const MOVIE_CATEGORIES: Category[] = ["trending", "popular", "upcoming", "now_playing"];
 export const TV_CATEGORIES: Category[] = ["trending", "popular", "on_the_air", "airing_today"];
 
-/** `MydiaWeb.Languages.all/0`, in menu order (English names, as Elixir). */
-export const LANGUAGES: [string, string][] = [
-  ["en", "English"],
-  ["ja", "Japanese"],
-  ["ko", "Korean"],
-  ["es", "Spanish"],
-  ["fr", "French"],
-  ["de", "German"],
-  ["it", "Italian"],
-  ["pt", "Portuguese"],
-  ["zh", "Chinese"],
-  ["hi", "Hindi"],
-  ["ru", "Russian"],
-  ["ar", "Arabic"],
-  ["th", "Thai"],
-  ["tr", "Turkish"],
-  ["pl", "Polish"],
-  ["nl", "Dutch"],
-  ["sv", "Swedish"],
-  ["da", "Danish"],
-  ["no", "Norwegian"],
-  ["fi", "Finnish"],
-];
-
 export const RATINGS = [9, 8, 7, 6, 5];
 
 export const DEFAULT_SORT = "popularity.desc";

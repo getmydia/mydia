@@ -45,7 +45,8 @@ pub fn parse_filename(basename: &str, media_basename: &str) -> ParsedFilename {
 }
 
 /// `Sidecars`' `@languages`: ISO 639-1/639-2 codes and English names mapped to
-/// the 639-1 code the rest of the system uses.
+/// the 639-1 code the rest of the system uses. Covers every language the web
+/// UI offers (`web/src/app/languages.ts`), more than Elixir's table did.
 fn language_code(tag: &str) -> Option<&'static str> {
     Some(match tag {
         "en" | "eng" | "english" => "en",
@@ -75,6 +76,31 @@ fn language_code(tag: &str) -> Option<&'static str> {
         "th" | "tha" | "thai" => "th",
         "uk" | "ukr" | "ukrainian" => "uk",
         "vi" | "vie" | "vietnamese" => "vi",
+        "sq" | "sqi" | "alb" | "albanian" => "sq",
+        "eu" | "eus" | "baq" | "basque" => "eu",
+        "bn" | "ben" | "bengali" => "bn",
+        "bs" | "bos" | "bosnian" => "bs",
+        "bg" | "bul" | "bulgarian" => "bg",
+        "ca" | "cat" | "catalan" => "ca",
+        "hr" | "hrv" | "croatian" => "hr",
+        "et" | "est" | "estonian" => "et",
+        "gl" | "glg" | "galician" => "gl",
+        "ka" | "kat" | "geo" | "georgian" => "ka",
+        "is" | "isl" | "ice" | "icelandic" => "is",
+        "id" | "ind" | "indonesian" => "id",
+        "lv" | "lav" | "latvian" => "lv",
+        "lt" | "lit" | "lithuanian" => "lt",
+        "mk" | "mkd" | "mac" | "macedonian" => "mk",
+        "ms" | "msa" | "may" | "malay" => "ms",
+        "ml" | "mal" | "malayalam" => "ml",
+        "fa" | "fas" | "per" | "persian" => "fa",
+        "sr" | "srp" | "serbian" => "sr",
+        "sk" | "slk" | "slo" | "slovak" => "sk",
+        "sl" | "slv" | "slovenian" => "sl",
+        "tl" | "tgl" | "tagalog" => "tl",
+        "ta" | "tam" | "tamil" => "ta",
+        "te" | "tel" | "telugu" => "te",
+        "ur" | "urd" | "urdu" => "ur",
         _ => return None,
     })
 }
@@ -255,6 +281,16 @@ mod tests {
             parse_filename("Movie.Portuguese.srt", "Movie").language,
             "pt"
         );
+        for (tag, code) in [
+            ("ro", "ro"),
+            ("alb", "sq"),
+            ("Croatian", "hr"),
+            ("srp", "sr"),
+            ("bos", "bs"),
+        ] {
+            let name = format!("Movie.{tag}.srt");
+            assert_eq!(parse_filename(&name, "Movie").language, code, "{name}");
+        }
         assert_eq!(parse_filename("MOVIE.EN.SRT", "Movie").language, "en");
         let forced = parse_filename("Movie.en.forced.srt", "Movie");
         assert_eq!((forced.language.as_str(), forced.forced), ("en", true));
