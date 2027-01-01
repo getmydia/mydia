@@ -296,6 +296,7 @@ mod platform {
 mod platform {
     use std::path::{Path, PathBuf};
     use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
 
     use mydia_config::LoadOptions;
 
@@ -511,7 +512,12 @@ mod platform {
         }
     }
 
-    /// Boots out the loaded agent, idempotent when it is not loaded.
+    /// launchd kills an agent that has not stopped after 20 seconds.
+    const UNLOAD_TIMEOUT: Duration = Duration::from_secs(30);
+    const UNLOAD_POLL: Duration = Duration::from_millis(20);
+
+    /// Boots out the loaded agent and waits until it is gone, idempotent when it
+    /// is not loaded.
     fn bootout_loaded(uid: &str) -> Result<(), CliFailure> {
         let mut failures = Vec::new();
         for domain in ["gui", "user"] {
@@ -520,7 +526,7 @@ mod platform {
             }
             let target = format!("{domain}/{uid}/{LAUNCHD_LABEL}");
             match launchctl(&["bootout", &target]) {
-                Ok(()) => return Ok(()),
+                Ok(()) => return wait_until_unloaded(domain, uid),
                 Err(error) => failures.push(error),
             }
         }
@@ -531,6 +537,22 @@ mod platform {
             err(format_args!("✗ {failure}"));
         }
         Err(CliFailure::Reported)
+    }
+
+    /// `launchctl bootout` can return while the agent is still stopping. Until it
+    /// is gone, loading it again fails and it still looks loaded.
+    fn wait_until_unloaded(domain: &str, uid: &str) -> Result<(), CliFailure> {
+        let deadline = Instant::now() + UNLOAD_TIMEOUT;
+        while is_loaded_in(domain, uid) {
+            if Instant::now() >= deadline {
+                err(format_args!(
+                    "✗ {LAUNCHD_LABEL} is still stopping; try again"
+                ));
+                return Err(CliFailure::Reported);
+            }
+            std::thread::sleep(UNLOAD_POLL);
+        }
+        Ok(())
     }
 }
 
