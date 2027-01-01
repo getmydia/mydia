@@ -90,6 +90,14 @@ before changing a term everywhere.
 | Dismiss | Descartar | Dispensar |
 | Stalled | Estancado | Parado |
 | Pin (to sidebar) | Anclar | Fixar |
+| Seeding (noun) | Siembra | Seeding |
+| Ratio (torrents) | Ratio | Ratio |
+| Tracker override | Regla de tracker | Regra de tracker |
+| Engine (Cardigann) | Motor | Mecanismo |
+| Smart Space | Smart Space | Smart Space |
+| Pair (a device with a server) | Vincular | Parear |
+| Link (accounts, players) | Vincular | Vincular |
+| Backup (player) | Copia de seguridad | Backup |
 
 ## Reviewing the seed translations
 
