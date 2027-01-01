@@ -1302,6 +1302,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// that needs to move focus into it.
   final FocusNode _osdPlayPauseFocus = FocusNode(debugLabel: 'osd-play-pause');
 
+  /// Focus target for the error page's Retry, which a remote could not reach
+  /// from [_focusNode]: that node fills the screen, so directional traversal
+  /// finds nothing beyond its edges.
+  final FocusNode _retryFocus = FocusNode(debugLabel: 'player-error-retry');
+
   /// Focus target for the OSD's scrub bar on the remote tier. Owned here for
   /// the same reason as [_osdPlayPauseFocus]: the key handler that starts a
   /// scrub from a hidden OSD is the caller that moves focus onto it.
@@ -6510,9 +6515,15 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         isDesktop: PlatformFeatures.isDesktop,
         shiftPressed: HardwareKeyboard.instance.isShiftPressed,
         volume: player?.state.volume ?? 0,
+        errorShowing: _error != null && !_isLoading,
+        errorHasFocus: !_focusNode.hasPrimaryFocus,
       ),
     );
     if (command == null) return KeyEventResult.ignored;
+    if (command is KeyFocusRetry) {
+      _retryFocus.requestFocus();
+      return KeyEventResult.handled;
+    }
     // Fullscreen belongs to the screen, not the player: the next episode's
     // screen is already fullscreen while its own player is still loading.
     if (command is KeyToggleFullscreen) {
@@ -6578,6 +6589,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       case KeyEpisodeNav():
       case KeyToggleFullscreen():
       case KeyExitFullscreen():
+      case KeyFocusRetry():
         // Answered by _handleKeyEvent before reaching here.
         break;
       case KeyToggleAlwaysOnTop():
@@ -6836,6 +6848,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     }
     _focusNode.dispose();
     _osdPlayPauseFocus.dispose();
+    _retryFocus.dispose();
     _scrub.dispose();
     _scrubberFocus.dispose();
     _scrubThumbnails?.dispose();
@@ -7392,7 +7405,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
     if (_error != null) {
       return _withCastAffordance(
-        PlayerErrorView(message: _error!(context.l10n), onRetry: _retry),
+        PlayerErrorView(
+          message: _error!(context.l10n),
+          onRetry: _retry,
+          retryFocusNode: _retryFocus,
+        ),
       );
     }
 

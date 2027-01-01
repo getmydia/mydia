@@ -20,6 +20,8 @@ PlayerKeyContext _ctx({
   bool isDesktop = true,
   bool shiftPressed = false,
   double volume = 50,
+  bool errorShowing = false,
+  bool errorHasFocus = false,
 }) => PlayerKeyContext(
   directionalPrimary: directionalPrimary,
   chromeVisible: chromeVisible,
@@ -32,10 +34,36 @@ PlayerKeyContext _ctx({
   isDesktop: isDesktop,
   shiftPressed: shiftPressed,
   volume: volume,
+  errorShowing: errorShowing,
+  errorHasFocus: errorHasFocus,
 );
 
 void main() {
   group('resolvePlayerKey', () {
+    test('a remote on the error page reaches its buttons', () {
+      for (final key in [
+        LogicalKeyboardKey.arrowUp,
+        LogicalKeyboardKey.arrowDown,
+        LogicalKeyboardKey.arrowLeft,
+        LogicalKeyboardKey.arrowRight,
+        LogicalKeyboardKey.select,
+        LogicalKeyboardKey.enter,
+        LogicalKeyboardKey.gameButtonA,
+      ]) {
+        PlayerKeyCommand? resolve({required bool errorHasFocus}) =>
+            resolvePlayerKey(
+              _down(key),
+              _ctx(
+                directionalPrimary: true,
+                errorShowing: true,
+                errorHasFocus: errorHasFocus,
+              ),
+            );
+        expect(resolve(errorHasFocus: true), isNull);
+        expect(resolve(errorHasFocus: false), isA<KeyFocusRetry>());
+      }
+    });
+
     test('ignores key up', () {
       const up = KeyUpEvent(
         physicalKey: PhysicalKeyboardKey.keyA,
