@@ -17,403 +17,429 @@ msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
 msgid "%{key} has an unsupported value: %{value}."
-msgstr ""
+msgstr "%{key} tiene un valor no admitido: %{value}."
 
 #: web/src/i18n/serverMessageList.ts
 msgid "%{key}: set via the %{env} environment variable, not the database"
 msgstr ""
+"%{key}: se define con la variable de entorno %{env}, no en la base de datos"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "A link for this user already exists on this server"
-msgstr ""
+msgstr "Ya existe un vínculo para este usuario en este servidor"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "A request for this media is already pending"
-msgstr ""
+msgstr "Ya hay una solicitud pendiente para este contenido"
 
 #: web/src/i18n/serverMessageList.ts
 msgid ""
 "A secure connection to the server that has the Prowlarr-based engine could "
 "not be made. Check this server's clock, and any proxy that inspects traffic."
 msgstr ""
+"No se pudo establecer una conexión segura con el servidor que tiene el motor "
+"basado en Prowlarr. Comprueba el reloj de este servidor y cualquier proxy "
+"que inspeccione el tráfico."
 
 #: web/src/i18n/serverMessageList.ts
 msgid "A show's file belongs to one of its episodes"
-msgstr ""
+msgstr "Un archivo de una serie pertenece a uno de sus episodios"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "A theme with this name already exists"
-msgstr ""
+msgstr "Ya existe un tema con este nombre"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "ACME_DIRECTORY_URL must be an https:// URL"
-msgstr ""
+msgstr "ACME_DIRECTORY_URL debe ser una URL https://"
 
 #: web/src/i18n/serverMessageList.ts
 msgid ""
 "ACME_DOMAIN must be one domain name, such as mydia.example.com, got: %{value}"
 msgstr ""
+"ACME_DOMAIN debe ser un solo nombre de dominio, como mydia.example.com, y se "
+"recibió: %{value}"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Access forbidden"
-msgstr ""
+msgstr "Acceso prohibido"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Access forbidden - check API key"
-msgstr ""
+msgstr "Acceso prohibido: comprueba la clave de API"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "All subtitle providers failed"
-msgstr ""
+msgstr "Fallaron todos los proveedores de subtítulos"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Authentication failed"
-msgstr ""
+msgstr "La autenticación falló"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Authentication failed - invalid API key"
-msgstr ""
+msgstr "La autenticación falló: clave de API no válida"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Authentication failed: %{reason}"
-msgstr ""
+msgstr "La autenticación falló: %{reason}"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Blacklist row not found"
-msgstr ""
+msgstr "No se encontró la entrada de la lista de bloqueo"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Cannot edit runtime-configured media server."
 msgstr ""
+"No se puede editar un servidor multimedia configurado en tiempo de ejecución."
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Cannot write to %{path}. That library path is read-only."
 msgstr ""
+"No se puede escribir en %{path}. Esa ruta de biblioteca es de solo lectura."
 
 #: web/src/i18n/serverMessageList.ts
 msgid ""
 "Cloudflare protection detected. Configure FlareSolverr to access this "
 "indexer."
 msgstr ""
+"Se detectó la protección de Cloudflare. Configura FlareSolverr para acceder "
+"a este indexador."
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Could not look up the name %{name}"
-msgstr ""
+msgstr "No se pudo resolver el nombre %{name}"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Could not resolve metadata for this title: %{reason}"
-msgstr ""
+msgstr "No se pudieron obtener los metadatos de este título: %{reason}"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Could not resolve where that media file lives on disk"
-msgstr ""
+msgstr "No se pudo determinar dónde está ese archivo multimedia en el disco"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Could not save that subtitle. Check the server logs for details."
 msgstr ""
+"No se pudo guardar ese subtítulo. Consulta los registros del servidor para "
+"más detalles."
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Could not write the subtitle file: %{reason}"
-msgstr ""
+msgstr "No se pudo escribir el archivo de subtítulos: %{reason}"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Custom format not found"
-msgstr ""
+msgstr "Formato personalizado no encontrado"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Device not found"
-msgstr ""
+msgstr "Dispositivo no encontrado"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Download client not found"
-msgstr ""
+msgstr "Cliente de descargas no encontrado"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Download not found"
-msgstr ""
+msgstr "Descarga no encontrada"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Downloading the Prowlarr-based engine took too long or stalled."
-msgstr ""
+msgstr "La descarga del motor basado en Prowlarr tardó demasiado o se estancó."
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Each %{server} account can be linked to only one Mydia user."
-msgstr ""
+msgstr "Cada cuenta de %{server} solo se puede vincular a un usuario de Mydia."
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Each Mydia user can be linked to only one %{server} account."
 msgstr ""
+"Cada usuario de Mydia solo se puede vincular a una cuenta de %{server}."
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Failed to extract subtitle track"
-msgstr ""
+msgstr "No se pudo extraer la pista de subtítulos"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Failed to fulfill request: %{reason}"
-msgstr ""
+msgstr "No se pudo completar la solicitud: %{reason}"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Failed to update media item: %{reason}"
-msgstr ""
+msgstr "No se pudo actualizar el elemento multimedia: %{reason}"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "FlareSolverr required but not configured"
-msgstr ""
+msgstr "Se necesita FlareSolverr, pero no está configurado"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Getting the Prowlarr-based engine ready failed unexpectedly."
-msgstr ""
+msgstr "La preparación del motor basado en Prowlarr falló de forma inesperada."
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Image-based subtitles cannot be converted to text"
-msgstr ""
+msgstr "Los subtítulos basados en imágenes no se pueden convertir en texto"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Import candidate not found"
-msgstr ""
+msgstr "Candidato de importación no encontrado"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Import list item not found"
-msgstr ""
+msgstr "Elemento de la lista de importación no encontrado"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Import list not found"
-msgstr ""
+msgstr "Lista de importación no encontrada"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Indexer definition not found"
-msgstr ""
+msgstr "Definición de indexador no encontrada"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Indexer not found in Prowlarr"
-msgstr ""
+msgstr "Indexador no encontrado en Prowlarr"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Internal server error"
-msgstr ""
+msgstr "Error interno del servidor"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Invalid API key"
-msgstr ""
+msgstr "Clave de API no válida"
 
 #: web/src/i18n/serverMessageList.ts
 msgid ""
 "Invalid TMDB list type/media_type combination: %{list_type} does not support "
 "media_type %{media_type}"
 msgstr ""
+"Combinación no válida de tipo de lista de TMDB y media_type: %{list_type} no "
+"admite el media_type %{media_type}"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Job engine unavailable"
-msgstr ""
+msgstr "El motor de tareas no está disponible"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Library item not found"
-msgstr ""
+msgstr "Elemento de la biblioteca no encontrado"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Library path already has an active import run"
-msgstr ""
+msgstr "La ruta de biblioteca ya tiene una importación en curso"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Library path has an active import run"
-msgstr ""
+msgstr "La ruta de biblioteca tiene una importación en curso"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Library path not found"
-msgstr ""
+msgstr "Ruta de biblioteca no encontrada"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Login failed: %{reason}"
-msgstr ""
+msgstr "El inicio de sesión falló: %{reason}"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Media file not found on disk"
-msgstr ""
+msgstr "Archivo multimedia no encontrado en el disco"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Media item not found"
-msgstr ""
+msgstr "Elemento multimedia no encontrado"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Media request not found"
-msgstr ""
+msgstr "Solicitud de contenido no encontrada"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Media server not found"
-msgstr ""
+msgstr "Servidor multimedia no encontrado"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Missing required colors: %{colors}."
-msgstr ""
+msgstr "Faltan colores obligatorios: %{colors}."
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Missing user link credential: %{reason}"
-msgstr ""
+msgstr "Falta una credencial del vínculo de usuario: %{reason}"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Mydia already has a subtitle with identical content for this file"
-msgstr ""
+msgstr "Mydia ya tiene un subtítulo con contenido idéntico para este archivo"
 
 #: web/src/i18n/serverMessageList.ts
 msgid ""
 "Mydia was busy with other searches and did not ask the tracker. Try again."
 msgstr ""
+"Mydia estaba ocupado con otras búsquedas y no consultó al tracker. Inténtalo "
+"de nuevo."
 
 #: web/src/i18n/serverMessageList.ts
 msgid "No URL configured"
-msgstr ""
+msgstr "No hay ninguna URL configurada"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "No answer from the tracker"
-msgstr ""
+msgstr "El tracker no respondió"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "No list ID configured"
-msgstr ""
+msgstr "No hay ningún ID de lista configurado"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "No media files available"
-msgstr ""
+msgstr "No hay archivos multimedia disponibles"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "No thumbnails available for this file"
-msgstr ""
+msgstr "No hay miniaturas disponibles para este archivo"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Not a `key: value` declaration: %{line}."
-msgstr ""
+msgstr "No es una declaración `clave: valor`: %{line}."
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Not found"
-msgstr ""
+msgstr "No encontrado"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Not found: %{reason}"
-msgstr ""
+msgstr "No encontrado: %{reason}"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Not tested"
-msgstr ""
+msgstr "Sin probar"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Only TV shows have seasons and episodes"
-msgstr ""
+msgstr "Solo las series tienen temporadas y episodios"
 
 #: web/src/i18n/serverMessageList.ts
 msgid ""
 "Only movie, TV and mixed libraries can be imported. This path is a %{type} "
 "library."
 msgstr ""
+"Solo se pueden importar bibliotecas de películas, de series y mixtas. Esta "
+"ruta es una biblioteca de tipo %{type}."
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Only pending requests can be modified"
-msgstr ""
+msgstr "Solo se pueden modificar las solicitudes pendientes"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Passkeys are not available here"
-msgstr ""
+msgstr "Las passkeys no están disponibles aquí"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Path mapping not found"
-msgstr ""
+msgstr "Asignación de ruta no encontrada"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Profile '%{name}' already exists."
-msgstr ""
+msgstr "El perfil '%{name}' ya existe."
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Quality profile is in use by %{count} media item(s)"
 msgid_plural "Quality profile is in use by %{count} media item(s)"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%{count} elemento usa el perfil de calidad"
+msgstr[1] "%{count} elementos usan el perfil de calidad"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Quality profile not found"
-msgstr ""
+msgstr "Perfil de calidad no encontrado"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Query must be a non-empty string"
-msgstr ""
+msgstr "La consulta debe ser una cadena no vacía"
 
 #: web/src/i18n/serverMessageList.ts
 msgid ""
 "Refused to send a form to %{site}, which is not one of this indexer's hosts"
 msgstr ""
+"Se rechazó enviar un formulario a %{site}, que no es uno de los hosts de "
+"este indexador"
 
 #: web/src/i18n/serverMessageList.ts
 msgid ""
 "Refused to send a login or form to %{site}, which is not reached over https"
 msgstr ""
+"Se rechazó enviar un inicio de sesión o formulario a %{site}, porque no se "
+"accede por https"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Request failed: %{reason}"
-msgstr ""
+msgstr "La solicitud falló: %{reason}"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Request timeout"
-msgstr ""
+msgstr "Se agotó el tiempo de la solicitud"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Runtime indexer is read-only"
-msgstr ""
+msgstr "El indexador configurado en tiempo de ejecución es de solo lectura"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Runtime tracker rule is read-only"
 msgstr ""
+"La regla de tracker configurada en tiempo de ejecución es de solo lectura"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Server unreachable: %{reason}"
-msgstr ""
+msgstr "No se puede conectar con el servidor: %{reason}"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Subtitle file not found on disk"
-msgstr ""
+msgstr "Archivo de subtítulos no encontrado en el disco"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Subtitle not found"
-msgstr ""
+msgstr "Subtítulo no encontrado"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Subtitle track not found"
-msgstr ""
+msgstr "Pista de subtítulos no encontrada"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Switch to the built-in engine before removing the cached one"
-msgstr ""
+msgstr "Cambia al motor integrado antes de eliminar el que está en caché"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Sync run not found"
-msgstr ""
+msgstr "Ejecución de sincronización no encontrada"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "That file is a %{format} subtitle, which Mydia cannot read"
-msgstr ""
+msgstr "Ese archivo es un subtítulo %{format}, que Mydia no puede leer"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "That file is not a subtitle Mydia can read"
-msgstr ""
+msgstr "Ese archivo no es un subtítulo que Mydia pueda leer"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "That is not a valid language code"
-msgstr ""
+msgstr "Ese no es un código de idioma válido"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "The HTTPS certificate works, but Mydia could not save it: %{reason}"
-msgstr ""
+msgstr "El certificado HTTPS funciona, pero Mydia no pudo guardarlo: %{reason}"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "The Prowlarr engine failed"
-msgstr ""
+msgstr "El motor de Prowlarr falló"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "The Prowlarr engine may not connect to this address"
-msgstr ""
+msgstr "El motor de Prowlarr no tiene permiso para conectarse a esta dirección"
 
 #: web/src/i18n/serverMessageList.ts
 msgid ""
 "The Prowlarr-based engine could not be downloaded, because the proxy or VPN "
 "is not available or refused the connection."
 msgstr ""
+"No se pudo descargar el motor basado en Prowlarr porque el proxy o la VPN no "
+"está disponible o rechazó la conexión."
 
 #: web/src/i18n/serverMessageList.ts
 msgid ""
@@ -421,6 +447,9 @@ msgid ""
 "file run from Mydia's data directory, and loading it into memory did not "
 "work either."
 msgstr ""
+"No se pudo iniciar el motor basado en Prowlarr. El sistema no permite "
+"ejecutar su archivo desde el directorio de datos de Mydia, y cargarlo en "
+"memoria tampoco funcionó."
 
 #: web/src/i18n/serverMessageList.ts
 msgid ""
@@ -428,185 +457,202 @@ msgid ""
 "file set in CARDIGANN_ENGINE_PATH run where it is, and loading it into "
 "memory did not work either."
 msgstr ""
+"No se pudo iniciar el motor basado en Prowlarr. El sistema no permite "
+"ejecutar el archivo definido en CARDIGANN_ENGINE_PATH desde donde está, y "
+"cargarlo en memoria tampoco funcionó."
 
 #: web/src/i18n/serverMessageList.ts
 msgid ""
 "The Prowlarr-based engine does not match this version of Mydia or this "
 "server's processor."
 msgstr ""
+"El motor basado en Prowlarr no corresponde a esta versión de Mydia o al "
+"procesador de este servidor."
 
 #: web/src/i18n/serverMessageList.ts
 msgid "The Prowlarr-based engine was loaded, but it did not start."
-msgstr ""
+msgstr "El motor basado en Prowlarr se cargó, pero no se inició."
 
 #: web/src/i18n/serverMessageList.ts
 msgid "The calendar feed already has a link"
-msgstr ""
+msgstr "El feed del calendario ya tiene un enlace"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "The connection was lost while downloading the Prowlarr-based engine."
-msgstr ""
+msgstr "Se perdió la conexión al descargar el motor basado en Prowlarr."
 
 #: web/src/i18n/serverMessageList.ts
 msgid ""
 "The downloaded file of the Prowlarr-based engine is damaged or incomplete."
 msgstr ""
+"El archivo descargado del motor basado en Prowlarr está dañado o incompleto."
 
 #: web/src/i18n/serverMessageList.ts
 msgid "The file has no library path"
-msgstr ""
+msgstr "El archivo no tiene ruta de biblioteca"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "The file of the Prowlarr-based engine could not be read: %{reason}."
-msgstr ""
+msgstr "No se pudo leer el archivo del motor basado en Prowlarr: %{reason}."
 
 #: web/src/i18n/serverMessageList.ts
 msgid "The file of the Prowlarr-based engine could not be written: %{reason}."
 msgstr ""
+"No se pudo escribir el archivo del motor basado en Prowlarr: %{reason}."
 
 #: web/src/i18n/serverMessageList.ts
 msgid ""
 "The file of the Prowlarr-based engine is damaged, or is not the one this "
 "version of Mydia needs."
 msgstr ""
+"El archivo del motor basado en Prowlarr está dañado o no es el que necesita "
+"esta versión de Mydia."
 
 #: web/src/i18n/serverMessageList.ts
 msgid "The file set in CARDIGANN_ENGINE_PATH could not be read: %{reason}."
 msgstr ""
+"No se pudo leer el archivo definido en CARDIGANN_ENGINE_PATH: %{reason}."
 
 #: web/src/i18n/serverMessageList.ts
 msgid ""
 "The file set in CARDIGANN_ENGINE_PATH is damaged, or is not the Prowlarr-"
 "based engine this version of Mydia needs."
 msgstr ""
+"El archivo definido en CARDIGANN_ENGINE_PATH está dañado o no es el motor "
+"basado en Prowlarr que necesita esta versión de Mydia."
 
 #: web/src/i18n/serverMessageList.ts
 msgid "The player is off"
-msgstr ""
+msgstr "El reproductor está desactivado"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "The request to the tracker failed"
-msgstr ""
+msgstr "La solicitud al tracker falló"
 
 #: web/src/i18n/serverMessageList.ts
 msgid ""
-"The server that has the Prowlarr-based engine answered with HTTP error %"
-"{status}."
+"The server that has the Prowlarr-based engine answered with HTTP error "
+"%{status}."
 msgstr ""
+"El servidor que tiene el motor basado en Prowlarr respondió con el error "
+"HTTP %{status}."
 
 #: web/src/i18n/serverMessageList.ts
 msgid "The server that has the Prowlarr-based engine could not be reached."
 msgstr ""
+"No se pudo conectar con el servidor que tiene el motor basado en Prowlarr."
 
 #: web/src/i18n/serverMessageList.ts
 msgid ""
 "The server that has the Prowlarr-based engine redirected the download too "
 "often, or to an address that cannot be used."
 msgstr ""
+"El servidor que tiene el motor basado en Prowlarr redirigió la descarga "
+"demasiadas veces o a una dirección que no se puede usar."
 
 #: web/src/i18n/serverMessageList.ts
 msgid "The theme `name` needs at least one letter or digit."
-msgstr ""
+msgstr "El `name` del tema necesita al menos una letra o un dígito."
 
 #: web/src/i18n/serverMessageList.ts
 msgid "The theme needs a `name`."
-msgstr ""
+msgstr "El tema necesita un `name`."
 
 #: web/src/i18n/serverMessageList.ts
 msgid "The tracker did not answer with a torrent"
-msgstr ""
+msgstr "El tracker no respondió con un torrent"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "The tracker is behind a Cloudflare challenge"
-msgstr ""
+msgstr "El tracker está detrás de un desafío de Cloudflare"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "The tracker refused the login"
-msgstr ""
+msgstr "El tracker rechazó el inicio de sesión"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "The tracker rejected the login (HTTP 401)"
-msgstr ""
+msgstr "El tracker rechazó el inicio de sesión (HTTP 401)"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "The tracker's answer could not be read"
-msgstr ""
+msgstr "No se pudo leer la respuesta del tracker"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "The tracker's login needs a person"
-msgstr ""
+msgstr "El inicio de sesión del tracker necesita a una persona"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "There is already a subtitle for that language. Delete it first."
-msgstr ""
+msgstr "Ya hay un subtítulo para ese idioma. Elimínalo primero."
 
 #: web/src/i18n/serverMessageList.ts
 msgid "There is no Prowlarr-based engine for this platform (%{platform})."
-msgstr ""
+msgstr "No hay un motor basado en Prowlarr para esta plataforma (%{platform})."
 
 #: web/src/i18n/serverMessageList.ts
 msgid "This build of Mydia has no Prowlarr-based engine."
-msgstr ""
+msgstr "Esta compilación de Mydia no tiene un motor basado en Prowlarr."
 
 #: web/src/i18n/serverMessageList.ts
 msgid "This file has no hash or metadata IDs to search with"
-msgstr ""
+msgstr "Este archivo no tiene hash ni ID de metadatos con los que buscar"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "This media item is already in the library"
-msgstr ""
+msgstr "Este elemento multimedia ya está en la biblioteca"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Timed out"
-msgstr ""
+msgstr "Se agotó el tiempo de espera"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Tracker rule not found"
-msgstr ""
+msgstr "Regla de tracker no encontrada"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Unauthorized access to subtitle"
-msgstr ""
+msgstr "Acceso no autorizado al subtítulo"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Unexpected response, check that the URL points at Prowlarr"
-msgstr ""
+msgstr "Respuesta inesperada: comprueba que la URL apunte a Prowlarr"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Unexpected response: %{reason}"
-msgstr ""
+msgstr "Respuesta inesperada: %{reason}"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Unsupported import list type: %{type}"
-msgstr ""
+msgstr "Tipo de lista de importación no admitido: %{type}"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Unsupported media server type: %{type}"
-msgstr ""
+msgstr "Tipo de servidor multimedia no admitido: %{type}"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Unsupported subtitle format"
-msgstr ""
+msgstr "Formato de subtítulos no admitido"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "User link not found"
-msgstr ""
+msgstr "Vínculo de usuario no encontrado"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "You do not have permission to edit media"
-msgstr ""
+msgstr "No tienes permiso para editar el contenido"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "You do not have permission to perform this action"
-msgstr ""
+msgstr "No tienes permiso para realizar esta acción"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "already exists for this media type"
-msgstr ""
+msgstr "ya existe para este tipo de contenido"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "already has a rule"
-msgstr ""
+msgstr "ya tiene una regla"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "are still associated with this entry"
@@ -621,15 +667,15 @@ msgstr "no puede estar en blanco"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "cannot contain a line break"
-msgstr ""
+msgstr "no puede contener un salto de línea"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "color-scheme must be `light` or `dark`, got %{value}."
-msgstr ""
+msgstr "color-scheme debe ser `light` o `dark`, pero es %{value}."
 
 #: web/src/i18n/serverMessageList.ts
 msgid "does not exist"
-msgstr ""
+msgstr "no existe"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "does not match confirmation"
@@ -637,7 +683,7 @@ msgstr "no coincide con la confirmación"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "either TMDB ID, TVDB ID, or IMDB ID must be provided"
-msgstr ""
+msgstr "se debe indicar un ID de TMDB, TVDB o IMDB"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "has already been taken"
@@ -657,11 +703,11 @@ msgstr "no es válido"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "is required for this list type"
-msgstr ""
+msgstr "es obligatorio para este tipo de lista"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "is required unless env_name is set"
-msgstr ""
+msgstr "es obligatorio salvo que se defina env_name"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "is reserved"
@@ -669,11 +715,11 @@ msgstr "está reservado"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "is reserved by a built-in format"
-msgstr ""
+msgstr "está reservado por un formato integrado"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "is reserved for the built-in torrent client"
-msgstr ""
+msgstr "está reservado para el cliente torrent integrado"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "is still associated with this entry"
@@ -684,43 +730,46 @@ msgid "it is still used by %{count} library path(s); remove or move them first"
 msgid_plural ""
 "it is still used by %{count} library path(s); remove or move them first"
 msgstr[0] ""
+"todavía lo usa %{count} ruta de biblioteca; elimínala o muévela primero"
 msgstr[1] ""
+"todavía lo usan %{count} rutas de biblioteca; elimínalas o muévelas primero"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "it no longer exists"
-msgstr ""
+msgstr "ya no existe"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "it stopped unexpectedly"
-msgstr ""
+msgstr "se detuvo de forma inesperada"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "library path not found"
-msgstr ""
+msgstr "ruta de biblioteca no encontrada"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "must be a TMDB list ID or URL"
-msgstr ""
+msgstr "debe ser un ID o una URL de lista de TMDB"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "must be a folder, not the filesystem root (e.g. /downloads)"
 msgstr ""
+"debe ser una carpeta, no la raíz del sistema de archivos (p. ej., /downloads)"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "must be a path"
-msgstr ""
+msgstr "debe ser una ruta"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "must be a path, not a complete URL"
-msgstr ""
+msgstr "debe ser una ruta, no una URL completa"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "must be a valid URL starting with http:// or https://"
-msgstr ""
+msgstr "debe ser una URL válida que empiece por http:// o https://"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "must be a valid email"
-msgstr ""
+msgstr "debe ser un correo electrónico válido"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "must be accepted"
@@ -728,15 +777,15 @@ msgstr "debe ser aceptado"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "must be an absolute path (start with /)"
-msgstr ""
+msgstr "debe ser una ruta absoluta (que empiece por /)"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "must be an http:// or https:// address"
-msgstr ""
+msgstr "debe ser una dirección http:// o https://"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "must be between %{min} and %{max}"
-msgstr ""
+msgstr "debe estar entre %{min} y %{max}"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "must be equal to %{number}"
@@ -752,7 +801,7 @@ msgstr "debe ser mayor o igual que %{number}"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "must be less than %{max} and greater than %{min}"
-msgstr ""
+msgstr "debe ser menor que %{max} y mayor que %{min}"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "must be less than %{number}"
@@ -764,79 +813,81 @@ msgstr "debe ser menor o igual que %{number}"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "must be one of: %{values}"
-msgstr ""
+msgstr "debe ser uno de: %{values}"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "must differ from the remote prefix"
-msgstr ""
+msgstr "debe ser distinto del prefijo remoto"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "must include a valid host"
-msgstr ""
+msgstr "debe incluir un host válido"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "must not contain '..' segments"
-msgstr ""
+msgstr "no debe contener segmentos '..'"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "must not include a fragment"
-msgstr ""
+msgstr "no debe incluir un fragmento"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "must not include a query string"
-msgstr ""
+msgstr "no debe incluir una cadena de consulta"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "must use http or https scheme"
-msgstr ""
+msgstr "debe usar el esquema http o https"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "no files selected"
-msgstr ""
+msgstr "no se seleccionaron archivos"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "not a JPEG, PNG or WebP image"
-msgstr ""
+msgstr "no es una imagen JPEG, PNG o WebP"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "plugin has no enabled instance to test"
-msgstr ""
+msgstr "el complemento no tiene ninguna instancia activada que probar"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "plugin has no instance to test"
-msgstr ""
+msgstr "el complemento no tiene ninguna instancia que probar"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "plugin is not running"
-msgstr ""
+msgstr "el complemento no está en ejecución"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "plugin not found"
-msgstr ""
+msgstr "complemento no encontrado"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "plugin source not found"
-msgstr ""
+msgstr "fuente de complementos no encontrada"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "referenced profile, library path, or collection does not exist"
 msgstr ""
+"el perfil, la ruta de biblioteca o la colección a los que se hace referencia "
+"no existen"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "remote access is disabled"
-msgstr ""
+msgstr "el acceso remoto está desactivado"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "remote access is not configured"
-msgstr ""
+msgstr "el acceso remoto no está configurado"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "setup already completed"
-msgstr ""
+msgstr "la configuración ya se completó"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "setup session not found"
-msgstr ""
+msgstr "sesión de configuración no encontrada"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "should be %{count} byte(s)"
@@ -894,36 +945,36 @@ msgstr[1] "debe tener como máximo %{count} elementos"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "that poster cannot be used"
-msgstr ""
+msgstr "ese póster no se puede usar"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "the file is being imported or deleted"
-msgstr ""
+msgstr "el archivo se está importando o eliminando"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "the file is not on disk"
-msgstr ""
+msgstr "el archivo no está en el disco"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "the image is larger than 10 MB"
-msgstr ""
+msgstr "la imagen supera los 10 MB"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "the outbound proxy is unavailable"
-msgstr ""
+msgstr "el proxy de salida no está disponible"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "the p2p node is not ready"
-msgstr ""
+msgstr "el nodo p2p no está listo"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "this download was already imported"
-msgstr ""
+msgstr "esta descarga ya se importó"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "this download's client cannot select files"
-msgstr ""
+msgstr "el cliente de esta descarga no puede seleccionar archivos"
 
 #: web/src/i18n/serverMessageList.ts
 msgid "wasm_base64 is not valid base64"
-msgstr ""
+msgstr "wasm_base64 no es base64 válido"
