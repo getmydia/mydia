@@ -2,22 +2,13 @@
 // "Where are you installing?" The slot is the Docker Compose content, shown
 // first. Plain radio buttons and CSS, so it works without JavaScript.
 import { installPlatforms } from '../data/platforms';
+import RadioPills from './RadioPills.astro';
 
 const options = [{ id: 'compose', name: 'Docker Compose' }, ...installPlatforms];
 ---
 
 <div class="install-picker">
-  <fieldset class="mb-10">
-    <legend class="w-full text-center text-sm text-base-content/60 mb-3">Where are you installing?</legend>
-    <div class="flex flex-wrap justify-center gap-2">
-      {options.map(({ id, name }) => (
-        <label class="cursor-pointer rounded-lg px-4 py-2 text-sm font-medium bg-base-300/50 text-base-content/70 hover:bg-base-300 hover:text-base-content transition-colors has-checked:bg-primary has-checked:text-primary-content has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary">
-          <input type="radio" name="install-platform" value={id} checked={id === 'compose'} class="sr-only" autocomplete="off" />
-          {name}
-        </label>
-      ))}
-    </div>
-  </fieldset>
+  <RadioPills legend="Where are you installing?" name="install-platform" options={options} />
 
   <div data-panel="compose"><slot /></div>
   {installPlatforms.map(({ id, name, route, guide }) => (

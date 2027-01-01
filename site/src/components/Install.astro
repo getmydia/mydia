@@ -3,6 +3,7 @@ import { composeYaml } from '../data/compose';
 import { SHOW_INSTALL_PICKER } from '../data/platforms';
 import CodeBlock from './CodeBlock.astro';
 import InstallPicker from './InstallPicker.astro';
+import RadioPills from './RadioPills.astro';
 import StandaloneInstall from './StandaloneInstall.astro';
 
 // Steps 1 and 2 read differently when the page has filled in generated
@@ -24,64 +25,74 @@ const steps = [
   },
 ];
 
+const methods = [
+  { id: 'docker', name: 'Docker', note: 'Recommended' },
+  { id: 'standalone', name: 'Standalone', note: 'Without Docker' },
+];
+
 const Wrapper = SHOW_INSTALL_PICKER ? InstallPicker : Fragment;
 ---
 
 <section id="install" class="py-20 px-4 scroll-mt-16">
   <div class="max-w-3xl mx-auto">
-    <h2 class="text-3xl sm:text-4xl font-bold text-center mb-4">Install Mydia Server</h2>
-    <p class="text-base-content/60 text-center mb-12 max-w-xl mx-auto">
-      Run it with Docker, or as a single program on Linux, macOS or Windows.
-    </p>
+    <h2 class="text-3xl sm:text-4xl font-bold text-center mb-6">Install Mydia Server</h2>
+    <RadioPills legend="How to install" name="install-method" options={methods} hideLegend />
 
-    <h3 id="install-docker" class="text-2xl font-bold mb-2 flex flex-wrap items-center gap-3 scroll-mt-20">
-      Docker <span class="badge badge-primary">Recommended</span>
-    </h3>
-    <p class="text-base-content/60 mb-8">
-      The main supported way to run Mydia Server: a single container with SQLite included.
-    </p>
+    <div data-method="docker">
+      <p class="text-base-content/60 text-center mb-10 max-w-xl mx-auto">
+        The main supported way to run Mydia Server: a single container with SQLite included.
+      </p>
 
-    <Wrapper>
-      <ol class="space-y-4 mb-8">
-        {steps.map((step, i) => (
-          <li class="flex gap-4">
-            <span class="w-8 h-8 rounded-full bg-primary/10 text-primary font-semibold flex items-center justify-center flex-shrink-0">{i + 1}</span>
-            <div>
-              <h4 class="font-semibold">{step.title}</h4>
-              <p class="text-base-content/60 text-sm" data-step-text data-without={step.body} data-with={step.withSecrets ?? step.body}>{step.body}</p>
-            </div>
-          </li>
-        ))}
-      </ol>
+      <Wrapper>
+        <ol class="space-y-4 mb-8">
+          {steps.map((step, i) => (
+            <li class="flex gap-4">
+              <span class="w-8 h-8 rounded-full bg-primary/10 text-primary font-semibold flex items-center justify-center flex-shrink-0">{i + 1}</span>
+              <div>
+                <h3 class="font-semibold">{step.title}</h3>
+                <p class="text-base-content/60 text-sm" data-step-text data-without={step.body} data-with={step.withSecrets ?? step.body}>{step.body}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
 
-      <div class="hidden flex-wrap items-center justify-between gap-2 mb-2" data-secrets-controls>
-        <label class="flex items-center gap-2 text-sm text-base-content/70 cursor-pointer">
-          <input type="checkbox" class="toggle toggle-primary toggle-sm" checked data-secrets-toggle />
-          Fill in generated secret keys
-        </label>
-        <button type="button" class="btn btn-xs btn-ghost" data-secrets-regenerate>Regenerate</button>
-      </div>
+        <div class="hidden flex-wrap items-center justify-between gap-2 mb-2" data-secrets-controls>
+          <label class="flex items-center gap-2 text-sm text-base-content/70 cursor-pointer">
+            <input type="checkbox" class="toggle toggle-primary toggle-sm" checked data-secrets-toggle />
+            Fill in generated secret keys
+          </label>
+          <button type="button" class="btn btn-xs btn-ghost" data-secrets-regenerate>Regenerate</button>
+        </div>
 
-      <CodeBlock code={composeYaml} />
+        <CodeBlock code={composeYaml} />
 
-      <div class="text-center mt-8">
-        <a
-          href="https://docs.mydia.dev/latest/"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="btn btn-primary"
-        >Docker guide</a>
-      </div>
-    </Wrapper>
+        <div class="text-center mt-8">
+          <a
+            href="https://docs.mydia.dev/latest/"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn btn-primary"
+          >Docker guide</a>
+        </div>
+      </Wrapper>
+    </div>
 
-    <h3 id="install-standalone" class="text-2xl font-bold mt-16 mb-2 scroll-mt-20">Standalone binary</h3>
-    <p class="text-base-content/60 mb-6">
-      For machines without Docker. The built-in torrent client and VPN are only in the Docker image, so connect a
-      download client of your own. Until 1.0 is released, these downloads are beta builds.
-    </p>
-    <StandaloneInstall />
+    <div data-method="standalone">
+      <p class="text-base-content/60 text-center mb-8 max-w-xl mx-auto">
+        A single program, best installed by hand with these steps. The built-in torrent client and VPN are only in
+        the Docker image. Until 1.0 is released, these downloads are beta builds.
+      </p>
+      <StandaloneInstall />
+    </div>
   </div>
 </section>
+
+<style>
+  #install:has(input[value='standalone']:checked) [data-method='docker'],
+  #install:not(:has(input[value='standalone']:checked)) [data-method='standalone'] {
+    display: none;
+  }
+</style>
 
 <script>
   import { composeWithSecrets, composeYaml, randomSecret } from '../data/compose';

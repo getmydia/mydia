@@ -3,23 +3,11 @@
 // script behind a warning. Radio buttons and CSS, so it works without JavaScript.
 import { INSTALL_SCRIPT, STANDALONE_GUIDE, scriptCommands, standaloneSystems } from '../data/standalone';
 import CodeBlock from './CodeBlock.astro';
+import RadioPills from './RadioPills.astro';
 ---
 
 <div class="standalone-install">
-  <h4 class="text-lg font-semibold mb-4 flex flex-wrap items-center gap-3">
-    Manual installation <span class="badge badge-primary badge-sm">Recommended for the binary</span>
-  </h4>
-  <fieldset class="mb-8">
-    <legend class="sr-only">Operating system</legend>
-    <div class="flex flex-wrap gap-2">
-      {standaloneSystems.map(({ id, name }) => (
-        <label class="cursor-pointer rounded-lg px-4 py-2 text-sm font-medium bg-base-300/50 text-base-content/70 hover:bg-base-300 hover:text-base-content transition-colors has-checked:bg-primary has-checked:text-primary-content has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary">
-          <input type="radio" name="standalone-system" value={id} checked={id === 'linux'} class="sr-only" autocomplete="off" />
-          {name}
-        </label>
-      ))}
-    </div>
-  </fieldset>
+  <RadioPills legend="Operating system" name="standalone-system" options={standaloneSystems} hideLegend />
 
   {standaloneSystems.map(({ id, files, steps, next }) => (
     <div data-system={id}>
@@ -28,7 +16,7 @@ import CodeBlock from './CodeBlock.astro';
           <li class="flex gap-4">
             <span class="w-8 h-8 rounded-full bg-primary/10 text-primary font-semibold flex items-center justify-center flex-shrink-0">{i + 1}</span>
             <div class="min-w-0 flex-1">
-              <h4 class="font-semibold">{step.title}</h4>
+              <h3 class="font-semibold">{step.title}</h3>
               <p class="text-base-content/60 text-sm mb-3">{step.body}</p>
               <CodeBlock code={step.commands} />
             </div>
@@ -37,7 +25,7 @@ import CodeBlock from './CodeBlock.astro';
         <li class="flex gap-4">
           <span class="w-8 h-8 rounded-full bg-primary/10 text-primary font-semibold flex items-center justify-center flex-shrink-0">{steps.length + 1}</span>
           <div class="min-w-0 flex-1">
-            <h4 class="font-semibold">Create your admin account</h4>
+            <h3 class="font-semibold">Create your admin account</h3>
             <p class="text-base-content/60 text-sm">
               Open http://localhost:4000 right away. Until the account exists, anyone on your network can create it.
             </p>

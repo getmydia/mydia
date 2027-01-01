@@ -1,0 +1,25 @@
+---
+// A row of choices. The page's CSS shows the panel of the checked one, so it
+// works without JavaScript. The first option starts checked.
+interface Props {
+  legend: string;
+  name: string;
+  options: { id: string; name: string; note?: string }[];
+  hideLegend?: boolean;
+  class?: string;
+}
+const { legend, name, options, hideLegend = false, class: className } = Astro.props;
+---
+
+<fieldset class:list={['mb-8', className]}>
+  <legend class={hideLegend ? 'sr-only' : 'w-full text-center text-sm text-base-content/60 mb-3'}>{legend}</legend>
+  <div class="flex flex-wrap justify-center gap-2">
+    {options.map((option, i) => (
+      <label class="cursor-pointer rounded-lg px-4 py-2 text-sm font-medium text-center bg-base-300/50 text-base-content/70 hover:bg-base-300 hover:text-base-content transition-colors has-checked:bg-primary has-checked:text-primary-content has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary">
+        <input type="radio" name={name} value={option.id} checked={i === 0} class="sr-only" autocomplete="off" />
+        {option.name}
+        {option.note && <span class="block text-xs font-normal opacity-80">{option.note}</span>}
+      </label>
+    ))}
+  </div>
+</fieldset>

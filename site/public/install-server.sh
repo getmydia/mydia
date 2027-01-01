@@ -15,7 +15,7 @@
 #   /opt/mydia/mydia                    the program
 #   /var/lib/mydia                      the database, secret keys and other data
 #   /etc/mydia/mydia.env                your settings, one NAME=value per line
-#   /etc/systemd/system/mydia*          the service
+#   /etc/systemd/system/mydia*          the service and its updater
 #   a system user named mydia           runs the service
 # On macOS:
 #   ~/Applications/mydia-server-macos-arm64
@@ -30,10 +30,8 @@ set -eu
 # MYDIA_DOWNLOAD_URL is for testing the script against other files.
 DOWNLOAD_URL="${MYDIA_DOWNLOAD_URL:-https://mydia.dev/download}"
 GUIDE_URL='https://docs.mydia.dev/dev/using/how-to/install-binary/'
-UNIT=/etc/systemd/system/mydia.service
-UNIT_MARKER='# Written by https://mydia.dev/install-server.sh, which replaces this file.'
 WORK=''
-# Debian leaves the folders with useradd out of a normal user's PATH.
+# Debian leaves the folders with useradd out of PATH after a plain `su`.
 PATH="$PATH:/usr/sbin:/sbin"
 
 say() {
@@ -55,14 +53,6 @@ need() {
   command -v "$1" >/dev/null 2>&1 || die "this script needs $1"
 }
 
-as_root() {
-  if [ "$(id -u)" -eq 0 ]; then
-    "$@"
-  else
-    sudo "$@"
-  fi
-}
-
 detect_platform() {
   os=$(uname -s)
   arch=$(uname -m)
@@ -77,21 +67,12 @@ detect_platform() {
 # Everything that can be refused is refused before anything is downloaded.
 check_linux() {
   [ -d /run/systemd/system ] ||
-    die "the service needs systemd, which is not running here. Install by hand: $GUIDE_URL"
-  need systemctl
-  need useradd
+    die "the service needs systemd, which is not running here. You can still run the program yourself: $GUIDE_URL"
   [ "$(id -u)" -eq 0 ] || need sudo
-  if [ -e "$UNIT" ] && ! written_here && ! grep -q 'Written by .mydia service install' "$UNIT"; then
-    die "$UNIT exists and was not written by Mydia, so it stays as it is. Update by hand: $GUIDE_URL"
-  fi
 }
 
 check_macos() {
   [ "$(id -u)" -ne 0 ] || die "run this as yourself, not as root: Mydia starts when you log in"
-}
-
-written_here() {
-  [ -e "$UNIT" ] && [ "$(head -n 1 "$UNIT")" = "$UNIT_MARKER" ]
 }
 
 checksum() {
@@ -120,63 +101,19 @@ download() {
   VERSION=$("$PROGRAM" --version) || die 'the downloaded program does not run on this system'
 }
 
-# Puts the new program beside the old one and renames it into place, because a
-# running program cannot be written to.
+# Copies the program to /opt/mydia and sets up the service, or updates both. It
+# refuses to replace a mydia.service that someone wrote by hand.
 install_linux() {
   say "Installing $VERSION..."
-  if "$PROGRAM" update --help >/dev/null 2>&1; then
-    # Releases that can update themselves also set up their own service.
-    if written_here; then
-      as_root rm "$UNIT"
-    fi
-    as_root "$PROGRAM" service install
-    return
+  if [ "$(id -u)" -eq 0 ]; then
+    "$PROGRAM" service install
+  else
+    sudo "$PROGRAM" service install
   fi
-
-  if ! id mydia >/dev/null 2>&1; then
-    as_root useradd --system --user-group --home-dir /var/lib/mydia --shell /usr/sbin/nologin mydia
-  fi
-  as_root install -d -m 755 -o root -g root /opt/mydia /etc/mydia
-  as_root install -m 755 -o root -g root "$PROGRAM" /opt/mydia/mydia.new
-  as_root mv -f /opt/mydia/mydia.new /opt/mydia/mydia
-  # Only root can read it: it may hold secrets.
-  if ! as_root test -e /etc/mydia/mydia.env; then
-    as_root install -m 600 -o root -g root /dev/null /etc/mydia/mydia.env
-  fi
-  service_unit >"$WORK/mydia.service"
-  as_root install -m 644 -o root -g root "$WORK/mydia.service" "$UNIT"
-  as_root systemctl daemon-reload
-  as_root systemctl enable mydia.service
-  as_root systemctl restart mydia.service
 }
 
-service_unit() {
-  cat <<UNIT_FILE
-$UNIT_MARKER
-# Change settings in /etc/mydia/mydia.env or with \`systemctl edit mydia\`.
-[Unit]
-Description=Mydia media server
-Documentation=https://docs.mydia.dev
-Wants=network-online.target
-After=network-online.target
-
-[Service]
-User=mydia
-StateDirectory=mydia
-WorkingDirectory=/var/lib/mydia
-Environment=MYDIA_DATA_DIR=/var/lib/mydia
-Environment=MYDIA_GENERATED_DIR=/var/lib/mydia/generated
-Environment=DATABASE_PATH=/var/lib/mydia/mydia.db
-EnvironmentFile=-/etc/mydia/mydia.env
-ExecStart=/opt/mydia/mydia --config /etc/mydia/config.yml serve
-Restart=on-failure
-RestartSec=5
-
-[Install]
-WantedBy=multi-user.target
-UNIT_FILE
-}
-
+# Puts the new program beside the old one and renames it into place, because a
+# running program cannot be written to.
 install_macos() {
   say "Installing $VERSION..."
   folder="$HOME/Applications/mydia-server-macos-arm64"
@@ -205,8 +142,7 @@ main() {
     linux-*)
       install_linux
       say ''
-      say 'Mydia runs as the user mydia. Give that user access to your media folders.'
-      say 'Settings: /etc/mydia/mydia.env    Logs: journalctl -u mydia'
+      say 'Logs: journalctl -u mydia'
       ;;
     macos-*)
       install_macos
