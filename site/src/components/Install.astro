@@ -1,7 +1,9 @@
 ---
 import { composeYaml } from '../data/compose';
 import { SHOW_INSTALL_PICKER } from '../data/platforms';
+import CodeBlock from './CodeBlock.astro';
 import InstallPicker from './InstallPicker.astro';
+import StandaloneInstall from './StandaloneInstall.astro';
 
 // Steps 1 and 2 read differently when the page has filled in generated
 // keys. `body` is what renders without JavaScript, where nothing is filled in.
@@ -27,9 +29,16 @@ const Wrapper = SHOW_INSTALL_PICKER ? InstallPicker : Fragment;
 
 <section id="install" class="py-20 px-4 scroll-mt-16">
   <div class="max-w-3xl mx-auto">
-    <h2 class="text-3xl sm:text-4xl font-bold text-center mb-4">{SHOW_INSTALL_PICKER ? 'Install Mydia Server' : 'Install with Docker Compose'}</h2>
-    <p class="text-base-content/60 text-center mb-10 max-w-xl mx-auto">
-      Mydia Server runs as a single container with SQLite included.
+    <h2 class="text-3xl sm:text-4xl font-bold text-center mb-4">Install Mydia Server</h2>
+    <p class="text-base-content/60 text-center mb-12 max-w-xl mx-auto">
+      Run it with Docker, or as a single program on Linux, macOS or Windows.
+    </p>
+
+    <h3 id="install-docker" class="text-2xl font-bold mb-2 flex flex-wrap items-center gap-3 scroll-mt-20">
+      Docker <span class="badge badge-primary">Recommended</span>
+    </h3>
+    <p class="text-base-content/60 mb-8">
+      The main supported way to run Mydia Server: a single container with SQLite included.
     </p>
 
     <Wrapper>
@@ -38,7 +47,7 @@ const Wrapper = SHOW_INSTALL_PICKER ? InstallPicker : Fragment;
           <li class="flex gap-4">
             <span class="w-8 h-8 rounded-full bg-primary/10 text-primary font-semibold flex items-center justify-center flex-shrink-0">{i + 1}</span>
             <div>
-              <h3 class="font-semibold">{step.title}</h3>
+              <h4 class="font-semibold">{step.title}</h4>
               <p class="text-base-content/60 text-sm" data-step-text data-without={step.body} data-with={step.withSecrets ?? step.body}>{step.body}</p>
             </div>
           </li>
@@ -53,10 +62,7 @@ const Wrapper = SHOW_INSTALL_PICKER ? InstallPicker : Fragment;
         <button type="button" class="btn btn-xs btn-ghost" data-secrets-regenerate>Regenerate</button>
       </div>
 
-      <div class="relative" data-install-code>
-        <button type="button" class="btn btn-sm btn-ghost absolute top-2 right-2" data-copy-button>Copy</button>
-        <pre class="bg-base-300 rounded-xl p-4 pr-20 overflow-x-auto text-sm"><code data-copy-source>{composeYaml}</code></pre>
-      </div>
+      <CodeBlock code={composeYaml} />
 
       <div class="text-center mt-8">
         <a
@@ -64,9 +70,16 @@ const Wrapper = SHOW_INSTALL_PICKER ? InstallPicker : Fragment;
           target="_blank"
           rel="noopener noreferrer"
           class="btn btn-primary"
-        >Full guide</a>
+        >Docker guide</a>
       </div>
     </Wrapper>
+
+    <h3 id="install-standalone" class="text-2xl font-bold mt-16 mb-2 scroll-mt-20">Standalone binary</h3>
+    <p class="text-base-content/60 mb-6">
+      For machines without Docker. The built-in torrent client and VPN are only in the Docker image, so connect a
+      download client of your own. Until 1.0 is released, these downloads are beta builds.
+    </p>
+    <StandaloneInstall />
   </div>
 </section>
 

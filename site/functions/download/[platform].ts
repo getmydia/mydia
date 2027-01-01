@@ -1,11 +1,14 @@
 /// <reference types="@cloudflare/workers-types" />
 
-import { fetchLatestRelease, fetchReleaseFeed } from '../../src/lib/github-release';
+import { fetchLatestRelease, fetchReleaseFeed, fetchServerRelease } from '../../src/lib/github-release';
 import {
+  ALL_RELEASES_URL,
   FALLBACK_URL,
   findAssetUrl,
+  findServerFileUrl,
   isAssetPlatform,
   isPlatformSlug,
+  isServerFile,
   staticDestination,
 } from '../../src/lib/release-assets';
 import {
@@ -18,6 +21,11 @@ import {
 
 export const onRequestGet: PagesFunction = async (context) => {
   const slug = String(context.params.platform ?? '');
+
+  if (isServerFile(slug)) {
+    const release = await fetchServerRelease();
+    return redirect((release && findServerFileUrl(release, slug)) ?? ALL_RELEASES_URL);
+  }
 
   // Unknown slug: hand back to static assets, so /download/ still serves the
   // download page and /download/bsd gets an ordinary 404.

@@ -1,14 +1,9 @@
-import type { GitHubRelease } from './release-assets';
+import { hasServer, newestServerRelease, type GitHubRelease } from './release-assets';
 import { FEED_URL, parseFeed, type ReleaseFeed } from './release-feed';
 
 const RELEASE_API = 'https://api.github.com/repos/getmydia/mydia/releases/latest';
 
-/**
- * One cache entry shared by every download route and the metadata endpoint, so
- * a colo makes at most one upstream call per TTL regardless of which platform
- * buttons get clicked.
- */
-const CACHE_KEY = RELEASE_API;
+const RELEASES_API = 'https://api.github.com/repos/getmydia/mydia/releases?per_page=50';
 const TTL_SECONDS = 600;
 
 /**
@@ -20,54 +15,23 @@ const TTL_SECONDS = 600;
  * surfacing an error: a button that occasionally lands on the releases page is
  * a nuisance, one that returns 502 is a broken page.
  */
-export async function fetchLatestRelease(): Promise<GitHubRelease | null> {
-  // caches.default is a Workers global with no DOM equivalent, so it needs a
-  // cast to survive the DOM-typed Astro project this file lives in.
-  const cache = (caches as unknown as { default: Cache }).default;
-
-  const cached = await cache.match(CACHE_KEY);
-  if (cached) return safeParse(await readBody(cached));
-
-  let response: Response;
-  try {
-    response = await fetch(RELEASE_API, {
-      headers: {
-        // GitHub rejects API requests that arrive without a User-Agent.
-        'User-Agent': 'mydia.dev-download-resolver',
-        Accept: 'application/vnd.github+json',
-      },
-    });
-  } catch {
-    return null;
-  }
-
-  if (!response.ok) return null;
-
-  const body = await readBody(response);
-  const release = safeParse(body);
-  if (!release) return null;
-
-  await cache.put(
-    CACHE_KEY,
-    new Response(body, {
-      headers: {
-        'Content-Type': 'application/json',
-        'Cache-Control': `public, max-age=${TTL_SECONDS}`,
-      },
-    }),
-  );
-
-  return release;
+export function fetchLatestRelease(): Promise<GitHubRelease | null> {
+  return fetchCached(RELEASE_API, TTL_SECONDS, parseRelease);
 }
 
-function safeParse(body: string): GitHubRelease | null {
-  try {
-    const parsed = JSON.parse(body);
-    // Without an assets array there is nothing to resolve against.
-    return Array.isArray(parsed?.assets) ? (parsed as GitHubRelease) : null;
-  } catch {
-    return null;
-  }
+/**
+ * The release the server downloads come from: the latest stable one, or the
+ * newest beta while no stable release carries the server (0.21 and earlier are
+ * Docker only). Null on every failure.
+ */
+export async function fetchServerRelease(): Promise<GitHubRelease | null> {
+  const latest = await fetchLatestRelease();
+  // A failed lookup is not "no stable server": do not hand out a beta for it.
+  if (!latest || hasServer(latest)) return latest;
+  return fetchCached(RELEASES_API, TTL_SECONDS, (body) => {
+    const releases = parseJson(body);
+    return Array.isArray(releases) ? newestServerRelease(releases) : null;
+  });
 }
 
 /**
@@ -77,16 +41,49 @@ function safeParse(body: string): GitHubRelease | null {
  *
  * Returns null on every failure, like fetchLatestRelease.
  */
-export async function fetchReleaseFeed(): Promise<ReleaseFeed | null> {
+export function fetchReleaseFeed(): Promise<ReleaseFeed | null> {
+  return fetchCached(FEED_URL, 60, parseFeed);
+}
+
+function parseRelease(body: string): GitHubRelease | null {
+  const parsed = parseJson(body) as GitHubRelease | null;
+  // Without an assets array there is nothing to resolve against.
+  return Array.isArray(parsed?.assets) ? parsed : null;
+}
+
+function parseJson(body: string): unknown {
+  try {
+    return JSON.parse(body);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * One cache entry per URL, shared by every route that reads it, so a colo makes
+ * at most one upstream call per TTL regardless of which buttons get clicked.
+ * Only a body [parse] accepts is cached.
+ */
+async function fetchCached<T>(
+  url: string,
+  ttlSeconds: number,
+  parse: (body: string) => T | null,
+): Promise<T | null> {
+  // caches.default is a Workers global with no DOM equivalent, so it needs a
+  // cast to survive the DOM-typed Astro project this file lives in.
   const cache = (caches as unknown as { default: Cache }).default;
 
-  const cached = await cache.match(FEED_URL);
-  if (cached) return parseFeed(await readBody(cached));
+  const cached = await cache.match(url);
+  if (cached) return parse(await readBody(cached));
 
   let response: Response;
   try {
-    response = await fetch(FEED_URL, {
-      headers: { 'User-Agent': 'mydia.dev-download-resolver' },
+    response = await fetch(url, {
+      headers: {
+        // GitHub rejects API requests that arrive without a User-Agent.
+        'User-Agent': 'mydia.dev-download-resolver',
+        Accept: 'application/json',
+      },
     });
   } catch {
     return null;
@@ -94,19 +91,19 @@ export async function fetchReleaseFeed(): Promise<ReleaseFeed | null> {
   if (!response.ok) return null;
 
   const body = await readBody(response);
-  const feed = parseFeed(body);
-  if (!feed) return null;
+  const parsed = parse(body);
+  if (parsed === null) return null;
 
   await cache.put(
-    FEED_URL,
+    url,
     new Response(body, {
       headers: {
         'Content-Type': 'application/json',
-        'Cache-Control': 'public, max-age=60',
+        'Cache-Control': `public, max-age=${ttlSeconds}`,
       },
     }),
   );
-  return feed;
+  return parsed;
 }
 
 /**

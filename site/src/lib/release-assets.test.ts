@@ -1,8 +1,14 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   buildReleaseSummary,
   findAssetUrl,
+  findServerFileUrl,
+  hasServer,
   isPlatformSlug,
+  isServerFile,
+  newestServerRelease,
+  SERVER_FILES,
   staticDestination,
   type GitHubRelease,
 } from './release-assets';
@@ -115,5 +121,47 @@ describe('buildReleaseSummary', () => {
       assets: RELEASE.assets.filter((a) => !a.name.endsWith('.dmg')),
     };
     expect(buildReleaseSummary(withoutMac).assets.macos).toBeUndefined();
+  });
+});
+
+describe('server downloads', () => {
+  const release = (tag_name: string, names: readonly string[], draft = false): GitHubRelease => ({
+    ...RELEASE,
+    tag_name,
+    draft,
+    assets: names.map((name) => asset(name)),
+  });
+  const beta = release('v1.0.0-beta.6', SERVER_FILES);
+
+  it('names the archives scripts/package-server.sh packs', () => {
+    const script = readFileSync(new URL('../../../scripts/package-server.sh', import.meta.url), 'utf8');
+    const platforms = script.match(/for platform in (.+); do/)?.[1]?.split(' ') ?? [];
+    expect(SERVER_FILES).toEqual([
+      ...platforms.map((p) => `mydia-server-${p}.${p.startsWith('windows') ? 'zip' : 'tar.gz'}`),
+      'SHA256SUMS',
+    ]);
+  });
+
+  it('resolves a file by its exact name', () => {
+    expect(findServerFileUrl(beta, 'SHA256SUMS')).toBe(`${DOWNLOAD_BASE}/SHA256SUMS`);
+    expect(isServerFile('mydia-server-linux-x64.tar.gz')).toBe(true);
+    expect(isServerFile('linux')).toBe(false);
+  });
+
+  it('knows a release without the server', () => {
+    expect(hasServer(beta)).toBe(true);
+    expect(hasServer(RELEASE)).toBe(false);
+  });
+
+  it('picks the newest application release that carries the server', () => {
+    const list = [
+      release('v1.0.0-beta.7', SERVER_FILES, true),
+      release('cardigann-guest-1', SERVER_FILES),
+      RELEASE,
+      beta,
+      release('v1.0.0-beta.5', SERVER_FILES),
+    ];
+    expect(newestServerRelease(list)).toBe(beta);
+    expect(newestServerRelease([RELEASE])).toBeNull();
   });
 });
