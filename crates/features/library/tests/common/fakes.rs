@@ -165,7 +165,7 @@ impl DownloadImporter for FakeImporter {
         Ok(())
     }
 
-    async fn map_path(&self, path: &str) -> Result<String, String> {
+    async fn map_path(&self, _download: &DownloadRecord, path: &str) -> Result<String, String> {
         Ok(path.to_owned())
     }
 

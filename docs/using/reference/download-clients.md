@@ -266,7 +266,7 @@ These fields appear when adding or editing a client in the Admin UI. Not every f
 | Categories | Category for each content type (Movies, TV Shows, Music). qBittorrent, Transmission, rTorrent, SABnzbd and NZBGet | `mydia` |
 | Watch Folder, Completed Folder | Blackhole only, both required | `/downloads/watch` |
 | Priority | Client priority | `1` |
-| Download Directory | The shared folder the client saves in, or where Mydia saves files it fetches (debrid, seedbox). [It does not change where the client saves](../how-to/connect-download-client.md#download-directory) | `/downloads` |
+| Download Directory | The folder the client saves in, as Mydia sees it, or where Mydia saves files it fetches (debrid, seedbox). [It does not change where the client saves](../how-to/connect-download-client.md#download-directory) | `/downloads` |
 | External torrents | How Mydia treats torrents it did not add (qBittorrent, Transmission, rqbit). The ones it does not match are listed under [Unmatched](#unmatched-torrents) | - |
 | Remove After Import | Remove the download from the client once it is imported. [Torrents may seed first](../how-to/connect-download-client.md#remove-after-import) | `false` |
 | Stalled timeout | Minutes without progress before a download is flagged as stalled | `60` |

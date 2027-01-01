@@ -148,4 +148,19 @@ void main() {
       );
     });
   });
+
+  group('decoderAttemptFailed', () {
+    test('matches one decoder failing to open', () {
+      expect(decoderAttemptFailed('Could not open codec.'), isTrue);
+    });
+
+    test('ignores mpv having no decoder left', () {
+      expect(
+        decoderAttemptFailed(
+          "Failed to initialize a decoder for codec 'h264'.",
+        ),
+        isFalse,
+      );
+    });
+  });
 }

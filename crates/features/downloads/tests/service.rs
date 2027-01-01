@@ -33,6 +33,12 @@ use mydia_jobs::Worker as _;
 use sea_orm::Set;
 use serde_json::json;
 
+/// `path` as the path mappings rewrite it.
+async fn rewritten(service: &mydia_downloads::Downloads, path: &str) -> String {
+    let mappings = service.list_path_mappings().await.unwrap();
+    path_mapping::rewrite(&mappings, path).unwrap_or_else(|| path.to_owned())
+}
+
 #[tokio::test]
 async fn runtime_path_mappings_come_from_env_and_shadow_in_db() {
     for backend in backends() {
@@ -720,21 +726,15 @@ async fn path_mapping_crud_validates_and_rewrites_longest_prefix() {
         assert_eq!(list[0].remote_prefix, "/downloads/complete/tv");
         assert_eq!(list[1].remote_prefix, "/downloads/complete");
         assert_eq!(
-            service
-                .rewrite_path("/downloads/complete/tv/Show.mkv")
-                .await
-                .unwrap(),
+            rewritten(service, "/downloads/complete/tv/Show.mkv").await,
             "/data/tv/Show.mkv"
         );
         assert_eq!(
-            service
-                .rewrite_path("/downloads/complete/Movie.mkv")
-                .await
-                .unwrap(),
+            rewritten(service, "/downloads/complete/Movie.mkv").await,
             "/data/torrents/Movie.mkv"
         );
         assert_eq!(
-            service.rewrite_path("/elsewhere/file.mkv").await.unwrap(),
+            rewritten(service, "/elsewhere/file.mkv").await,
             "/elsewhere/file.mkv"
         );
         // A single folder can be mapped too; a longer prefix still wins.
@@ -750,7 +750,7 @@ async fn path_mapping_crud_validates_and_rewrites_longest_prefix() {
             ("/downloads/complete/Movie.mkv", "/data/torrents/Movie.mkv"),
             ("/downloads-old/Movie.mkv", "/downloads-old/Movie.mkv"),
         ] {
-            assert_eq!(service.rewrite_path(path).await.unwrap(), mapped);
+            assert_eq!(rewritten(service, path).await, mapped);
         }
         service.delete_path_mapping(&single.id).await.unwrap();
 
@@ -1322,10 +1322,7 @@ async fn path_mapping_apply_retries_affected_downloads_and_stamps_affected_count
             .await
             .unwrap();
         assert_eq!(
-            service
-                .rewrite_path("/downloads/complete/Movie.mkv")
-                .await
-                .unwrap(),
+            rewritten(service, "/downloads/complete/Movie.mkv").await,
             "/Movie.mkv",
             "{backend:?}"
         );

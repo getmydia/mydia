@@ -167,6 +167,7 @@ evidence = [
     "mydia-downloads::integration::service::yaml_download_clients_and_path_mappings_merge_with_env_and_db",
     "mydia-downloads::integration::service::invalid_declared_download_client_fails_config_load",
     "mydia-downloads::integration::service::invalid_declared_download_client_in_env_fails_config_load",
+    "mydia-downloads::integration::importer::the_download_directory_locates_files_the_client_names_elsewhere",
 ]
 notes = "Read through client config CRUD/DB, the YAML download_clients list and the DOWNLOAD_CLIENT_<N>_* runtime loader (DB rows shadow runtime entries by name); invalid declarations fail config load with the changeset errors."
 

@@ -580,6 +580,21 @@ impl DownloadClient for QBittorrent {
         Ok(hash)
     }
 
+    async fn default_save_path(
+        &self,
+        config: &AdapterConfig,
+    ) -> Result<Option<String>, ClientError> {
+        let request = http::request(Method::Get, endpoint(config, "/api/v2/app/defaultSavePath"));
+        let reply = send_authed(config, request).await?;
+        if !(200..300).contains(&reply.status) {
+            return Err(http::status_error(
+                &reply,
+                "Failed to read the default save path",
+            ));
+        }
+        Ok(Some(String::from_utf8_lossy(&reply.body).trim().to_owned()))
+    }
+
     async fn get_status(
         &self,
         config: &AdapterConfig,

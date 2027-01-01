@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { api } from "../../../api/client";
 import type { components } from "../../../api/schema";
+import { LANGUAGES, languageName } from "../../../app/languages";
 import { flash } from "../../../components/Flash";
 import { useT } from "../../../i18n";
 import {
@@ -13,14 +14,7 @@ import {
 } from "../../collections/api";
 import { HeroIcon } from "../HeroIcon";
 import { libraryKey } from "../ListingPage";
-import {
-  AVAILABILITY_LEVELS,
-  audioChoiceLabel,
-  availabilityLabel,
-  type Detail,
-  LANGUAGES,
-  languageName,
-} from "./model";
+import { AVAILABILITY_LEVELS, audioChoiceLabel, availabilityLabel, type Detail } from "./model";
 import { PickerModal, PickerOption } from "./PickerModal";
 
 type Patch = components["schemas"]["LibraryItemPatch"];

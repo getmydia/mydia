@@ -823,10 +823,7 @@ function EpisodeList({
         <h3 className="card-title text-base font-semibold">
           <HeroIcon name={`hero-${icon}`} className="h-5 w-5" /> {title}
         </h3>
-        <ul
-          id={`${id}-list`}
-          className="-mx-2 max-h-80 space-y-2 overflow-y-auto overscroll-contain px-2"
-        >
+        <ul id={`${id}-list`} className="-mx-2 max-h-80 space-y-2 overflow-y-auto px-2">
           {entries.map((e) => (
             <li key={e.id} id={`${id}-episode-${e.id}`}>
               <DetailLink

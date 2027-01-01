@@ -68,6 +68,19 @@ const String _noAudioOutput = 'audio device -> no sound';
 bool audioOutputUnavailable(String raw) =>
     raw.toLowerCase().contains(_noAudioOutput);
 
+/// mpv's wording when one attempt to open a decoder fails.
+const String _decoderAttemptFailed = 'could not open codec';
+
+/// Whether [raw] is mpv failing to open one decoder, which it may recover
+/// from by itself.
+///
+/// mpv logs this as an error when a hardware decoder refuses the stream, then
+/// tries the next method and finally software. When none of them opens it
+/// follows with `Failed to initialize a decoder for codec '...'`, and that
+/// message is the one that means the track cannot be decoded.
+bool decoderAttemptFailed(String raw) =>
+    raw.toLowerCase().contains(_decoderAttemptFailed);
+
 /// Whether [raw] is mpv giving up on opening its URL for good.
 ///
 /// mpv retries a refused connection on its own and reports each attempt as

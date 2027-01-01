@@ -287,6 +287,20 @@ impl DownloadClient for Nzbget {
         }
     }
 
+    async fn default_save_path(
+        &self,
+        config: &AdapterConfig,
+    ) -> Result<Option<String>, ClientError> {
+        let options = rpc_call(config, "config", json!([])).await?;
+        Ok(options
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|option| option.get("Name").and_then(Value::as_str) == Some("DestDir"))
+            .and_then(|option| option.get("Value").and_then(Value::as_str))
+            .map(str::to_owned))
+    }
+
     async fn get_status(
         &self,
         config: &AdapterConfig,

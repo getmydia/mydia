@@ -16243,6 +16243,10 @@ msgstr ""
 msgid "The files stay in the download folder until you remove them."
 msgstr ""
 
+#: web/src/features/downloads/AdminClientsPage.tsx
+msgid "The folder this client saves its downloads in, as Mydia sees it. If the client reports another path for it, such as /downloads in its own container, Mydia looks for the files here. Mydia never imports the whole folder as one download. This does not change where the client saves files."
+msgstr ""
+
 #: web/src/features/accounts/messages.ts
 msgid "The identity provider did not respond in time. Please try again."
 msgstr ""
@@ -16387,10 +16391,6 @@ msgstr ""
 #: web/src/features/settings/ProxySection.tsx
 #: web/src/features/settings/VpnSection.tsx
 msgid "The settings could not be saved. Nothing was changed."
-msgstr ""
-
-#: web/src/features/downloads/AdminClientsPage.tsx
-msgid "The shared folder this client saves all its downloads in. Set it so that Mydia never imports that whole folder as one download, and can list a download's files when you match them by hand. It does not change where the client saves files. If Mydia sees the folder at another path, add a path mapping."
 msgstr ""
 
 #: web/src/features/indexers/manualSearch/FileChoiceDialog.tsx

@@ -282,7 +282,7 @@ export function PluginSettingsModal({
           <span className="label" id={`${inputId}-label`}>
             {labelText}
           </span>
-          <div className="filter flex-wrap">
+          <div className="filter flex-wrap gap-y-1">
             {subscribedEvents.map((event) => (
               <input
                 key={event}

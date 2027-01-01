@@ -167,8 +167,8 @@ local ones. Aggressive stall detection produces confident wrong answers.
 **The import failed.** The download completed and the files did not make it into
 the library. Usually this is a permissions problem, a path that Mydia and the
 download client disagree about, or a release whose contents did not match what
-was expected. For the path case, add a mapping under **Admin > Configuration >
-Path Mappings**. Import is the stage most sensitive to how the container is mounted,
+was expected. For the path case, set the client's
+[Download Directory](../how-to/connect-download-client.md#download-directory). Import is the stage most sensitive to how the container is mounted,
 because it is the only stage that touches both the download directory and the
 library directory at once.
 

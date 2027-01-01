@@ -51,15 +51,38 @@ class PlayerLoadingView extends StatelessWidget {
 }
 
 /// The failure state: the message, a retry and a way out.
-class PlayerErrorView extends StatelessWidget {
+class PlayerErrorView extends StatefulWidget {
   const PlayerErrorView({
     super.key,
     required this.message,
     required this.onRetry,
+    this.retryFocusNode,
   });
 
   final String message;
   final VoidCallback onRetry;
+
+  /// The node on Retry, focused when the page appears on the television tier.
+  final FocusNode? retryFocusNode;
+
+  @override
+  State<PlayerErrorView> createState() => _PlayerErrorViewState();
+}
+
+class _PlayerErrorViewState extends State<PlayerErrorView> {
+  @override
+  void initState() {
+    super.initState();
+    if (!InputCapabilities.directionalPrimary) return;
+    // Not `autofocus`, which gives way to whatever holds focus in the scope,
+    // and the player's own key handler always does.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      // Focusing under an open sheet or dialog would take the remote from it.
+      if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+      widget.retryFocusNode?.requestFocus();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -78,7 +101,7 @@ class PlayerErrorView extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 32),
             child: Text(
-              message,
+              widget.message,
               style: Theme.of(context).textTheme.bodyMedium
                   ?.copyWith(color: Colors.grey[400]),
               textAlign: TextAlign.center,
@@ -86,7 +109,8 @@ class PlayerErrorView extends StatelessWidget {
           ),
           const SizedBox(height: 24),
           ElevatedButton(
-            onPressed: onRetry,
+            focusNode: widget.retryFocusNode,
+            onPressed: widget.onRetry,
             child: Text(context.l10n.commonRetry),
           ),
           const SizedBox(height: 12),

@@ -874,7 +874,7 @@ function Detail({ item }: { item: Detail }) {
                 {canEdit ? (
                   <button
                     type="button"
-                    className="cursor-pointer rounded-full transition-all hover:ring-2 hover:ring-primary max-sm:inline-flex max-sm:min-h-6 max-sm:items-center"
+                    className="inline-flex cursor-pointer items-center max-sm:min-h-6 [&>.badge]:transition-shadow hover:[&>.badge]:ring-2 hover:[&>.badge]:ring-primary"
                     title={t("Click to change category")}
                     aria-label={t("Click to change category")}
                     onClick={() => setCategoryOpen(true)}

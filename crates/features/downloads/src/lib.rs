@@ -16,6 +16,7 @@ pub mod blacklist;
 pub mod built_in;
 mod client_adoption;
 pub mod client_configs;
+mod client_paths;
 pub mod client_removal;
 pub mod clients;
 pub mod directories;

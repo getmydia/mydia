@@ -149,6 +149,11 @@ services:
     restart: unless-stopped
 ```
 
+!!! note "Where Transmission saves"
+    `DOWNLOAD_CLIENT_1_DOWNLOAD_DIRECTORY` does not tell Transmission where to save. Open
+    Transmission at `http://localhost:9091` and set its download folder to
+    `/media/downloads`, the folder both containers see.
+
 !!! tip "Getting Your Prowlarr API Key"
     1. Start the stack: `docker compose up -d`
     2. Access Prowlarr at `http://localhost:9696`

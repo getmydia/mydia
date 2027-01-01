@@ -474,6 +474,20 @@ impl DownloadClient for Rtorrent {
         Ok(hash)
     }
 
+    async fn default_save_path(
+        &self,
+        config: &AdapterConfig,
+    ) -> Result<Option<String>, ClientError> {
+        // Commands other than `system.*` take a target first; none here.
+        let target = [XmlValue::String(String::new())];
+        Ok(
+            match xmlrpc_call(config, "directory.default", &target).await? {
+                XmlValue::String(folder) => Some(folder),
+                _ => None,
+            },
+        )
+    }
+
     async fn get_status(
         &self,
         config: &AdapterConfig,

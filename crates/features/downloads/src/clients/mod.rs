@@ -341,6 +341,15 @@ pub trait DownloadClient: Send + Sync {
         client_id: &str,
     ) -> Result<(), ClientError>;
 
+    /// The absolute folder the client saves downloads in by default, as the
+    /// client sees it; `None` when its API does not say.
+    async fn default_save_path(
+        &self,
+        _config: &AdapterConfig,
+    ) -> Result<Option<String>, ClientError> {
+        Ok(None)
+    }
+
     async fn list_files(
         &self,
         _config: &AdapterConfig,

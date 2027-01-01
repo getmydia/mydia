@@ -13,6 +13,7 @@ import 'package:player/core/settings/settings_service.dart';
 import 'package:player/core/theme/palette.dart';
 import 'package:player/domain/models/subtitle_candidate.dart';
 import 'package:player/domain/models/subtitle_track.dart';
+import 'package:player/presentation/widgets/subtitle_search_results.dart';
 import 'package:player/presentation/widgets/subtitle_track_selector.dart';
 
 import '../../test_utils/in_memory_subtitle_prefs.dart';
@@ -765,15 +766,85 @@ void main() {
     await tester.pumpAndSettle();
 
     // 'th' is not in the curated roster (`SubtitleCandidate.searchLanguages`
-    // has no Thai entry), so without unioning the roster with whatever is
+    // has no Thai entry, only the list behind "More languages"), so without unioning the roster with whatever is
     // actually selected, this chip would never render and 'th' could never
     // be seen or removed.
-    expect(find.text('TH'), findsOneWidget);
+    expect(find.text('Thai'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('language-chip-th')));
     await tester.pumpAndSettle();
 
-    expect(find.text('TH'), findsNothing);
+    expect(find.text('Thai'), findsNothing);
+  });
+
+  testWidgets('"More languages" shows the other languages and a tap searches '
+      'for one', (tester) async {
+    final calls = <List<String>>[];
+    await tester.pumpWidget(
+      _host(
+        onSearch: (languages) async {
+          calls.add(languages);
+          return const SubtitleSearchOutcome(results: [], providers: []);
+        },
+        onDownload: (_) async => _downloaded,
+      ),
+    );
+
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Search online'));
+    await tester.pumpAndSettle();
+    expect(find.text('Romanian'), findsNothing);
+
+    await tester.tap(find.text('More languages'));
+    await tester.pumpAndSettle();
+    for (final name in ['Albanian', 'Bosnian', 'Croatian', 'Serbian']) {
+      expect(find.text(name), findsOneWidget);
+    }
+
+    final romanian = find.byKey(const ValueKey('language-chip-ro'));
+    await tester.ensureVisible(romanian);
+    await tester.pumpAndSettle();
+    await tester.tap(romanian);
+    await tester.pumpAndSettle();
+    expect(calls.last, contains('ro'));
+
+    await tester.tap(find.text('Fewer languages'));
+    await tester.pumpAndSettle();
+    expect(find.text('Albanian'), findsNothing);
+    expect(find.text('Romanian'), findsOneWidget);
+  });
+
+  testWidgets('every language leaves room for results on a short landscape '
+      'screen', (tester) async {
+    tester.view.physicalSize = const Size(640, 360);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      _host(
+        onSearch: (_) async => const SubtitleSearchOutcome(
+          results: [_candidate],
+          providers: [SubtitleProviderStatus(name: 'Mydia Relay')],
+          error: 'One provider failed',
+        ),
+        onDownload: (_) async => _downloaded,
+      ),
+    );
+
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Search online'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Search online'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('More languages'));
+    await tester.pumpAndSettle();
+
+    // An overflow would already have failed the test.
+    expect(
+      tester.getSize(find.byType(SubtitleSearchResults)).height,
+      greaterThanOrEqualTo(40),
+    );
   });
 
   testWidgets('tapping "Back to tracks" returns to the track list', (

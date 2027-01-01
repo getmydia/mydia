@@ -888,7 +888,7 @@ function ClientForm({
                       "Where Mydia saves the files it fetches from the seedbox before importing them.",
                     )
                   : t(
-                      "The shared folder this client saves all its downloads in. Set it so that Mydia never imports that whole folder as one download, and can list a download's files when you match them by hand. It does not change where the client saves files. If Mydia sees the folder at another path, add a path mapping.",
+                      "The folder this client saves its downloads in, as Mydia sees it. If the client reports another path for it, such as /downloads in its own container, Mydia looks for the files here. Mydia never imports the whole folder as one download. This does not change where the client saves files.",
                     )}
               </p>
             </div>

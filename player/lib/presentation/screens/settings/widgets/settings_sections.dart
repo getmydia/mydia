@@ -9,10 +9,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/build_channel.dart';
+import '../../../../core/player/input_capabilities.dart';
 import '../../../../core/remote/node_registration_providers.dart';
 import '../../../../core/remote/registration_status.dart';
 import '../../../../core/remote/remote_control_settings.dart';
 import '../../../../core/settings/stats_overlay_setting.dart';
+import '../../../../core/settings/swipe_gestures_setting.dart';
 import '../../../../core/theme/glass_material.dart';
 import '../../../../core/theme/palette.dart';
 import '../../../../core/update/update_backend.dart';
@@ -33,8 +35,8 @@ import 'theme_preset_row.dart';
 import 'track_picker_row.dart';
 import 'update_card.dart';
 
-/// Default quality, subtitle size and the stats overlay, plus the
-/// preferences-failed row.
+/// Default quality, subtitle size, the swipe gestures (touch devices only) and
+/// the stats overlay, plus the preferences-failed row.
 class PlaybackVideoSection extends ConsumerWidget {
   const PlaybackVideoSection({
     super.key,
@@ -69,6 +71,18 @@ class PlaybackVideoSection extends ConsumerWidget {
               : () => _pickQuality(context, ref, quality),
         ),
         const SubtitleSizeSettingsRow(),
+        if (InputCapabilities.supportsGestureControls)
+          Consumer(
+            key: const Key('swipe-gestures-row'),
+            builder: (context, ref, _) => SettingsRow.toggle(
+              key: const Key('swipe-gestures-switch'),
+              title: l10n.settingsSwipeGesturesTitle,
+              subtitle: l10n.settingsSwipeGesturesSubtitle,
+              value: ref.watch(swipeGesturesEnabledProvider).value ?? true,
+              onChanged: (value) =>
+                  ref.read(swipeGesturesEnabledProvider.notifier).set(value),
+            ),
+          ),
         Consumer(
           builder: (context, ref, _) {
             final enabled =
