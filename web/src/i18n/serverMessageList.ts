@@ -231,6 +231,16 @@ export const ERROR_MESSAGES: readonly string[] = [
   "this download was already imported",
   "this download's client cannot select files",
   "wasm_base64 is not valid base64",
+  "another update is already running",
+  "could not replace the program: %{reason}",
+  "download failed: %{reason}",
+  "Mydia is already up to date",
+  "the downloaded release is not usable: %{reason}",
+  "the new version does not run on this machine: %{reason}",
+  "the new version is installed, but Mydia did not restart: restart it yourself",
+  "the release has no checksum for %{file}",
+  "Mydia may not replace its own program file: update it the way it was installed",
+  "the update service did not answer: see `journalctl -u mydia-update`",
 ];
 
 /**
@@ -245,6 +255,7 @@ export const SERVER_TEXTS: readonly string[] = [
   "Auto-Repair Database Issues",
   "Auto-Repair Threshold",
   "Check for updates",
+  "Install updates automatically",
   "Download media tools automatically",
   "FFmpeg path",
   "FFprobe path",

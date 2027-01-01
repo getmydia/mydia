@@ -112,6 +112,47 @@ pub fn extract_tools(
     Ok(wanted.to_vec())
 }
 
+/// Extracts the one regular file named `file_name` from the archive at `path`
+/// to `dest`, executable and at most `max_bytes` long. Entry paths are ignored,
+/// as in [`extract_tools`]; `dest` must not exist.
+pub(crate) fn extract_file(
+    path: &Path,
+    kind: ArchiveKind,
+    file_name: &str,
+    dest: &Path,
+    max_bytes: u64,
+) -> Result<(), ToolError> {
+    let named = |entry: &str| entry.rsplit(['/', '\\']).next() == Some(file_name);
+    let write = |reader: &mut dyn Read| {
+        let file = OpenOptions::new().write(true).create_new(true).open(dest)?;
+        write_temp(file, dest, reader, max_bytes, max_bytes).map(drop)
+    };
+    let file = File::open(path)?;
+    match kind {
+        ArchiveKind::Zip => {
+            let mut archive = zip::ZipArchive::new(file).map_err(archive_error)?;
+            for index in 0..archive.len() {
+                let mut entry = archive.by_index(index).map_err(archive_error)?;
+                if entry.is_file() && named(&String::from_utf8_lossy(entry.name_raw())) {
+                    return write(&mut entry);
+                }
+            }
+        }
+        ArchiveKind::TarGz => {
+            let mut archive = tar::Archive::new(GzDecoder::new(file));
+            for entry in archive.entries().map_err(archive_error)? {
+                let mut entry = entry.map_err(archive_error)?;
+                let wanted = entry.header().entry_type().is_file()
+                    && named(&entry.path().map_err(archive_error)?.to_string_lossy());
+                if wanted {
+                    return write(&mut entry);
+                }
+            }
+        }
+    }
+    Err(ToolError::MissingTool(file_name.to_owned()))
+}
+
 struct StagedTool {
     tool: ToolName,
     temp: PathBuf,
@@ -233,7 +274,7 @@ fn create_temp_file(dest_dir: &Path, binary_name: &str) -> Result<(File, PathBuf
 fn write_temp(
     mut file: File,
     temp: &Path,
-    reader: &mut impl Read,
+    reader: &mut (impl Read + ?Sized),
     limit: u64,
     max_bytes: u64,
 ) -> Result<u64, ToolError> {

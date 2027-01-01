@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
+import { showFlash } from "../../components/Flash";
 import { nt, useT } from "../../i18n";
+import { serverText } from "../../i18n/serverMessages";
 import { clientsQuery } from "../downloads/api";
 import { indexersQuery } from "../indexers/api";
 import { libraryPathsQuery } from "../settings/LibraryPathsPage";
@@ -152,6 +154,97 @@ function ToolRow({ tool }: { tool: components["schemas"]["ToolStatus"] }) {
   );
 }
 
+const updateKey = ["system", "update"];
+
+/** Offers a newer release on a server that can install it by itself, and follows the update. */
+function UpdateNotice({
+  available,
+  version,
+}: {
+  available: components["schemas"]["AvailableUpdate"] | null | undefined;
+  version: string;
+}) {
+  const t = useT();
+  const queryClient = useQueryClient();
+  const update = useQuery({
+    queryKey: updateKey,
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/v1/system/update");
+      if (error || !data) {
+        throw new Error("could not load the update status", { cause: error });
+      }
+      return data;
+    },
+    refetchInterval: REFRESH_MS,
+  });
+  const start = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await api.POST("/api/v1/system/update");
+      if (error || !data) {
+        throw new Error("could not start the update", { cause: error });
+      }
+      return data;
+    },
+    onSuccess: (data) => queryClient.setQueryData(updateKey, data),
+    onError: () => showFlash({ kind: "error", text: t("Could not start the update") }),
+  });
+  // The server now runs another version, whose pages this one does not have.
+  const firstVersion = useRef(version);
+  useEffect(() => {
+    if (version !== firstVersion.current) {
+      window.location.reload();
+    }
+  }, [version]);
+
+  const status = update.data;
+  if (!status || status.unsupported) {
+    return null;
+  }
+  if (status.state === "installing" || status.state === "restarting") {
+    return (
+      <div id="status-update" role="status" className="alert alert-info shadow-sm">
+        <span className="loading loading-spinner loading-sm" aria-hidden="true" />
+        <span>
+          {status.state === "installing"
+            ? t("Downloading and installing the new version. Mydia restarts when it is done.")
+            : t("The new version is installed. Mydia is restarting.")}
+        </span>
+      </div>
+    );
+  }
+  const failed = status.state === "failed";
+  if (!available && !failed) {
+    return null;
+  }
+  return (
+    <div
+      id="status-update"
+      role={failed ? "alert" : undefined}
+      className={`alert shadow-sm ${failed ? "alert-error" : "alert-info"}`}
+    >
+      <Hero name={failed ? "exclamation-circle" : "arrow-up-circle"} className="w-5 h-5" />
+      <div className="flex-1">
+        <div className="font-medium">
+          {available && !failed
+            ? t("Mydia %{version} is available", { version: available.version })
+            : t("The update could not be installed")}
+        </div>
+        {failed && status.error && (
+          <div className="text-sm opacity-80">{serverText(status.error)}</div>
+        )}
+      </div>
+      <button
+        type="button"
+        className="btn btn-sm"
+        disabled={start.isPending}
+        onClick={() => start.mutate()}
+      >
+        {failed ? t("Retry") : t("Update and Restart")}
+      </button>
+    </div>
+  );
+}
+
 /** `/admin/status` (`AdminSystemLive.Index`): server, database and configuration figures. */
 export function StatusPage() {
   const t = useT();
@@ -248,6 +341,7 @@ export function StatusPage() {
       )}
       {s && db && (
         <>
+          <UpdateNotice available={s.system.available_update} version={s.system.app_version} />
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <AdminSection id="status-system" title={t("System")} icon="server">
               <div className="grid grid-cols-2 gap-2 sm:gap-4">

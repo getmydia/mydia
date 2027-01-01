@@ -74,7 +74,8 @@ flatpak=(
 windows_server=(
   'Cargo.lock' 'rust-toolchain.toml'
   'crates/kernel/core/src/paths.rs' 'crates/kernel/config/src/data_root.rs'
-  'crates/kernel/media/src/tools.rs' 'crates/features/system/src/tools/**'
+  'crates/kernel/media/src/tools.rs' 'crates/features/system/src/self_update/**'
+  'crates/features/system/src/tools/**'
   'crates/features/library/src/fs_identity.rs' 'crates/features/library/src/posix.rs'
   'crates/features/library/src/trash/**' 'crates/server/src/service.rs'
   'crates/server/src/admin_channel.rs' 'crates/server/src/main.rs' 'crates/server/src/cli.rs'

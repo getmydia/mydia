@@ -29,48 +29,50 @@ in.
 
 ## Linux
 
-The binary has no dependencies and runs on any distribution. Unpack it and create
-a user for it. On an arm64 machine, change the first line to
+The binary has no dependencies and runs on any distribution. Installing it as a
+service needs systemd. On an arm64 machine, change the first line to
 `ARCH=arm64`:
 
 ```bash
 ARCH=x64
-curl -LO "https://github.com/getmydia/mydia/releases/latest/download/mydia-server-linux-$ARCH.tar.gz"
-sudo tar -xzf "mydia-server-linux-$ARCH.tar.gz" -C /opt
-sudo mv "/opt/mydia-server-linux-$ARCH" /opt/mydia
-sudo useradd --system --home-dir /var/lib/mydia --shell /usr/sbin/nologin mydia
+curl -L "https://github.com/getmydia/mydia/releases/latest/download/mydia-server-linux-$ARCH.tar.gz" | tar -xz
+cd "mydia-server-linux-$ARCH"
+sudo ./mydia service install
 ```
 
-Create `/etc/systemd/system/mydia.service`:
+Mydia now runs, and starts with the computer. The command copied the program to
+`/opt/mydia`, so you can delete the folder you unpacked, and made a `mydia` user
+for it. Give that user access to your media folders.
+
+| What | Where |
+| --- | --- |
+| Database, secret keys and everything else Mydia stores | `/var/lib/mydia` |
+| [Environment variables](../reference/environment-variables.md), one `NAME=value` per line | `/etc/mydia/mydia.env` |
+| [Configuration file](../reference/configuration.md), if you want one | `/etc/mydia/config.yml` |
+| Logs | `journalctl -u mydia` |
+
+Run `sudo systemctl restart mydia` after changing either file. To run Mydia as a
+user who can already read your media, use `sudo systemctl edit mydia`:
 
 ```ini
-[Unit]
-Description=Mydia
-Wants=network-online.target
-After=network-online.target
-
 [Service]
-User=mydia
-StateDirectory=mydia
-WorkingDirectory=/var/lib/mydia
-Environment=MYDIA_DATA_DIR=/var/lib/mydia
-Environment=MYDIA_GENERATED_DIR=/var/lib/mydia/generated
-Environment=DATABASE_PATH=/var/lib/mydia/mydia.db
-ExecStart=/opt/mydia/mydia serve
-Restart=on-failure
-
-[Install]
-WantedBy=multi-user.target
+User=alice
 ```
 
-Start it, and give the `mydia` user access to your media folders:
+### Without root
 
-```bash
-sudo systemctl enable --now mydia
-```
+`./mydia service install` without `sudo` installs a service for your own user. It
+runs the program from where it is, so unpack it somewhere it can stay. Mydia then
+keeps its data in `~/.local/share/mydia` and reads `~/.config/mydia/mydia.env`.
+Use `systemctl --user` and `journalctl --user` with it.
 
-The database and the secret keys Mydia creates on the first start are in
-`/var/lib/mydia`.
+### If you wrote the service yourself
+
+Earlier versions of this page had you write `/etc/systemd/system/mydia.service`.
+It keeps working, but Mydia cannot update itself under it. To switch, move the
+`Environment=` lines you added to `/etc/mydia/mydia.env`, delete the unit file,
+download the new release as above and run `sudo ./mydia service install` in its
+folder. The data stays in `/var/lib/mydia`.
 
 ## macOS
 
@@ -137,8 +139,8 @@ first administrator, as in
 [Get Mydia Running](../tutorials/get-mydia-running.md#step-4-create-your-admin-account).
 Until you do, anyone on your network who opens Mydia can create that account.
 
-Other settings go in `Environment=` lines of the unit file on Linux, and in
-`config/config.yml` in the program's folder on macOS and Windows. See
+Other settings go in `mydia.env` on Linux, and in `config/config.yml` in the
+program's folder on macOS and Windows. See
 [Environment variables](../reference/environment-variables.md) and
 [Configuration](../reference/configuration.md).
 
@@ -155,8 +157,49 @@ gh attestation verify mydia-server-linux-x64.tar.gz --repo getmydia/mydia
 
 ## Update
 
-[Back up](backup-restore.md) first. Stop Mydia, replace the program with the one
-from the new archive, and start it again. Leave the configuration file, if you have one, where it is.
+[Back up](backup-restore.md) first: an update can change the database so that an
+older Mydia no longer opens it.
+
+When a newer release is out, **Admin > System > Status** shows it with an
+**Update and Restart** button. Mydia downloads the release, compares it with the published
+checksum, checks that it runs on your machine, and restarts as the new version. A
+beta offers newer betas and the stable release after them. A stable version only
+offers stable ones.
+
+You can do the same from a terminal, in the program's folder:
+
+| System | Command |
+| --- | --- |
+| Linux | `sudo systemctl start mydia-update` |
+| Linux, without root | `./mydia update` |
+| macOS | `./mydia update` |
+| Windows, as an administrator | `.\mydia.exe update` |
+
+On Linux, `journalctl -u mydia-update` shows what it did. On the others,
+`update --check` only says whether there is a newer release.
+
+None of these reads settings saved in the web UI, so a proxy they need has to be
+in the environment or the configuration file:
+
+- **Linux system service:** `/etc/mydia/mydia.env` or `/etc/mydia/config.yml`.
+  Updates from the web UI need it there too.
+- **Everything else:** set the variable in the terminal, or name the file your
+  server uses, as in `./mydia --config /path/to/config.yml update`. Updates from
+  the web UI use the running server's own settings.
+
+### Automatic updates
+
+Switch on **Install updates automatically** under **Admin > System > Settings >
+Updates**, or set `UPDATE_AUTO_INSTALL=true`. Mydia asks whether there is a newer
+release shortly after it starts and once a week after that, and installs it at the
+next moment nothing is playing. This is off by default.
+
+### Go back
+
+The program an update replaced stays beside the new one, as `mydia.previous`
+(`mydia.previous.exe` on Windows). Stop Mydia, rename it back, and start Mydia
+again. If the newer version has changed the database, also
+[restore your backup](backup-restore.md).
 
 | System | Stop | Start |
 | --- | --- | --- |
@@ -165,4 +208,5 @@ from the new archive, and start it again. Leave the configuration file, if you h
 | Windows | `.\mydia.exe service stop` | `.\mydia.exe service start` |
 
 On macOS and Windows the service remembers where the program is. If you move it,
-run `service uninstall` before and `service install` after.
+run `service uninstall` before and `service install` after. `service uninstall`
+never deletes your data.

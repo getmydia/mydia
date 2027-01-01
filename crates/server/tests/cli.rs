@@ -678,9 +678,8 @@ async fn plugin_install_and_mydia_cli_alias() {
     let _ = Path::new(".");
 }
 
-/// `mydia service` parses every subcommand on every platform. On platforms
-/// other than macOS and Windows each subcommand explains that service
-/// management is unsupported and exits non-zero without booting the database.
+/// `mydia service` parses every subcommand on every platform. On Linux without
+/// systemd each one says so and exits non-zero without booting the database.
 #[test]
 fn service_subcommands_parse_and_unsupported_platform_explains() {
     for subcommand in ["install", "uninstall", "start", "stop"] {
@@ -697,7 +696,12 @@ fn service_subcommands_parse_and_unsupported_platform_explains() {
         );
     }
 
-    #[cfg(not(any(target_os = "macos", windows)))]
+    // With systemd this would change the machine the test runs on.
+    #[cfg(target_os = "linux")]
+    if Path::new("/run/systemd/system").exists() {
+        return;
+    }
+    #[cfg(target_os = "linux")]
     for subcommand in ["install", "uninstall", "start", "stop"] {
         let assert = Command::cargo_bin("mydia")
             .unwrap()
@@ -707,13 +711,67 @@ fn service_subcommands_parse_and_unsupported_platform_explains() {
             .failure();
         let stderr = String::from_utf8_lossy(&assert.get_output().stderr).into_owned();
         assert!(
-            stderr.contains("Service management is supported on macOS and Windows only"),
+            stderr.contains("Service management on Linux needs systemd"),
             "service {subcommand}: {stderr}"
         );
         assert!(
             !stderr.contains("error: configuration"),
             "service {subcommand} must not boot the database: {stderr}"
         );
+    }
+}
+
+/// `mydia update` refuses where updates are switched off, without creating a
+/// database. The switch keeps it from GitHub in a build that has a version.
+#[test]
+fn update_refuses_when_it_is_switched_off() {
+    let dir = TempDir::new().unwrap();
+    let assert = Command::cargo_bin("mydia")
+        .unwrap()
+        .env_clear()
+        .env("MYDIA_SELF_UPDATE", "false")
+        .current_dir(dir.path())
+        .arg("update")
+        .assert()
+        .failure();
+    let stderr = String::from_utf8_lossy(&assert.get_output().stderr).into_owned();
+    assert!(
+        stderr.contains("update the image or the package"),
+        "{stderr}"
+    );
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+}
+
+/// The server that asked waits for an answer, also when the configuration or
+/// its proxy is unusable.
+#[test]
+fn update_answers_the_server_when_its_settings_are_wrong() {
+    for (env, yaml, expected) in [
+        (None, "server: [", "error: "),
+        (
+            Some(("MYDIA_PROXY_URL", "nonsense://proxy")),
+            "",
+            "proxy.url",
+        ),
+    ] {
+        let dir = TempDir::new().unwrap();
+        std::fs::write(dir.path().join("config.yml"), yaml).unwrap();
+        Command::cargo_bin("mydia")
+            .unwrap()
+            .env_clear()
+            .envs(env)
+            .current_dir(dir.path())
+            .args([
+                "--config",
+                "config.yml",
+                "update",
+                "--result-file",
+                "result",
+            ])
+            .assert()
+            .failure();
+        let answer = std::fs::read_to_string(dir.path().join("result")).unwrap();
+        assert!(answer.contains(expected), "{answer}");
     }
 }
 
