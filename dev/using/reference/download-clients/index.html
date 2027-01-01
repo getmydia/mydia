@@ -2120,6 +2120,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#import-history" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Import History
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#stalled-downloads" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3939,6 +3950,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#import-history" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Import History
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#stalled-downloads" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4397,9 +4419,19 @@ process left behind when gluetun restarts.</p>
 <p>Mydia looks at them every 2 minutes. When a torrent clearly belongs to a title in your library, Mydia matches and imports it by itself, unless the client's <strong>External torrents</strong> setting says otherwise. Torrents that may belong to a title are listed first. To match one by hand, select <strong>Match…</strong>, then pick a suggestion or search your library.</p>
 <p>The <strong>Issues</strong> tab is for downloads that have a title but went wrong, such as a failed download or import.</p>
 <h2 id="seeding-after-import">Seeding After Import</h2>
-<p>The <strong>Imported</strong> view of the Downloads page lists every imported download that is still in a client, and the number on its button is how many there are. Finished Usenet downloads that their client still holds are listed too. Delete the ones you no longer need from there, or remove them all from their clients with <strong>Clear completed</strong> in the <strong>More actions</strong> menu. A download leaves the view once its client no longer has it, and <strong>Activity</strong> shows its import for 90 days.</p>
+<p>The <strong>Imported</strong> view of the Downloads page lists every imported download that is still in a client, and the number on its button is how many there are. Finished Usenet downloads that their client still holds are listed too. Delete the ones you no longer need from there, or remove them all from their clients with <strong>Clear completed</strong> in the <strong>More actions</strong> menu. A download leaves the view once its client no longer has it, and stays in the <strong>History</strong> tab.</p>
 <p>Each torrent is labelled <strong>Seeding</strong> or <strong>Paused</strong>, and the view can show only one of the two. <strong>Pause seeding</strong> stops the upload and keeps the torrent and its files, and <strong>Resume seeding</strong> starts it again.</p>
 <p><strong>Pause seeding</strong> is not offered for qBittorrent, Transmission and rTorrent while <strong>Remove After Import</strong> is on, because Mydia removes a stopped torrent from those clients, files included.</p>
+<h2 id="import-history">Import History</h2>
+<p>The <strong>History</strong> tab of the Downloads page lists everything Mydia imported from a download client, newest first, whether or not the torrent is still there. Search it by title or release name, or show one client only. Each import is labelled with where its download is now:</p>
+<ul>
+<li><strong>Seeding</strong> or <strong>Paused</strong>: the torrent is still in its client.</li>
+<li><strong>In client</strong>: its client still holds it, such as a finished Usenet download.</li>
+<li><strong>Finished</strong>: it left its client.</li>
+<li><strong>Imported</strong>: its client has not answered yet, or is no longer set up in Mydia.</li>
+</ul>
+<p>An import stays in the history when <strong>Remove After Import</strong>, <strong>Delete</strong> or <strong>Clear completed</strong> removes its download. <strong>Remove from history</strong> takes a finished one off the list and changes nothing in your library. Removing a title from your library removes its imports from the history too.</p>
+<p>Imports whose download was deleted or cleared in an earlier version are not listed, because that deleted their record.</p>
 <h2 id="stalled-downloads">Stalled Downloads</h2>
 <p>Mydia watches byte progress on every active download and acts in two stages.</p>
 <p><strong>Stage 1: flagged as stalled.</strong> A download that makes no byte progress for the client's <strong>Stalled Timeout</strong> (default 60 minutes) is flagged with a yellow "Stalled" badge on the Downloads screen. This is a warning, not a verdict. The download keeps its place in the queue, and if bytes start moving again the flag clears itself.</p>
