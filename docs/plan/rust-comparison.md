@@ -127,7 +127,7 @@ pnpm -C web install && pnpm -C web build
 cargo run --release -p mydia-server -- serve
 ```
 
-**Data root and service.** Without `MYDIA_DATA_DIR` (or `--data-dir <PATH>`), runtime state lives in `~/Library/Application Support/mydia` on macOS, `%ProgramData%\mydia` on Windows and `priv/data` on Linux. The self-signed HTTPS certificates, `p2p_keypair.bin`, relay cache, provisioned tools and (on macOS/Windows) the default SQLite database are there. Register the current binary as an OS service (launchd user agent on macOS, the `mydia` Windows service; run elevated on Windows):
+**Data root and service.** Without `MYDIA_DATA_DIR` (or `--data-dir <PATH>`), runtime state lives in `~/Library/Application Support/mydia` on macOS, `%ProgramData%\mydia` on Windows and `priv/data` on Linux. The self-signed HTTPS certificates, `p2p_keypair.bin`, relay cache, provisioned tools and (on macOS/Windows) the default SQLite database are there. Register the current binary as an OS service (systemd on Linux, as a system service with `sudo` and a user service without; a launchd user agent on macOS; the `mydia` Windows service, run elevated):
 
 ```bash
 mydia service install     # install and start
@@ -135,7 +135,7 @@ mydia service start|stop  # start or stop the installed service
 mydia service uninstall   # stop and remove it
 ```
 
-Service management is macOS/Windows only; Linux containers manage their own lifecycle. `tools.ffmpeg_path`, `tools.ffprobe_path` and `tools.fpcalc_path` override the provisioned copy and `PATH` (lookup order: setting, `<data root>/tools/`, `PATH`). Linux and Docker defaults are unchanged.
+`tools.ffmpeg_path`, `tools.ffprobe_path` and `tools.fpcalc_path` override the provisioned copy and `PATH` (lookup order: setting, `<data root>/tools/`, `PATH`). Linux and Docker defaults are unchanged.
 
 The built-in VPN needs the Linux container image and reports `unsupported_platform` elsewhere. Hardware transcoding (VAAPI) is Linux only; other systems transcode in software. The server makes its self-signed HTTPS certificate itself and needs no `openssl` binary.
 

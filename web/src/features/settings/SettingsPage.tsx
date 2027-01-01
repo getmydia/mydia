@@ -67,7 +67,7 @@ const PAGE_KEYS: [Msgid, readonly string[]][] = [
     msgid("Tools"),
     ["tools.auto_provision", "tools.ffmpeg_path", "tools.ffprobe_path", "tools.fpcalc_path"],
   ],
-  [msgid("Updates"), ["update_check.enabled"]],
+  [msgid("Updates"), ["update_check.enabled", "update_check.auto_install"]],
 ];
 
 const CATEGORY_ICONS: Record<string, string> = {
@@ -372,6 +372,9 @@ const DESCRIPTIONS: Record<string, Msgid> = {
   ),
   "update_check.enabled": msgid(
     "Shortly after startup and once a week, ask the metadata relay whether a newer Mydia release exists, and show it on the System page. The check sends a random install ID, the Mydia version, the CPU architecture and the database type. That also lets the developers count active installs and decide which versions and platforms to prioritise. Nothing about your library, accounts or network is sent, and the relay does not store your address.",
+  ),
+  "update_check.auto_install": msgid(
+    "Install a newer release as soon as the update check finds one and nothing is playing, then restart Mydia. Needs Check for updates. Only for a server installed from a download: a Docker image or a package is updated from outside. An update can change the database so that the version before it no longer opens it, so keep backups.",
   ),
   "library.auto_repair_enabled": msgid(
     "Automatically queue a library re-scan on startup when database issues (orphaned files) are detected",

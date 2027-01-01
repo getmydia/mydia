@@ -35,6 +35,7 @@ use crate::jobs_admin::{
     AdminJobView, ExecutingJobView, JobErrorView, JobListFilter, JobListResponse, QueueStateCount,
     ScheduleResponse, ScheduledJobStats, ScheduledJobView, WorkerCountsView,
 };
+use crate::self_update::{SelfUpdater, Unsupported, UpdateError, UpdateState, UpdateStatus};
 use crate::stats::{DayPlays, PlaybackStats};
 use crate::status::{Adapter, Counts, DatabaseStatus, Status, SystemInfo};
 use crate::tools::provisioner::status_without_provisioner;
@@ -70,6 +71,7 @@ pub(crate) fn routes() -> Router<AppState> {
             get(get_crash_reports).delete(clear_crash_reports),
         )
         .route("/feedback", post(feedback::send_feedback))
+        .route("/update", get(update_status).post(start_update))
         .route("/tools", get(tools_status))
         .route("/tools/retry", post(retry_tools))
 }
@@ -102,6 +104,8 @@ pub(crate) fn routes() -> Router<AppState> {
         get_crash_reports,
         clear_crash_reports,
         feedback::send_feedback,
+        update_status,
+        start_update,
         tools_status,
         retry_tools
     ),
@@ -145,7 +149,10 @@ pub(crate) fn routes() -> Router<AppState> {
         FeedbackFailureDetail,
         FeedbackFailureCode,
         ToolsStatus,
-        ToolStatus
+        ToolStatus,
+        UpdateStatus,
+        UpdateState,
+        Unsupported
     )),
     tags((name = "system", description = "Activity feed, error tracker, jobs, changelog, media tools and server status"))
 )]
@@ -911,6 +918,54 @@ pub(crate) async fn clear_crash_reports(
 ) -> Result<StatusCode, ApiError> {
     crash_reporter(&state)?.clear_queue();
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Whether this server can update itself, and what an update is doing.
+#[utoipa::path(
+    get,
+    path = "/update",
+    operation_id = "system_get_update",
+    tag = "system",
+    responses(
+        (status = 200, description = "Update status", body = UpdateStatus),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin")
+    )
+)]
+pub(crate) async fn update_status(
+    State(state): State<AppState>,
+    AtLeast(_): AdminUser,
+) -> Result<Json<UpdateStatus>, ApiError> {
+    Ok(Json(self_updater(&state)?.status()))
+}
+
+/// Installs the newest release, then restarts the server.
+#[utoipa::path(
+    post,
+    path = "/update",
+    operation_id = "system_start_update",
+    tag = "system",
+    responses(
+        (status = 200, description = "Update status after starting it", body = UpdateStatus),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin"),
+        (status = 409, description = "This server cannot update itself")
+    )
+)]
+pub(crate) async fn start_update(
+    State(state): State<AppState>,
+    AtLeast(_): AdminUser,
+) -> Result<Json<UpdateStatus>, ApiError> {
+    let updater = self_updater(&state)?;
+    updater.start()?;
+    Ok(Json(updater.status()))
+}
+
+fn self_updater(state: &AppState) -> Result<std::sync::Arc<SelfUpdater>, UpdateError> {
+    state
+        .services
+        .get::<SelfUpdater>()
+        .ok_or(UpdateError::Unsupported(Unsupported::Managed))
 }
 
 /// The media tools' provisioning status (`ffmpeg`, `ffprobe`, `fpcalc`).

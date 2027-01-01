@@ -39,6 +39,18 @@ pub const UPDATE_CHECK_ENABLED: SettingDef = SettingDef::new(
 .default("true")
 .direct_lookup();
 
+/// Install new releases without asking (`crate::self_update`). Off by default:
+/// a release can migrate the database, and the version before it may not open
+/// the result.
+pub const UPDATE_AUTO_INSTALL: SettingDef = SettingDef::new(
+    "update_check.auto_install",
+    "general",
+    "Install updates automatically",
+    SettingKind::Bool,
+)
+.env(&["UPDATE_AUTO_INSTALL"])
+.default("false");
+
 /// Native runtime: download missing media tools at boot.
 pub const TOOLS_AUTO_PROVISION: SettingDef = SettingDef::new(
     "tools.auto_provision",
@@ -82,6 +94,7 @@ pub fn defs() -> Vec<SettingDef> {
         CRASH_REPORTING_ENABLED,
         FEEDBACK_ENABLED,
         UPDATE_CHECK_ENABLED,
+        UPDATE_AUTO_INSTALL,
         TOOLS_AUTO_PROVISION,
         TOOLS_FFMPEG_PATH,
         TOOLS_FFPROBE_PATH,

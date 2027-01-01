@@ -58,6 +58,12 @@ function toolsStatus(over: Record<string, unknown> = {}) {
   };
 }
 
+function updateStatus(over: Record<string, unknown> = {}) {
+  return { unsupported: null, state: "idle", error: null, ...over };
+}
+
+const NEWER = status({ system: { available_update: { version: "1.1.0", url: null } } });
+
 function base(replies: unknown[], extra: Record<string, unknown> = {}) {
   return {
     "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
@@ -69,6 +75,7 @@ function base(replies: unknown[], extra: Record<string, unknown> = {}) {
     "GET /api/v1/downloads/clients": { body: { data: [{ id: "c1" }, { id: "c2" }] } },
     "GET /api/v1/indexers/": { body: { data: [] } },
     "GET /api/v1/system/tools": { body: toolsStatus() },
+    "GET /api/v1/system/update": { body: updateStatus({ unsupported: "managed" }) },
     "GET /api/v1/library/upgrades/health": { body: { stuck_upgrades: 0 } },
     ...extra,
   } as Parameters<typeof stubApi>[0];
@@ -349,4 +356,40 @@ test("status_media_tools_retry_posts_and_refreshes", async () => {
       calls.filter((c) => c.method === "GET" && c.path === "/api/v1/system/tools").length,
     ).toBeGreaterThanOrEqual(2),
   );
+});
+
+test("status_installs_an_available_update", async () => {
+  const calls = stubApi(
+    base([NEWER], {
+      "GET /api/v1/system/update": { body: updateStatus() },
+      "POST /api/v1/system/update": { body: updateStatus({ state: "installing" }) },
+    }),
+  );
+  renderApp("/admin/status");
+  await screen.findByText("Mydia 1.1.0 is available");
+  fireEvent.click(screen.getByRole("button", { name: "Update and Restart" }));
+  await screen.findByText(/Downloading and installing the new version/);
+  expect(calls.some((c) => c.method === "POST" && c.path === "/api/v1/system/update")).toBe(true);
+});
+
+test("status_shows_why_an_update_failed", async () => {
+  stubApi(
+    base([NEWER], {
+      "GET /api/v1/system/update": {
+        body: updateStatus({ state: "failed", error: "download failed: HTTP 500" }),
+      },
+    }),
+  );
+  renderApp("/admin/status");
+  await screen.findByText("The update could not be installed");
+  const notice = document.getElementById("status-update")!;
+  expect(notice).toHaveTextContent("download failed: HTTP 500");
+  expect(within(notice).getByRole("button", { name: "Retry" })).toBeInTheDocument();
+});
+
+test("status_offers_no_button_where_something_else_updates_mydia", async () => {
+  stubApi(base([NEWER]));
+  renderApp("/admin/status");
+  await screen.findByText("1.1.0 available");
+  expect(document.getElementById("status-update")).toBeNull();
 });

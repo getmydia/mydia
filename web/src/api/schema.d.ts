@@ -7925,6 +7925,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether this server can update itself, and what an update is doing. */
+        get: operations["system_get_update"];
+        put?: never;
+        /** Installs the newest release, then restarts the server. */
+        post: operations["system_start_update"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vpn/proxy": {
         parameters: {
             query?: never;
@@ -14878,6 +14896,23 @@ export interface components {
             database: components["schemas"]["SystemDatabaseStatus"];
             system: components["schemas"]["SystemInfo"];
         };
+        /**
+         * @description What an update is doing.
+         * @enum {string}
+         */
+        SystemUpdateState: "idle" | "installing" | "restarting" | "failed";
+        /** @description The server's own updates, for the status page. */
+        SystemUpdateStatus: {
+            /** @description Why the last update failed. */
+            error?: string | null;
+            state: components["schemas"]["SystemUpdateState"];
+            unsupported?: null | components["schemas"]["SystemUpdateUnsupported"];
+        };
+        /**
+         * @description Why this server cannot update itself.
+         * @enum {string}
+         */
+        SystemUpdateUnsupported: "development_build" | "managed" | "platform" | "read_only";
         /**
          * @description Where the trusted certificate stands.
          * @enum {string}
@@ -35038,6 +35073,81 @@ export interface operations {
             };
             /** @description Not an admin */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    system_get_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Update status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemUpdateStatus"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    system_start_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Update status after starting it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemUpdateStatus"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This server cannot update itself */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

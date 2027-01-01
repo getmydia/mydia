@@ -37,6 +37,7 @@ use mydia_http::metrics::HttpMetrics;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature, ProvideCtx, api_router};
 use mydia_remote_access::{Acme, AcmeSettings, Tailscale};
+use mydia_system::self_update::RestartRequest;
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
@@ -97,6 +98,14 @@ pub struct BoundServer {
     pub handle: JoinHandle<io::Result<()>>,
     /// The services the features provided (for the wiring test).
     pub services: mydia_http::services::Services,
+}
+
+/// Whether the server stopped, or is stopping, to start again as the version an
+/// update installed.
+pub fn restart_requested(services: &mydia_http::services::Services) -> bool {
+    services
+        .get::<RestartRequest>()
+        .is_some_and(|restart| restart.is_requested())
 }
 
 /// The full application: the API router (with every feature's legacy
@@ -422,10 +431,11 @@ pub async fn run_with(
     );
 
     let services = state.services.clone();
+    let restart = state.services.get::<RestartRequest>();
     let handle = tokio::spawn(async move {
         let (shutdown_tx, shutdown_rx) = watch::channel(false);
         let shutdown_task = tokio::spawn(async move {
-            shutdown.await;
+            shutdown_or_restart(shutdown, restart).await;
             let _ = shutdown_tx.send(true);
         });
         let reloads = tokio::spawn(watch_tool_config_reloads(
@@ -494,6 +504,23 @@ fn https_port(env: &HashMap<String, String>) -> Result<u16, BootError> {
         Some(raw) => raw.parse::<u16>().map_err(|_| {
             BootError::BindIp(format!("HTTPS_PORT must be a port number, got: {raw:?}"))
         }),
+    }
+}
+
+/// Completes on `shutdown`, or when an update installed a new version. The
+/// binary then starts again ([`restart_requested`]).
+async fn shutdown_or_restart(
+    shutdown: impl Future<Output = ()>,
+    restart: Option<Arc<RestartRequest>>,
+) {
+    match restart {
+        Some(restart) => tokio::select! {
+            () = shutdown => {}
+            () = restart.requested() => {
+                tracing::info!("restarting to run the new version");
+            }
+        },
+        None => shutdown.await,
     }
 }
 

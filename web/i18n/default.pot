@@ -4808,6 +4808,10 @@ msgstr ""
 msgid "Could not start the re-sync."
 msgstr ""
 
+#: web/src/features/system/StatusPage.tsx
+msgid "Could not start the update"
+msgstr ""
+
 #: web/src/features/metadata/titles.tsx
 msgid "Could not submit the request. Please try again."
 msgstr ""
@@ -5968,6 +5972,10 @@ msgid "Downloading %{count} episode"
 msgid_plural "Downloading %{count} episodes"
 msgstr[0] ""
 msgstr[1] ""
+
+#: web/src/features/system/StatusPage.tsx
+msgid "Downloading and installing the new version. Mydia restarts when it is done."
+msgstr ""
 
 #: web/src/features/indexers/EngineSection.tsx
 msgid "Downloading the Prowlarr-based engine"
@@ -8251,6 +8259,10 @@ msgstr ""
 msgid "Install %{name}"
 msgstr ""
 
+#: web/src/features/settings/SettingsPage.tsx
+msgid "Install a newer release as soon as the update check finds one and nothing is playing, then restart Mydia. Needs Check for updates. Only for a server installed from a download: a Docker image or a package is updated from outside. An update can change the database so that the version before it no longer opens it, so keep backups."
+msgstr ""
+
 #: web/src/features/plugins/SideloadModal.tsx
 #: web/src/features/plugins/SourcesCard.tsx
 msgid "Install from file"
@@ -8262,6 +8274,10 @@ msgstr ""
 
 #: web/src/features/remote_access/DevicesPage.tsx
 msgid "Install the Mydia player, then connect it with a pairing code above."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Install updates automatically"
 msgstr ""
 
 #: web/src/features/plugins/AdminPluginsPage.tsx
@@ -9780,6 +9796,10 @@ msgstr ""
 #: web/src/features/library/HomePage.tsx
 #: web/src/features/requests/RequestsPage.tsx
 msgid "My Requests"
+msgstr ""
+
+#: web/src/features/system/StatusPage.tsx
+msgid "Mydia %{version} is available"
 msgstr ""
 
 #: web/src/features/downloads/DetailDrawer.tsx
@@ -16301,6 +16321,10 @@ msgstr ""
 msgid "The move could not be prepared. Try again."
 msgstr ""
 
+#: web/src/features/system/StatusPage.tsx
+msgid "The new version is installed. Mydia is restarting."
+msgstr ""
+
 #: web/src/features/accounts/AdminUsersPage.tsx
 msgid "The old password will no longer work after reset."
 msgstr ""
@@ -16403,6 +16427,10 @@ msgstr ""
 
 #: web/src/features/indexers/TrackerTerms.tsx
 msgid "The tracker name as search results show it. Matching ignores case."
+msgstr ""
+
+#: web/src/features/system/StatusPage.tsx
+msgid "The update could not be installed"
 msgstr ""
 
 #: web/src/features/accounts/AdminUsersPage.tsx
@@ -17613,6 +17641,10 @@ msgstr ""
 
 #: web/src/features/accounts/AdminUsersPage.tsx
 msgid "Update Role"
+msgstr ""
+
+#: web/src/features/system/StatusPage.tsx
+msgid "Update and Restart"
 msgstr ""
 
 #: web/src/features/downloads/AdminClientsPage.tsx

@@ -271,7 +271,9 @@ RUN chmod +x /usr/local/bin/mydia-cli
 
 # Everything the server writes goes to the volumes: MYDIA_DATA_DIR holds the
 # certificates, provisioned tools and the CLI's admin channel.
+# A new image updates the server, never the server itself.
 ENV HOME=/app \
+    MYDIA_SELF_UPDATE=false \
     MYDIA_DATA_DIR=/config \
     MYDIA_CONFIG_FILE=/config/config.yml \
     DATABASE_PATH=/config/mydia.db \

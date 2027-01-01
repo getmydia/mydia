@@ -47,6 +47,11 @@ mod metrics;
 #[path = "resource_decisions.rs"]
 mod resource_decisions;
 
+// The fake releases hold shell scripts.
+#[cfg(unix)]
+#[path = "self_update.rs"]
+mod self_update;
+
 #[path = "stats.rs"]
 mod stats;
 
