@@ -26,6 +26,7 @@ const MATCH = {
   checked: 10,
   matching: 7,
   upgradable: 2,
+  upgradable_elsewhere: 1,
   unchecked: 1,
   issues: [
     { issue: "lower_resolution", count: 2 },
@@ -242,6 +243,8 @@ test("the_page_shows_the_answers_and_how_the_library_matches", async () => {
   await screen.findByRole("heading", { name: "Your quality" });
   expect(await screen.findByText("70% of your library matches")).toBeDefined();
   expect(screen.getByText("7 of 10 files")).toBeDefined();
+  // One of the two upgradable files has a profile of its own.
+  expect(screen.getByText(/looks for a better version of 1 file,/)).toBeDefined();
   expect(screen.getByRole("link", { name: "Old Film" }).getAttribute("href")).toBe("/media/m1");
   expect(
     screen.getByText("New titles use the profile “Any” instead of these answers."),

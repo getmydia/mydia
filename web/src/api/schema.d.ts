@@ -13802,8 +13802,16 @@ export interface components {
             matching: number;
             /** @description Movies and episodes whose file has not been analyzed yet. */
             unchecked: number;
-            /** @description How many the upgrade sweep would look for a better file of. */
+            /**
+             * @description How many of them upgrades would look for something better for, once their
+             *     title follows the profile. Titles that are not monitored are left out.
+             */
             upgradable: number;
+            /**
+             * @description The part of `upgradable` whose title has a quality profile of its own,
+             *     which decides about its upgrades until the title follows the default.
+             */
+            upgradable_elsewhere: number;
         };
         /**
          * @description Something worth knowing about a combination of answers.

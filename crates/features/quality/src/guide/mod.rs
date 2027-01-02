@@ -164,11 +164,11 @@ pub(crate) const LOSSLESS_AUDIO: &[&str] = &["atmos", "truehd", "dts-hd", "flac"
 ///
 /// The guides give MB per minute, but a profile's limits are per file, so a
 /// minimum is taken at the shortest usual running time (80 minutes, or a
-/// 20-minute episode) and a maximum at the longest (three hours, or a
+/// 7-minute episode, as many shows for children have) and a maximum at the longest (three hours, or a
 /// 75-minute episode), and no ordinary release falls outside by its length.
 ///
 /// - Minimums: `TRaSH`'s for web releases, which are the smallest good ones: 12.5
-///   (720p, 1080p) and 34.5 (2160p) for movies, 10, 15 and 25 for episodes.
+///   (720p, 1080p) and 34.5 (2160p) for movies, 10 and 25 for episodes.
 ///   Half of that for small files, which are expected to be re-encodes.
 /// - Maximums: for balanced files, `TRaSH`'s streaming-optimized ones for web
 ///   releases (85.7 for 1080p, 222.2 for 2160p); for high quality, its Blu-ray
@@ -182,9 +182,8 @@ pub(crate) const fn size_limits(
     const GB: i64 = 1024;
     // The smallest release allowed is of the lowest resolution allowed.
     let (movie_min, episode_min) = match resolution {
-        Hd => (1000, 200),
-        FullHd | PreferUhd => (1000, 300),
-        UhdOnly => (2760, 500),
+        Hd | FullHd | PreferUhd => (1000, 70),
+        UhdOnly => (2760, 175),
     };
     let (movie_min, episode_min) = match size {
         GuideSize::Small => (movie_min / 2, episode_min / 2),

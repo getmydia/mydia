@@ -342,6 +342,8 @@ fn file(title: &str, resolution: &str, codec: &str, audio: &str, size: u64) -> L
         item: id,
         title: title.to_owned(),
         media_type: MediaType::Movie,
+        monitored: true,
+        profile: None,
         input: MediaFileInput {
             resolution: Some(resolution.to_owned()),
             codec: Some(codec.to_owned()),
@@ -370,7 +372,7 @@ fn a_library_is_compared_by_the_best_file_of_each_title() {
         file("Huge", "1080p", "H.264", "AAC 5.1", 40 * GB),
         waiting,
     ];
-    let report = compare(answers(), &answers().build(), &files);
+    let report = compare(answers(), &answers().build(), &files, None);
     assert_eq!(
         (report.checked, report.matching, report.unchecked),
         (4, 1, 1)
@@ -393,7 +395,69 @@ fn a_library_is_compared_by_the_best_file_of_each_title() {
         upgrades: GuideUpgrades::Never,
         ..answers()
     };
-    assert_eq!(compare(never, &never.build(), &files).upgradable, 0);
+    assert_eq!(compare(never, &never.build(), &files, None).upgradable, 0);
+}
+
+#[test]
+fn upgrades_are_counted_for_the_titles_they_reach() {
+    let low = |profile, monitored| LibraryFile {
+        profile,
+        monitored,
+        ..file("Low", "720p", "H.264", "AAC 5.1", 3 * GB)
+    };
+    let (guide, other) = (Uuid::new_v4(), Uuid::new_v4());
+    let files = [
+        low(None, true),
+        low(Some(guide), true),
+        low(Some(other), true),
+        low(None, false),
+    ];
+    let report = compare(answers(), &answers().build(), &files, Some(guide));
+    assert_eq!((report.upgradable, report.upgradable_elsewhere), (3, 1));
+}
+
+#[test]
+fn of_copies_outside_the_limits_the_one_with_the_least_wrong_counts() {
+    let clean = file("Movie", "1080p", "H.264", "AAC 5.1", 40 * GB);
+    let mut cinema = clean.clone();
+    cinema.input.source_metadata = Some("CAM".to_owned());
+    for files in [[clean.clone(), cinema.clone()], [cinema, clean]] {
+        let report = compare(answers(), &answers().build(), &files, None);
+        assert_eq!(report.issues.len(), 1);
+        assert_eq!(report.issues.first().unwrap().issue, GuideIssue::TooLarge);
+    }
+}
+
+#[test]
+fn short_episodes_are_not_too_small() {
+    let mut short = file("Short", "1080p", "H.264", "AAC 2.0", 88 * MB);
+    short.media_type = MediaType::Episode;
+    let report = compare(answers(), &answers().build(), &[short], None);
+    assert_eq!((report.matching, report.upgradable), (1, 0));
+}
+
+#[test]
+fn channels_come_from_the_stream_when_the_description_has_none() {
+    let mut counted = file("Counted", "1080p", "H.264", "aac", 8 * GB);
+    counted.input.audio_channel_count = Some(6);
+    let mut named = file("Named", "1080p", "H.264", "AAC Stereo", 8 * GB);
+    named.input.audio_channel_count = Some(6);
+    let audio = summarize(&[counted, named]).audio;
+    let audio: Vec<_> = audio.iter().map(|a| (a.value.as_str(), a.count)).collect();
+    assert_eq!(audio, [("stereo", 1), ("surround", 1)]);
+}
+
+#[test]
+fn a_size_many_files_exceed_is_not_suggested() {
+    let library = |large: usize| -> Vec<LibraryFile> {
+        (0..20)
+            .map(|n| if n < large { 8 * GB } else { 2 * GB })
+            .map(|size| file("Movie", "1080p", "H.264", "AAC 2.0", size))
+            .collect()
+    };
+    let size = |large| suggest(&library(large)).unwrap().answers.size;
+    assert_eq!(size(2), GuideSize::Small);
+    assert_eq!(size(4), GuideSize::Balanced);
 }
 
 #[test]
@@ -414,7 +478,7 @@ fn codec_sound_and_hdr_are_compared_with_the_answers() {
         hdr,
         file("Stereo", "1080p", "HEVC", "AAC 2.0", 8 * GB),
     ];
-    let report = compare(answers, &answers.build(), &files);
+    let report = compare(answers, &answers.build(), &files, None);
     assert_eq!(report.matching, 1);
     let issues = |title: &str| {
         report
@@ -585,7 +649,12 @@ fn a_small_x265_library_is_recognized() {
             .contains(&SuggestionReason::X265 { percent: 100 })
     );
     // Its own suggestion fits it.
-    let report = compare(suggestion.answers, &suggestion.answers.build(), &files);
+    let report = compare(
+        suggestion.answers,
+        &suggestion.answers.build(),
+        &files,
+        None,
+    );
     assert_eq!(report.matching, 10);
 }
 

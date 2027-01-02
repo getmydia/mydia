@@ -1478,6 +1478,10 @@ msgstr ""
 msgid "A daisyUI theme, pasted or as a .css file"
 msgstr ""
 
+#: web/src/features/quality/GuideViews.tsx
+msgid "A file is not replaced only for its video format or its missing HDR."
+msgstr ""
+
 #: web/src/features/settings/LibraryPathsPage.tsx
 msgid "A folder on this server, or s3://<storage backend>/<prefix>."
 msgstr ""
@@ -9382,6 +9386,10 @@ msgstr ""
 msgid "Manual search"
 msgstr ""
 
+#: web/src/features/quality/guideText.ts
+msgid "Many of your files are large"
+msgstr ""
+
 #: web/src/features/downloads/AdminClientsPage.tsx
 msgid "Map each abstract priority tier to the value this client understands. Leave blank to use the adapter's built-in default (shown as placeholder)."
 msgstr ""
@@ -9919,6 +9927,10 @@ msgstr ""
 
 #: web/src/features/indexers/manualSearch/FilterControls.tsx
 msgid "Most Seeds"
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "Most of your files are of medium size or smaller"
 msgstr ""
 
 #: web/src/features/library/detail/MoveDialog.tsx
@@ -17015,6 +17027,14 @@ msgstr ""
 msgid "This address may be on your local network. Saving it lets the plugin reach that one host."
 msgstr ""
 
+#: web/src/features/quality/QualityGuide.tsx
+msgid "This also applies to titles you already have that use the default quality profile, so Mydia may replace their files."
+msgstr ""
+
+#: web/src/features/quality/QualityGuide.tsx
+msgid "This also applies to titles you already have that use the default quality profile."
+msgstr ""
+
 #: web/src/features/downloads/AdminClientsPage.tsx
 msgid "This client uses the legacy single category %{category} for all content types. Saving will migrate it to per-content-type categories below."
 msgstr ""
@@ -19066,10 +19086,6 @@ msgstr ""
 
 #: web/src/features/quality/guideText.ts
 msgid "Your files are usually large"
-msgstr ""
-
-#: web/src/features/quality/guideText.ts
-msgid "Your files are usually of medium size"
 msgstr ""
 
 #: web/src/features/quality/guideText.ts

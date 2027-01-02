@@ -20,7 +20,7 @@ use uuid::Uuid;
 
 use crate::duplicates::{ProfileScorer, ScoredFile};
 use crate::entities::{episodes, media_file_episodes, media_files, media_items};
-use crate::upgrades::files::media_file_input;
+use crate::upgrades::files::{audio_channel_count, media_file_input};
 
 /// `Upgrades.Comparator.score_file/3` through the quality slice's
 /// comparator.
@@ -43,6 +43,7 @@ fn file_input(file: &ScoredFile) -> MediaFileInput {
         codec: file.codec.clone(),
         audio_codec: file.audio_codec.clone(),
         audio_codec_raw: file.audio_codec_raw.clone(),
+        audio_channel_count: file.metadata.as_ref().and_then(audio_channel_count),
         hdr_format: hdr_base(file.hdr_format.as_deref()),
         dolby_vision_profile: file
             .dolby_vision_profile
@@ -133,33 +134,55 @@ pub(crate) struct GuideLibrary {
 struct Subject {
     id: Uuid,
     item: Uuid,
+    /// The episode's own switch; a movie only has its title's.
+    monitored: bool,
     media_type: MediaType,
 }
 
+/// What the guide needs to know about a movie or show.
+struct Title {
+    name: String,
+    monitored: bool,
+    profile: Option<Uuid>,
+}
+
 impl GuideLibrary {
-    async fn titles(&self) -> Result<HashMap<Uuid, String>, DbErr> {
-        let rows: Vec<(DbUuid, String)> = media_items::Entity::find()
+    async fn titles(&self) -> Result<HashMap<Uuid, Title>, DbErr> {
+        let rows: Vec<(DbUuid, String, Option<bool>, Option<DbUuid>)> = media_items::Entity::find()
             .select_only()
             .column(media_items::Column::Id)
             .column(media_items::Column::Title)
-            .into_tuple()
-            .all(self.db.conn())
-            .await?;
-        Ok(rows.into_iter().map(|(id, title)| (id.0, title)).collect())
-    }
-
-    /// The show of every episode.
-    async fn shows(&self) -> Result<HashMap<Uuid, Uuid>, DbErr> {
-        let rows: Vec<(DbUuid, DbUuid)> = episodes::Entity::find()
-            .select_only()
-            .column(episodes::Column::Id)
-            .column(episodes::Column::MediaItemId)
+            .column(media_items::Column::Monitored)
+            .column(media_items::Column::QualityProfileId)
             .into_tuple()
             .all(self.db.conn())
             .await?;
         Ok(rows
             .into_iter()
-            .map(|(episode, show)| (episode.0, show.0))
+            .map(|(id, name, monitored, profile)| {
+                let title = Title {
+                    name,
+                    monitored: monitored == Some(true),
+                    profile: profile.map(|id| id.0),
+                };
+                (id.0, title)
+            })
+            .collect())
+    }
+
+    /// The show of every episode, and whether the episode is monitored.
+    async fn shows(&self) -> Result<HashMap<Uuid, (Uuid, bool)>, DbErr> {
+        let rows: Vec<(DbUuid, DbUuid, Option<bool>)> = episodes::Entity::find()
+            .select_only()
+            .column(episodes::Column::Id)
+            .column(episodes::Column::MediaItemId)
+            .column(episodes::Column::Monitored)
+            .into_tuple()
+            .all(self.db.conn())
+            .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(episode, show, monitored)| (episode.0, (show.0, monitored == Some(true))))
             .collect())
     }
 
@@ -208,9 +231,10 @@ impl GuideLibrary {
                     (Some(episodes), _) => episodes
                         .into_iter()
                         .filter_map(|episode| {
-                            shows.get(&episode).map(|show| Subject {
+                            shows.get(&episode).map(|(show, monitored)| Subject {
                                 id: episode,
                                 item: *show,
+                                monitored: *monitored,
                                 media_type: MediaType::Episode,
                             })
                         })
@@ -218,16 +242,20 @@ impl GuideLibrary {
                     (None, Some(movie)) => vec![Subject {
                         id: movie.0,
                         item: movie.0,
+                        monitored: true,
                         media_type: MediaType::Movie,
                     }],
                     (None, None) => continue,
                 };
                 let input = media_file_input(row);
                 for subject in subjects {
+                    let title = titles.get(&subject.item);
                     out.push(LibraryFile {
                         subject: subject.id,
                         item: subject.item,
-                        title: titles.get(&subject.item).cloned().unwrap_or_default(),
+                        title: title.map(|title| title.name.clone()).unwrap_or_default(),
+                        monitored: subject.monitored && title.is_some_and(|title| title.monitored),
+                        profile: title.and_then(|title| title.profile),
                         media_type: subject.media_type,
                         input: input.clone(),
                     });

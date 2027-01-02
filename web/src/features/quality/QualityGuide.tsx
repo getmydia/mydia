@@ -311,7 +311,24 @@ function Result({
           {t("Could not compare this with your library. You can still save it.")}
         </p>
       )}
-      {preview.data && <LibraryMatchView match={preview.data.library} answers={answers} />}
+      {preview.data && (
+        <LibraryMatchView
+          match={preview.data.library}
+          answers={answers}
+          everyTitle={applyToLibrary}
+        />
+      )}
+      {preview.data && preview.data.library.checked > 0 && (
+        <p className="text-sm text-base-content/70">
+          {answers.upgrades === "never"
+            ? t(
+                "This also applies to titles you already have that use the default quality profile.",
+              )
+            : t(
+                "This also applies to titles you already have that use the default quality profile, so Mydia may replace their files.",
+              )}
+        </p>
+      )}
       {others > 0 && (
         <label className="flex cursor-pointer items-start gap-3 rounded-box bg-base-200 p-4">
           <input

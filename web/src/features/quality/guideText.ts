@@ -271,8 +271,8 @@ export function reasonText(t: T, reason: Suggestion["reasons"][number]): string 
     case "size":
       return {
         small: t("Your files are usually small"),
-        balanced: t("Your files are usually of medium size"),
-        high: t("Your files are usually large"),
+        balanced: t("Most of your files are of medium size or smaller"),
+        high: t("Many of your files are large"),
         remux: t("Your files are usually large"),
       }[reason.size];
     case "x265":

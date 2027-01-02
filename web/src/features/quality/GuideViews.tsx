@@ -60,7 +60,16 @@ export function SuggestionReasons({ suggestion }: { suggestion: Suggestion }) {
 }
 
 /** How much of the library fits a set of answers, and what does not. */
-export function LibraryMatchView({ match, answers }: { match: LibraryMatch; answers: Answers }) {
+export function LibraryMatchView({
+  match,
+  answers,
+  everyTitle = false,
+}: {
+  match: LibraryMatch;
+  answers: Answers;
+  /** Count titles that have another quality profile as following this one. */
+  everyTitle?: boolean;
+}) {
   const t = useT();
   if (match.checked === 0) {
     return match.unchecked > 0 ? (
@@ -69,6 +78,11 @@ export function LibraryMatchView({ match, answers }: { match: LibraryMatch; answ
       </p>
     ) : null;
   }
+  const upgradable = match.upgradable - (everyTitle ? 0 : match.upgradable_elsewhere);
+  // "Until it has what I asked for" is about the resolution and the sound.
+  const leavesSome =
+    answers.upgrades === "target" &&
+    match.issues.some(({ issue }) => issue === "codec" || issue === "hdr");
   const percent = Math.floor((match.matching / match.checked) * 100);
   return (
     <section aria-label={t("Your library")} className="grid gap-3">
@@ -100,15 +114,18 @@ export function LibraryMatchView({ match, answers }: { match: LibraryMatch; answ
       )}
       {match.matching < match.checked && (
         <p className="text-sm text-base-content/70">
-          {match.upgradable > 0
+          {upgradable > 0
             ? t.nt(
                 "Mydia looks for a better version of %{count} file, a few searches a day. Files that are sharper or bigger than you asked for stay.",
                 "Mydia looks for better versions of %{count} files, a few searches a day. Files that are sharper or bigger than you asked for stay.",
-                match.upgradable,
+                upgradable,
               )
             : answers.upgrades !== "never"
               ? t("None of them needs replacing.")
               : t("They all stay as they are, because upgrades are off.")}
+          {leavesSome && (
+            <> {t("A file is not replaced only for its video format or its missing HDR.")}</>
+          )}
         </p>
       )}
       {match.examples.length > 0 && (
@@ -141,6 +158,15 @@ export function LibraryMatchView({ match, answers }: { match: LibraryMatch; answ
   );
 }
 
+/** A share in percent that is only 0 or 100 when it really is none or all. */
+function share(count: number, total: number): string {
+  const percent = Math.round((count / total) * 100);
+  if (percent === 0 && count > 0) {
+    return "<1%";
+  }
+  return percent === 100 && count < total ? ">99%" : `${percent}%`;
+}
+
 /** What the library's files are like: one list of shares for each property. */
 export function LibrarySummaryView({ summary }: { summary: GuideLibrary["summary"] }) {
   const t = useT();
@@ -166,9 +192,7 @@ export function LibrarySummaryView({ summary }: { summary: GuideLibrary["summary
                   max={total}
                   aria-label={valueLabel(t, value)}
                 />
-                <span className="text-right tabular-nums">
-                  {Math.round((count / total) * 100)}%
-                </span>
+                <span className="text-right tabular-nums">{share(count, total)}</span>
               </li>
             ))}
           </ul>

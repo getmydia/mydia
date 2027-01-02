@@ -26,6 +26,10 @@ pub struct LibraryFile {
     pub item: Uuid,
     pub title: String,
     pub media_type: MediaType,
+    /// Whether upgrades look at it at all.
+    pub monitored: bool,
+    /// The title's own quality profile. `None` follows the default one.
+    pub profile: Option<Uuid>,
     pub input: MediaFileInput,
 }
 
@@ -74,8 +78,12 @@ pub struct LibraryMatch {
     /// Movies and episodes whose file has been analyzed.
     pub checked: usize,
     pub matching: usize,
-    /// How many the upgrade sweep would look for a better file of.
+    /// How many of them upgrades would look for something better for, once their
+    /// title follows the profile. Titles that are not monitored are left out.
     pub upgradable: usize,
+    /// The part of `upgradable` whose title has a quality profile of its own,
+    /// which decides about its upgrades until the title follows the default.
+    pub upgradable_elsewhere: usize,
     /// Movies and episodes whose file has not been analyzed yet.
     pub unchecked: usize,
     /// Most frequent first. A file can have several.
@@ -141,7 +149,13 @@ fn hdr_fits(hdr: GuideHdr, tokens: Option<&[String]>) -> bool {
 }
 
 /// Compares `files` with the profile `answers` make.
-pub fn compare(answers: GuideAnswers, rules: &GuideRules, files: &[LibraryFile]) -> LibraryMatch {
+/// `guide_profile` is the one the guide made before, if any.
+pub fn compare(
+    answers: GuideAnswers,
+    rules: &GuideRules,
+    files: &[LibraryFile],
+    guide_profile: Option<Uuid>,
+) -> LibraryMatch {
     let profile = ComparatorProfile {
         upgrades_allowed: rules.upgrades_allowed,
         upgrade_until_score: Some(rules.upgrade_until_score),
@@ -157,7 +171,13 @@ pub fn compare(answers: GuideAnswers, rules: &GuideRules, files: &[LibraryFile])
         }
         let attrs = from_media_file(&file.input, file.media_type);
         let score = score_media_file(Some(&rules.quality_standards), &attrs).score;
-        if entry.as_ref().is_none_or(|(_, _, other)| score > *other) {
+        // Every file outside a limit scores 0: of those, the one with the least wrong.
+        let better = entry.as_ref().is_none_or(|(_, other, other_score)| {
+            score > *other_score
+                || (score >= *other_score
+                    && issues(answers, rules, &attrs).len() < issues(answers, rules, other).len())
+        });
+        if better {
             *entry = Some((file, attrs, score));
         }
     }
@@ -171,8 +191,11 @@ pub fn compare(answers: GuideAnswers, rules: &GuideRules, files: &[LibraryFile])
             continue;
         };
         report.checked += 1;
-        if is_below_cutoff(&file.input, &profile, file.media_type) {
+        if file.monitored && is_below_cutoff(&file.input, &profile, file.media_type) {
             report.upgradable += 1;
+            if file.profile.is_some() && file.profile != guide_profile {
+                report.upgradable_elsewhere += 1;
+            }
         }
         let found = issues(answers, rules, &attrs);
         if found.is_empty() {

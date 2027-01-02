@@ -209,23 +209,29 @@ impl QualityGuide {
     }
 
     pub async fn library(&self) -> Result<GuideLibrary, QualityError> {
-        let answers = self.stored().await?.map(|(answers, _)| answers);
+        let stored = self
+            .stored()
+            .await?
+            .map(|(answers, profile)| (answers, profile.id));
         let files = self.files().await?;
         // Scoring tens of thousands of files is too long for an async worker.
         blocking(move || GuideLibrary {
             summary: summarize(&files),
             suggestion: suggest(&files),
-            current: answers.map(|answers| compare(answers, &answers.build(), &files)),
+            current: stored.map(|(answers, profile)| {
+                compare(answers, &answers.build(), &files, Some(profile))
+            }),
         })
         .await
     }
 
     pub async fn preview(&self, answers: GuideAnswers) -> Result<GuidePreview, QualityError> {
+        let made_before = self.stored().await?.map(|(_, profile)| profile.id);
         let files = self.files().await?;
         blocking(move || {
             let rules = answers.build();
             GuidePreview {
-                library: compare(answers, &rules, &files),
+                library: compare(answers, &rules, &files, made_before),
                 rules,
             }
         })

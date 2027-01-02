@@ -9,7 +9,7 @@ use uuid::Uuid;
 use super::matching::LibraryFile;
 use super::{
     GuideAnswers, GuideAudio, GuideCodec, GuideHdr, GuideResolution, GuideSize, GuideUpgrades,
-    LOSSLESS_AUDIO,
+    LOSSLESS_AUDIO, size_limits,
 };
 use crate::attrs::{CanonicalAttrs, MediaType, from_media_file};
 use crate::sources;
@@ -241,6 +241,27 @@ impl Weighted {
         }
     }
 
+    /// `usual`, or the next size up when many files are larger than it allows:
+    /// the middle title says nothing about how far the others spread.
+    fn fitting_size(&self, usual: GuideSize, resolution: GuideResolution) -> GuideSize {
+        let (_, movie_max, _, episode_max) = size_limits(resolution, usual);
+        let too_large = self.percent(
+            |attrs| attrs.file_size_mb.is_some_and(|size| size > 0),
+            |attrs| {
+                let max = match attrs.media_type {
+                    MediaType::Movie => movie_max,
+                    MediaType::Episode => episode_max,
+                };
+                attrs.file_size_mb > max && max.is_some()
+            },
+        );
+        match usual {
+            GuideSize::Small if too_large > TOO_LARGE => GuideSize::Balanced,
+            GuideSize::Balanced if too_large > TOO_LARGE => GuideSize::High,
+            _ => usual,
+        }
+    }
+
     /// The size answer the middle title falls in. Its thresholds sit between
     /// what the answers usually download, below the limits they allow.
     fn usual_size(&self) -> Option<GuideSize> {
@@ -277,6 +298,10 @@ impl Weighted {
         })
     }
 }
+
+/// More titles than this outside a size's limit, in percent, and it does not
+/// describe the library.
+const TOO_LARGE: u8 = 10;
 
 /// Fewer analyzed titles than this say nothing about what somebody likes.
 const MIN_TITLES: usize = 3;
@@ -320,7 +345,10 @@ pub fn suggest(files: &[LibraryFile]) -> Option<Suggestion> {
         reasons.push(SuggestionReason::Remux { percent: remux });
         GuideSize::Remux
     } else {
-        let size = library.usual_size().unwrap_or(GuideSize::Balanced);
+        let size = library.fitting_size(
+            library.usual_size().unwrap_or(GuideSize::Balanced),
+            resolution,
+        );
         reasons.push(SuggestionReason::Size { size });
         size
     };

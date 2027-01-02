@@ -13,7 +13,7 @@ Mydia asks a few questions about what you watch on and how much space you have, 
 | What do you listen on? | Whether surround or lossless sound is preferred, and the spoken language |
 | Should Mydia replace files with better ones? | No, until they are what you asked for, or always |
 
-The last page shows your answers and how many of your files already match them, before anything is saved. Saving creates a profile named **My quality** and makes it the default. If some titles have a profile of their own, you can have them follow the new one too.
+The last page shows your answers and how many of your files already match them, before anything is saved. Saving creates a profile named **My quality** and makes it the default. Titles you already have follow it too when they use the default profile, so with upgrades on Mydia starts looking for better versions of their files. Titles with a profile of their own keep it, unless you choose otherwise on the last page.
 
 Answering again changes the same profile. If you edited that profile by hand in the meantime, the Quality page says so, because new answers replace your edits.
 
@@ -27,7 +27,7 @@ The Quality page also shows how much of your library matches your answers, what 
 
 The profile follows the [TRaSH Guides](https://trash-guides.info/), with a few changes for people who only answered six questions:
 
-- **Sizes** come from the guides' size tables, in megabytes per minute, with enough room for a three-hour movie and a 75-minute episode.
+- **Sizes** come from the guides' size tables, in megabytes per minute, with enough room for a three-hour movie and a 75-minute episode, and a minimum low enough for a seven-minute one.
 - **x265 below 4K** is a matter of taste in Mydia. The guides advise against it, because small x265 files are often made from an already compressed source. Choose **No, avoid it** to follow them.
 - **Dolby Vision without an HDR10 fallback** is refused unless you say that your screens support Dolby Vision, because other screens show it in green and purple.
 - **Never downloaded**: cinema recordings, complete disc images, 3D versions and upscaled releases. Releases from groups known for poor quality come last, unless you chose small files, which is what those groups make.
