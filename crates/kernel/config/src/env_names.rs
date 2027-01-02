@@ -199,10 +199,12 @@ pub fn supplied_name<'a, S: BuildHasher>(
         .map_or(name, String::as_str)
 }
 
-/// `name` from the process environment, else its prefixed name. Empty values
+/// `name` from the process environment, else its prefixed name. Blank values
 /// count as unset. For the few readers without a [`Config`](crate::Config).
 pub(crate) fn process_var(name: &str) -> Option<OsString> {
-    let var = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty());
+    let var = |name: &str| {
+        std::env::var_os(name).filter(|value| !value.to_string_lossy().trim().is_empty())
+    };
     var(name).or_else(|| var(&format!("{PREFIX}{name}")))
 }
 
