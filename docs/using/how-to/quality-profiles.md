@@ -21,7 +21,7 @@ Answering again changes the same profile. If you edited that profile by hand in 
 
 Once Mydia has analyzed files of at least three titles, the questions start with a suggestion based on what you already have: the usual resolution, file size, video format, HDR and sound. A long show counts as one title, so it does not outvote your movies. Accept it as it is, or change single answers.
 
-The Quality page also shows how much of your library matches your answers, what differs, and some titles to look at. Files that are sharper or bigger than you asked for count as different, but Mydia never replaces them with something lesser.
+The Quality page also shows how much of your library matches your answers, what differs, and some titles to look at. Files that are sharper or bigger than you asked for count as different, but a quality upgrade never replaces them with something lesser. Only a release in a better [audio language](automatic-quality-upgrades.md#replacing-files-in-the-wrong-audio-language) still does.
 
 ## Where the recommendations come from
 
@@ -30,7 +30,7 @@ The profile follows the [TRaSH Guides](https://trash-guides.info/), with a few c
 - **Sizes** come from the guides' size tables, in megabytes per minute, with enough room for a three-hour movie and a 75-minute episode.
 - **x265 below 4K** is a matter of taste in Mydia. The guides advise against it, because small x265 files are often made from an already compressed source. Choose **No, avoid it** to follow them.
 - **Dolby Vision without an HDR10 fallback** is refused unless you say that your screens support Dolby Vision, because other screens show it in green and purple.
-- **Never downloaded**: cinema recordings, complete disc images, 3D versions and upscaled releases. Releases from groups known for poor quality come last.
+- **Never downloaded**: cinema recordings, complete disc images, 3D versions and upscaled releases. Releases from groups known for poor quality come last, unless you chose small files, which is what those groups make.
 
 ## Advanced: editing profiles
 

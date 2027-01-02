@@ -41,6 +41,13 @@ export function questionsFor(answers: Answers): Question[] {
   ];
 }
 
+/** `answers` with a question answered, and without what that rules out. */
+export function withAnswer(answers: Answers, question: Question, value: string): Answers {
+  const next: Answers = { ...answers, [question]: value };
+  // As the server does: nobody releases 720p remuxes.
+  return next.resolution === "720p" && next.size === "remux" ? { ...next, size: "high" } : next;
+}
+
 /** Whether two sets of answers make the same profile. */
 export function sameAnswers(a: Answers, b: Answers): boolean {
   const questions = questionsFor(a);

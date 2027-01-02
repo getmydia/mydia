@@ -255,14 +255,14 @@ impl QualityLibrary for GuideLibrary {
             .map_err(|error| error.to_string())
     }
 
-    async fn follow_default_profile(&self) -> Result<u64, String> {
+    async fn follow_default_profile(&self, txn: &DatabaseTransaction) -> Result<u64, String> {
         media_items::Entity::update_many()
             .col_expr(
                 media_items::Column::QualityProfileId,
                 Expr::value(Option::<DbUuid>::None),
             )
             .filter(media_items::Column::QualityProfileId.is_not_null())
-            .exec(self.db.conn())
+            .exec(txn)
             .await
             .map(|result| result.rows_affected)
             .map_err(|error| error.to_string())

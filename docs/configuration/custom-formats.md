@@ -49,10 +49,10 @@ the second group to the profile they make.
 | VFQ | `VFQ`, `VQ` | Quebec French dub |
 | MULTI | `MULTI` | Multiple audio tracks |
 | VOSTFR | `VOSTFR` | Original audio with French subtitles, not a dub |
-| Full disc | `COMPLETE.BLURAY`, `BD50`, untouched disc video | A whole disc with its menus, which most players cannot open |
-| 3D | `3D`, `SBS`, `HOU` | Made for 3D screens |
+| Full disc | `COMPLETE.BLURAY`, `BD50`, other untouched disc video | A whole disc with its menus, which most players cannot open |
+| 3D | `3D` after the year, `Half-SBS`, `HOU` | Made for 3D screens |
 | Upscaled | `UPSCALED`, AI upscales | A lower resolution enlarged afterwards |
-| Dolby Vision without HDR10 | `DV` with no HDR10 in the name | Wrong colors on screens without Dolby Vision |
+| Dolby Vision without HDR10 | Web releases with `DV` and no HDR10 in the name | Wrong colors on screens without Dolby Vision |
 | x265 below 4K | `x265`, `HEVC` without `2160p` | For players that cannot play x265 |
 | AV1 | `AV1` | For players that cannot play AV1 |
 | Low quality groups | `YIFY`, `YTS` and others | Very small files with visible losses |

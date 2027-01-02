@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { BOOTSTRAP, renderApp, stubApi, user } from "../../test/app";
 import { GUIDE, openWelcome, sent, stubServer } from "../onboarding/testing";
-import { questionsFor, sameAnswers } from "./guide";
+import { questionsFor, sameAnswers, withAnswer } from "./guide";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -111,6 +111,12 @@ test("questions_follow_the_resolution", () => {
   // An answer to a question that is not asked makes no difference.
   expect(sameAnswers(ANSWERS, { ...ANSWERS, hdr: "hdr10" })).toBe(true);
   expect(sameAnswers(ANSWERS, SUGGESTED)).toBe(false);
+});
+
+test("a_remux_answer_does_not_outlive_its_question", () => {
+  const remux = { ...ANSWERS, size: "remux" } as const;
+  expect(withAnswer(remux, "resolution", "720p").size).toBe("high");
+  expect(withAnswer(remux, "resolution", "2160p").size).toBe("remux");
 });
 
 test("the_guide_asks_one_question_at_a_time_and_saves_the_answers", async () => {

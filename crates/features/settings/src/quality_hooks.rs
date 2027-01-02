@@ -13,7 +13,10 @@ use mydia_events::EventBus;
 use mydia_quality::hooks::DefaultProfileSetting;
 use mydia_quality::settings::{DEFAULT_QUALITY_PROFILE_ID, QUALITY_GUIDE};
 use sea_orm::sea_query::OnConflict;
-use sea_orm::{ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, QueryFilter as _, Set};
+use sea_orm::{
+    ActiveModelTrait as _, ColumnTrait as _, DatabaseTransaction, EntityTrait as _,
+    QueryFilter as _, Set,
+};
 use uuid::Uuid;
 
 use crate::ConfigReloaded;
@@ -82,7 +85,12 @@ impl DefaultProfileSetting for DefaultProfileSettingHook {
         Ok(true)
     }
 
-    async fn store_guide(&self, profile_id: Uuid, guide: &str) -> Result<(), String> {
+    async fn store_guide(
+        &self,
+        txn: &DatabaseTransaction,
+        profile_id: Uuid,
+        guide: &str,
+    ) -> Result<(), String> {
         let now = UtcSeconds::new(self.clock.now());
         let rows = [
             (DEFAULT_QUALITY_PROFILE_ID, profile_id.to_string()),
@@ -98,25 +106,22 @@ impl DefaultProfileSetting for DefaultProfileSettingHook {
             inserted_at: Set(now),
             updated_at: Set(now),
         });
-        self.db
-            .write_txn(|txn| {
-                Box::pin(async move {
-                    config_settings::Entity::insert_many(models)
-                        .on_conflict(
-                            OnConflict::column(config_settings::Column::Key)
-                                .update_columns([
-                                    config_settings::Column::Value,
-                                    config_settings::Column::UpdatedAt,
-                                ])
-                                .to_owned(),
-                        )
-                        .exec_without_returning(txn)
-                        .await?;
-                    Ok(())
-                })
-            })
+        config_settings::Entity::insert_many(models)
+            .on_conflict(
+                OnConflict::column(config_settings::Column::Key)
+                    .update_columns([
+                        config_settings::Column::Value,
+                        config_settings::Column::UpdatedAt,
+                    ])
+                    .to_owned(),
+            )
+            .exec_without_returning(txn)
             .await
-            .map_err(|err| err.to_string())?;
+            .map(|_| ())
+            .map_err(|err| err.to_string())
+    }
+
+    async fn guide_stored(&self) -> Result<(), String> {
         self.config
             .reload(&self.db)
             .await

@@ -182,6 +182,7 @@ export function QualityProfileModal({
   const [movieMax, setMovieMax] = useState(text(initStd.movie_max_size_mb));
   const [episodeMin, setEpisodeMin] = useState(text(initStd.episode_min_size_mb));
   const [episodeMax, setEpisodeMax] = useState(text(initStd.episode_max_size_mb));
+  const [targetAudio, setTargetAudio] = useState(initStd.target_audio ?? false);
   const [hdrFormats, setHdrFormats] = useState(initStd.hdr_formats ?? []);
   const [requireHdr, setRequireHdr] = useState(initStd.require_hdr ?? false);
 
@@ -209,6 +210,7 @@ export function QualityProfileModal({
         max_resolution: maxResolution || null,
         preferred_resolutions: preferredResolutions,
         target_resolution: targetResolution || null,
+        target_audio: targetAudio,
         preferred_sources: orNull(preferredSources),
         excluded_sources: orNull(excludedSources),
         min_ratio: numberOrNull(minRatio),
@@ -468,6 +470,24 @@ export function QualityProfileModal({
             selected={audioChannels}
             onChange={setAudioChannels}
           />
+          <label className="flex cursor-pointer items-center gap-3">
+            <input
+              type="checkbox"
+              className="checkbox checkbox-primary"
+              checked={targetAudio}
+              onChange={(e) => setTargetAudio(e.target.checked)}
+            />
+            <span>
+              <span className="block text-sm font-semibold">
+                {t("Always upgrade to preferred sound")}
+              </span>
+              <span className="block text-xs text-base-content/70">
+                {t(
+                  "Files without a preferred audio codec, or preferred channels when no codec is chosen, always count as upgradable.",
+                )}
+              </span>
+            </span>
+          </label>
 
           <div className="divider">{t("Resolution Settings")}</div>
           <p id="resolution-limits-hint" className="text-xs text-base-content/70">

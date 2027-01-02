@@ -22,7 +22,7 @@ use mydia_db::dialect::{ScanOrder as _, comparable_timestamp};
 use mydia_db::types::{DbUuid, UtcSeconds};
 use mydia_events::activity::{ActivityRecord, Severity};
 use mydia_quality::comparator::{
-    ComparatorProfile, clears_margin, is_below_cutoff, score_file, score_file_with_breakdown,
+    ComparatorProfile, is_below_cutoff, is_better_file, score_file, score_file_with_breakdown,
 };
 use mydia_quality::languages::{
     AudioLanguagePolicy, FileLanguages, LanguageComparison, LanguagePolicySource, ReleaseLanguages,
@@ -1705,10 +1705,9 @@ impl Library {
         profile: &QualityProfileView,
     ) -> Result<FinalizeOutcome, LibraryError> {
         let comparator = profile_views_comparable(profile);
-        let old_result =
-            score_file_with_breakdown(&media_file_input(old_file), &comparator, media_type);
-        let new_result =
-            score_file_with_breakdown(&media_file_input(new_file), &comparator, media_type);
+        let (old_input, new_input) = (media_file_input(old_file), media_file_input(new_file));
+        let old_result = score_file_with_breakdown(&old_input, &comparator, media_type);
+        let new_result = score_file_with_breakdown(&new_input, &comparator, media_type);
         let (old_scored, new_scored) = match (old_result, new_result) {
             (Some(old), Some(new)) => (old, new),
             (None, _) => {
@@ -1740,7 +1739,8 @@ impl Library {
             LanguageComparison::Better => true,
             LanguageComparison::Worse => false,
             LanguageComparison::Equal => {
-                profile.upgrades_allowed && clears_margin(delta, &comparator)
+                profile.upgrades_allowed
+                    && is_better_file(&old_input, &new_input, delta, &comparator, media_type)
             }
         };
         if keep_new {

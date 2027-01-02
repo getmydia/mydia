@@ -6,11 +6,13 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::{GuideAnswers, GuideAudio, GuideCodec, GuideHdr, GuideRules, LOSSLESS_AUDIO};
+use super::{GuideAnswers, GuideCodec, GuideHdr, GuideRules};
 use crate::attrs::{CanonicalAttrs, MediaFileInput, MediaType, from_media_file};
 use crate::comparator::{ComparatorProfile, is_below_cutoff};
 use crate::sources::is_cam_tier;
-use crate::standards::{is_above_resolution, is_below_resolution, score_media_file};
+use crate::standards::{
+    has_target_audio, is_above_resolution, is_below_resolution, score_media_file,
+};
 
 /// Titles listed as examples of what does not fit.
 const EXAMPLES: usize = 8;
@@ -118,17 +120,7 @@ pub fn issues(
     if !codec_fits {
         out.push(GuideIssue::Codec);
     }
-    let audio_fits = match answers.audio {
-        GuideAudio::Any => true,
-        GuideAudio::Surround => {
-            !matches!(attrs.audio_channels.as_deref(), Some("1.0" | "2.0" | "2.1"))
-        }
-        GuideAudio::Lossless => attrs
-            .audio_codec
-            .as_deref()
-            .is_none_or(|codec| LOSSLESS_AUDIO.contains(&codec)),
-    };
-    if !audio_fits {
+    if has_target_audio(&rules.quality_standards, attrs) == Some(false) {
         out.push(GuideIssue::Audio);
     }
     if resolution == "2160p" && !hdr_fits(answers.hdr, attrs.hdr_tokens.as_deref()) {

@@ -76,7 +76,9 @@ export function LibraryMatchView({ match, answers }: { match: LibraryMatch; answ
         <div className="flex items-baseline justify-between gap-3">
           <h2 className="font-semibold">{t("%{percent}% of your library matches", { percent })}</h2>
           <span className="text-sm text-base-content/60">
-            {t("%{matching} of %{total} files", { matching: match.matching, total: match.checked })}
+            {t.nt("%{matching} of %{count} file", "%{matching} of %{count} files", match.checked, {
+              matching: match.matching,
+            })}
           </span>
         </div>
         <progress

@@ -1,6 +1,8 @@
 //! Upgrade cutoff & delta comparison (`Mydia.Upgrades.Comparator`) and hard
 //! search-result profile limits (`Mydia.Indexers.ProfileLimits`).
 
+use std::cmp::Ordering;
+
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -11,8 +13,8 @@ use crate::languages::{
 };
 use crate::parser::{ParsedQuality, effective_resolution};
 use crate::standards::{
-    QualityScoreResult, QualityStandards, VALID_RESOLUTIONS, is_below_target,
-    only_exceeds_maximums, score_media_file,
+    QualityScoreResult, QualityStandards, VALID_RESOLUTIONS, compare_targets, has_target_audio,
+    is_below_target, only_exceeds_maximums, score_media_file,
 };
 
 const BYTES_PER_MB: f64 = 1_048_576.0;
@@ -119,8 +121,8 @@ pub fn score_file(
 /// Whether an analyzed file sits below its profile's upgrade cutoff
 /// (`Comparator.below_cutoff?/3`).
 ///
-/// Two differences from Elixir. A file under the profile's target resolution is
-/// below the cutoff however well it scores otherwise. And a file that only
+/// Two differences from Elixir. A file under the profile's target resolution, or
+/// without the sound it works towards, is below the cutoff however well it scores otherwise. And a file that only
 /// exceeds the profile's maximums is not: its score of 0 would let any smaller
 /// release "upgrade" it, so a 4K file under a 1080p profile would be replaced
 /// by a 1080p one.
@@ -142,8 +144,11 @@ pub fn is_below_cutoff(
         return false;
     };
     let attrs = from_media_file(file, media_type);
-    is_below_target(standards, &attrs)
-        || (score < f64::from(cutoff) && !only_exceeds_maximums(standards, &attrs))
+    if is_below_target(standards, &attrs) {
+        return true;
+    }
+    !only_exceeds_maximums(standards, &attrs)
+        && (score < f64::from(cutoff) || has_target_audio(standards, &attrs) == Some(false))
 }
 
 /// Whether a score delta counts as a genuine upgrade under `profile`'s margin
@@ -153,6 +158,45 @@ pub fn clears_margin(delta: f64, profile: &ComparatorProfile) -> bool {
     match profile.min_upgrade_margin {
         Some(margin) if margin > 0 => delta >= f64::from(margin),
         _ => delta > 0.0,
+    }
+}
+
+/// Whether an analyzed file should replace the one on disk, `delta` being how
+/// much better it scores. Beyond [`clears_margin`], getting closer to what the
+/// profile works towards (`QualityStandards::target_resolution` and
+/// `target_audio`) is always an upgrade and getting further away never is, or
+/// the sweep would keep searching for what this refuses.
+pub fn is_better_file(
+    current: &MediaFileInput,
+    new: &MediaFileInput,
+    delta: f64,
+    profile: &ComparatorProfile,
+    media_type: MediaType,
+) -> bool {
+    is_better(
+        &from_media_file(current, media_type),
+        &from_media_file(new, media_type),
+        delta,
+        profile,
+    )
+}
+
+fn is_better(
+    current: &CanonicalAttrs,
+    new: &CanonicalAttrs,
+    delta: f64,
+    profile: &ComparatorProfile,
+) -> bool {
+    let targets = profile
+        .quality_standards
+        .as_ref()
+        .map_or(Ordering::Equal, |standards| {
+            compare_targets(standards, current, new)
+        });
+    match targets {
+        Ordering::Greater => true,
+        Ordering::Less => false,
+        Ordering::Equal => clears_margin(delta, profile),
     }
 }
 
@@ -201,7 +245,7 @@ pub fn check_upgrade(
     let candidate_score = score_media_file(profile.quality_standards.as_ref(), &merged).score;
     let delta = ((candidate_score - current) * 10.0).round() / 10.0;
 
-    if clears_margin(delta, profile) {
+    if is_better(&file_attrs, &merged, delta, profile) {
         UpgradeVerdict::Upgrade {
             current,
             candidate: candidate_score,

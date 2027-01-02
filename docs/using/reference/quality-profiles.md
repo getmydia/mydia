@@ -76,7 +76,7 @@ Some fields are limits rather than preferences: minimum and maximum resolution, 
 | Field | Meaning |
 |-------|---------|
 | Preferred resolutions | The resolutions ranked first. Others can still be grabbed when nothing better is left; the two limits below are what rules them out. **Required, and must not be empty.** |
-| Target resolution | Optional. What upgrades work towards: a file below it is always replaced when a release at it turns up, however good its source or sound, if the profile allows upgrades |
+| Target resolution | Optional. What upgrades work towards: a file below it is always replaced when a release at it turns up, however good its source or sound and whatever the upgrade margin, if the profile allows upgrades |
 | Minimum resolution | [Hard limit](#hard-limits): releases below this are never grabbed automatically |
 | Maximum resolution | [Hard limit](#hard-limits): releases above this are never grabbed automatically |
 
@@ -113,6 +113,8 @@ All three are priority-ordered lists.
 | Audio codecs | `aac`, `ac3`, `eac3`, `dts`, `dts-hd`, `truehd`, `atmos`, `flac`, `mp3`, `opus` |
 | Audio channels | `1.0`, `2.0`, `2.1`, `5.1`, `6.1`, `7.1`, `7.1.2`, `7.1.4` |
 
+**Always upgrade to preferred sound** (`target_audio`, off by default) makes the sound something upgrades work towards. A file without one of the preferred audio codecs, or of the preferred channels when no codec is chosen, is always replaced when a release with one turns up. No file with preferred sound is replaced by one without, unless the new one gets closer to the target resolution.
+
 ### HDR Preferences
 
 | Field | Meaning |
@@ -141,7 +143,7 @@ Three fields, all on the profile's **Basic Info** tab, control automatic quality
 
 Both scores are the profile's **quality score**, the weighted blend of the preference lists above on a 0 to 100 scale. It is not the ranking score used to order search results, which mixes in seeders and title relevance. See [Why Mydia Picked That Release](../explanation/quality-decisions.md#the-upgrade-score-is-not-the-ranking-score).
 
-A file that is sharper or bigger than the profile's maximums is left alone. It is outside the limits, but anything inside them would be a downgrade.
+A file whose only fault is that it is sharper or bigger than the profile's maximums is left alone: anything inside the limits would be a downgrade. One that breaks another limit too, such as an excluded release type, is still replaced.
 
 The same tab has **Wait before grabbing (hours)** (`grab_delay_hours`, 0 to 168, default `0`), which holds back an automatic grab until the oldest matching release has been out that long, so a better one has time to appear. The wait is skipped when the best release already reaches the upgrade cutoff score, or when a matching release has no publication date.
 

@@ -381,7 +381,11 @@ lie. The new file is downloaded and imported **alongside** the file it might
 replace, and only once it has been analyzed for real is the comparison run
 again, this time between two analyzed files scored against the same profile.
 
-Both comparisons apply the same **minimum upgrade margin**, deliberately: the
+A profile's **target resolution** and **preferred sound**, when it has them as
+upgrade targets, come before the score in both comparisons: a file that gets
+closer to them wins, and one that gets further away loses.
+
+Otherwise both comparisons apply the same **minimum upgrade margin**, deliberately: the
 gate that picks a candidate and the gate that accepts the imported file cannot be
 allowed to disagree about what counts as better. The difference is the evidence
 each one has. The first works from a release name; the second works from a file

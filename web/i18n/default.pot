@@ -912,8 +912,10 @@ msgid "%{list} and %{last}"
 msgstr ""
 
 #: web/src/features/quality/GuideViews.tsx
-msgid "%{matching} of %{total} files"
-msgstr ""
+msgid "%{matching} of %{count} file"
+msgid_plural "%{matching} of %{count} files"
+msgstr[0] ""
+msgstr[1] ""
 
 #: web/src/features/library/detail/fileMenu.tsx
 msgid "%{mbps} Mbps"
@@ -2412,6 +2414,10 @@ msgstr ""
 
 #: web/src/features/quality/guideText.ts
 msgid "Always look for better"
+msgstr ""
+
+#: web/src/features/quality/QualityProfileModal.tsx
+msgid "Always upgrade to preferred sound"
 msgstr ""
 
 #: web/src/features/library/AdminStorageBackendsPage.tsx
@@ -7446,6 +7452,10 @@ msgstr ""
 
 #: web/src/features/library/AdminDuplicatesPage.tsx
 msgid "Files whose names don't match their item start on %{review}."
+msgstr ""
+
+#: web/src/features/quality/QualityProfileModal.tsx
+msgid "Files without a preferred audio codec, or preferred channels when no codec is chosen, always count as upgradable."
 msgstr ""
 
 #: web/src/features/library/detail/model.ts

@@ -15,7 +15,7 @@ use mydia_db::{Backend, Db, is_foreign_key_violation};
 use mydia_events::{Audience, Event, EventBus};
 use mydia_http::AppState;
 use sea_orm::{
-    ActiveModelTrait as _, ColumnTrait as _, DatabaseTransaction, EntityTrait as _,
+    ActiveModelTrait as _, ColumnTrait as _, DatabaseTransaction, DbErr, EntityTrait as _,
     QueryFilter as _, QueryOrder as _, Set, SqlErr, SqliteTransactionMode, TransactionOptions,
     TransactionTrait as _,
 };
@@ -451,6 +451,24 @@ impl QualityService {
         input: QualityProfileInput,
         origin: ProfileOrigin,
     ) -> Result<QualityProfileView, QualityError> {
+        let inserted = self
+            .new_profile(input, origin)?
+            .insert(self.db.conn())
+            .await
+            .map_err(map_profile_write_err)?;
+        self.events.publish(QualityProfilesChanged);
+        Ok(profile_to_view(
+            inserted,
+            Vec::new(),
+            self.effective_default_profile_id(),
+        ))
+    }
+
+    fn new_profile(
+        &self,
+        input: QualityProfileInput,
+        origin: ProfileOrigin,
+    ) -> Result<quality_profiles::ActiveModel, QualityError> {
         let name = input.name.trim().to_owned();
         if name.is_empty() {
             return Err(QualityError::invalid("name", "can't be blank"));
@@ -470,7 +488,7 @@ impl QualityService {
         let id = Uuid::new_v4();
         let description = normalize_optional_text(input.description);
 
-        let model = quality_profiles::ActiveModel {
+        Ok(quality_profiles::ActiveModel {
             id: Set(DbUuid(id)),
             name: Set(name),
             upgrades_allowed: Set(Some(input.upgrades_allowed.unwrap_or(true))),
@@ -485,18 +503,7 @@ impl QualityService {
             upgrade_until_score: Set(upgrade_until_score),
             min_upgrade_margin: Set(Some(min_upgrade_margin)),
             grab_delay_hours: Set(grab_delay_hours),
-        };
-
-        let inserted = model
-            .insert(self.db.conn())
-            .await
-            .map_err(map_profile_write_err)?;
-        self.events.publish(QualityProfilesChanged);
-        Ok(profile_to_view(
-            inserted,
-            Vec::new(),
-            self.effective_default_profile_id(),
-        ))
+        })
     }
 
     /// Updates an existing quality profile.
@@ -509,7 +516,25 @@ impl QualityService {
             .one(self.db.conn())
             .await?
             .ok_or(QualityError::ProfileNotFound)?;
+        let updated = self
+            .patched_profile(existing, patch)?
+            .update(self.db.conn())
+            .await
+            .map_err(map_profile_write_err)?;
+        let scores = self.list_assignments(id).await?;
+        self.events.publish(QualityProfilesChanged);
+        Ok(profile_to_view(
+            updated,
+            scores,
+            self.effective_default_profile_id(),
+        ))
+    }
 
+    fn patched_profile(
+        &self,
+        existing: quality_profiles::Model,
+        patch: QualityProfilePatch,
+    ) -> Result<quality_profiles::ActiveModel, QualityError> {
         let name = match patch.name {
             Some(n) => {
                 let trimmed = n.trim().to_owned();
@@ -562,30 +587,64 @@ impl QualityService {
         active.grab_delay_hours = Set(grab_delay_hours);
         active.quality_standards = Set(standards_json);
         active.updated_at = Set(now);
+        Ok(active)
+    }
 
-        let updated = active
-            .update(self.db.conn())
-            .await
-            .map_err(map_profile_write_err)?;
-        let scores = self.list_assignments(id).await?;
+    /// Starts a transaction that writes, as `Db::write_txn` does.
+    pub(crate) async fn begin_write(&self) -> Result<DatabaseTransaction, QualityError> {
+        let options = TransactionOptions {
+            sqlite_transaction_mode: (self.db.backend() == Backend::Sqlite)
+                .then_some(SqliteTransactionMode::Immediate),
+            ..TransactionOptions::default()
+        };
+        Ok(self.db.conn().begin_with_options(options).await?)
+    }
+
+    /// Writes a profile with its format scores on `txn`: the one with `id`,
+    /// which keeps its name, or a new one. Once it is committed, the caller
+    /// announces it with [`Self::announce_change`].
+    pub(crate) async fn write_profile(
+        &self,
+        txn: &DatabaseTransaction,
+        id: Option<Uuid>,
+        input: QualityProfileInput,
+        scores: Vec<ProfileFormatScore>,
+    ) -> Result<Uuid, QualityError> {
+        let scores = meaningful_scores(scores)?;
+        let written = if let Some(id) = id {
+            let existing = quality_profiles::Entity::find_by_id(DbUuid(id))
+                .one(txn)
+                .await?
+                .ok_or(QualityError::ProfileNotFound)?;
+            let patch = QualityProfilePatch {
+                name: None,
+                description: input.description,
+                upgrades_allowed: input.upgrades_allowed,
+                upgrade_until_score: Some(input.upgrade_until_score),
+                min_upgrade_margin: input.min_upgrade_margin,
+                grab_delay_hours: input.grab_delay_hours,
+                quality_standards: Some(input.quality_standards),
+            };
+            self.patched_profile(existing, patch)?.update(txn).await
+        } else {
+            self.new_profile(input, ProfileOrigin::default())?
+                .insert(txn)
+                .await
+        };
+        let id = written.map_err(map_profile_write_err)?.id.0;
+        write_scores(txn, id, scores, UtcSeconds::new(self.clock.now())).await?;
+        Ok(id)
+    }
+
+    pub(crate) fn announce_change(&self) {
         self.events.publish(QualityProfilesChanged);
-        Ok(profile_to_view(
-            updated,
-            scores,
-            self.effective_default_profile_id(),
-        ))
     }
 
     /// Deletes a quality profile. Refuses with [`QualityError::ProfileInUse`] if
     /// assigned to media items unless `force` is `true` (which unassigns it via
     /// the [`QualityProfileUsage`] hook in the same transaction).
     pub async fn delete_profile(&self, id: Uuid, force: bool) -> Result<(), QualityError> {
-        let options = TransactionOptions {
-            sqlite_transaction_mode: (self.db.backend() == Backend::Sqlite)
-                .then_some(SqliteTransactionMode::Immediate),
-            ..TransactionOptions::default()
-        };
-        let txn = self.db.conn().begin_with_options(options).await?;
+        let txn = self.begin_write().await?;
         let result: Result<(), QualityError> = async {
             let existing = quality_profiles::Entity::find_by_id(DbUuid(id))
                 .one(&txn)
@@ -1038,56 +1097,13 @@ impl QualityService {
             .await?
             .ok_or(QualityError::ProfileNotFound)?;
 
-        let mut seen = HashSet::new();
-        let mut meaningful = Vec::new();
-        for mut entry in entries {
-            let trimmed = entry.format_slug.trim().to_owned();
-            entry.format_slug = trimmed;
-            if entry.format_slug.is_empty() {
-                return Err(QualityError::invalid("format_slug", "can't be blank"));
-            }
-            if !seen.insert(entry.format_slug.clone()) {
-                return Err(QualityError::invalid(
-                    "format_slug",
-                    format!("duplicate format_slug `{}`", entry.format_slug),
-                ));
-            }
-            if !(-SCORE_LIMIT..=SCORE_LIMIT).contains(&entry.score) {
-                return Err(QualityError::invalid(
-                    "score",
-                    format!("must be between -{SCORE_LIMIT} and {SCORE_LIMIT}"),
-                ));
-            }
-            if entry.reject || entry.score != 0 {
-                meaningful.push(entry);
-            }
-        }
-
+        let meaningful = meaningful_scores(entries)?;
         let now = UtcSeconds::new(self.clock.now());
         let to_insert = meaningful.clone();
         self.db
             .write_txn(move |txn| {
                 Box::pin(async move {
-                    quality_profile_custom_formats::Entity::delete_many()
-                        .filter(
-                            quality_profile_custom_formats::Column::QualityProfileId
-                                .eq(DbUuid(profile_id)),
-                        )
-                        .exec(txn)
-                        .await?;
-                    for entry in to_insert {
-                        quality_profile_custom_formats::ActiveModel {
-                            id: Set(DbUuid(Uuid::new_v4())),
-                            quality_profile_id: Set(DbUuid(profile_id)),
-                            format_slug: Set(entry.format_slug),
-                            score: Set(entry.score),
-                            reject: Set(entry.reject),
-                            inserted_at: Set(now),
-                            updated_at: Set(now),
-                        }
-                        .insert(txn)
-                        .await?;
-                    }
+                    write_scores(txn, profile_id, to_insert, now).await?;
                     Ok(())
                 })
             })
@@ -1390,7 +1406,7 @@ fn profile_to_view(
     }
 }
 
-fn map_profile_write_err(err: sea_orm::DbErr) -> QualityError {
+fn map_profile_write_err(err: DbErr) -> QualityError {
     if matches!(err.sql_err(), Some(SqlErr::UniqueConstraintViolation(_))) {
         QualityError::invalid("name", "has already been taken")
     } else {
@@ -1398,10 +1414,68 @@ fn map_profile_write_err(err: sea_orm::DbErr) -> QualityError {
     }
 }
 
-fn map_format_write_err(err: sea_orm::DbErr) -> QualityError {
+fn map_format_write_err(err: DbErr) -> QualityError {
     if matches!(err.sql_err(), Some(SqlErr::UniqueConstraintViolation(_))) {
         QualityError::invalid("slug", "has already been taken")
     } else {
         err.into()
     }
+}
+
+/// The scores worth storing: a format without a score or a reject says nothing.
+fn meaningful_scores(
+    entries: Vec<ProfileFormatScore>,
+) -> Result<Vec<ProfileFormatScore>, QualityError> {
+    let mut seen = HashSet::new();
+    let mut meaningful = Vec::new();
+    for mut entry in entries {
+        let trimmed = entry.format_slug.trim().to_owned();
+        entry.format_slug = trimmed;
+        if entry.format_slug.is_empty() {
+            return Err(QualityError::invalid("format_slug", "can't be blank"));
+        }
+        if !seen.insert(entry.format_slug.clone()) {
+            return Err(QualityError::invalid(
+                "format_slug",
+                format!("duplicate format_slug `{}`", entry.format_slug),
+            ));
+        }
+        if !(-SCORE_LIMIT..=SCORE_LIMIT).contains(&entry.score) {
+            return Err(QualityError::invalid(
+                "score",
+                format!("must be between -{SCORE_LIMIT} and {SCORE_LIMIT}"),
+            ));
+        }
+        if entry.reject || entry.score != 0 {
+            meaningful.push(entry);
+        }
+    }
+    Ok(meaningful)
+}
+
+/// Replaces the format scores of a profile.
+async fn write_scores(
+    txn: &DatabaseTransaction,
+    profile_id: Uuid,
+    scores: Vec<ProfileFormatScore>,
+    now: UtcSeconds,
+) -> Result<(), DbErr> {
+    quality_profile_custom_formats::Entity::delete_many()
+        .filter(quality_profile_custom_formats::Column::QualityProfileId.eq(DbUuid(profile_id)))
+        .exec(txn)
+        .await?;
+    for entry in scores {
+        quality_profile_custom_formats::ActiveModel {
+            id: Set(DbUuid(Uuid::new_v4())),
+            quality_profile_id: Set(DbUuid(profile_id)),
+            format_slug: Set(entry.format_slug),
+            score: Set(entry.score),
+            reject: Set(entry.reject),
+            inserted_at: Set(now),
+            updated_at: Set(now),
+        }
+        .insert(txn)
+        .await?;
+    }
+    Ok(())
 }

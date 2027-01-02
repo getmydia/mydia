@@ -265,6 +265,7 @@ impl GuideAnswers {
             max_resolution: Some(wanted.to_owned()),
             preferred_resolutions: Some(strings(&[wanted])),
             target_resolution: Some(wanted.to_owned()),
+            target_audio: self.audio != GuideAudio::Any,
             preferred_video_codecs: self.video_codecs(),
             preferred_audio_codecs: (self.audio == GuideAudio::Lossless)
                 .then(|| strings(LOSSLESS_AUDIO)),

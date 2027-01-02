@@ -14068,6 +14068,12 @@ export interface components {
             preferred_video_codecs?: string[] | null;
             require_hdr?: boolean | null;
             /**
+             * @description Whether upgrades also work towards the preferred sound: the preferred
+             *     audio codecs, or the preferred channels when no codec is. Otherwise a
+             *     good source and codec could make up for a stereo track.
+             */
+            target_audio?: boolean;
+            /**
              * @description The resolution upgrades work towards. An allowed resolution below it
              *     scores nothing, so the gap outweighs source, sound or HDR: a 1080p
              *     Blu-ray still makes way for a 2160p web release. A file below it is

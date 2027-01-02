@@ -9,6 +9,7 @@
 //!   [`QualityLibrary`].
 
 use async_trait::async_trait;
+use sea_orm::DatabaseTransaction;
 use uuid::Uuid;
 
 use crate::guide::matching::LibraryFile;
@@ -27,8 +28,16 @@ pub trait DefaultProfileSetting: Send + Sync {
     async fn seed_default_profile_if_absent(&self, profile_id: Uuid) -> Result<bool, String>;
 
     /// Stores `profile_id` as `media.default_quality_profile_id` and `guide` as
-    /// `quality.guide`, both or neither, and reloads the config.
-    async fn store_guide(&self, profile_id: Uuid, guide: &str) -> Result<(), String>;
+    /// `quality.guide` on `txn`. Call [`Self::guide_stored`] once it is committed.
+    async fn store_guide(
+        &self,
+        txn: &DatabaseTransaction,
+        profile_id: Uuid,
+        guide: &str,
+    ) -> Result<(), String>;
+
+    /// Reloads the config after [`Self::store_guide`].
+    async fn guide_stored(&self) -> Result<(), String>;
 }
 
 /// The library as the quality guide reads it.
@@ -43,6 +52,6 @@ pub trait QualityLibrary: Send + Sync {
     /// not `profile_id`, and so keep it when the default changes.
     async fn titles_with_other_profile(&self, profile_id: Option<Uuid>) -> Result<u64, String>;
 
-    /// Makes every movie and show follow the default profile.
-    async fn follow_default_profile(&self) -> Result<u64, String>;
+    /// Makes every movie and show follow the default profile, on `txn`.
+    async fn follow_default_profile(&self, txn: &DatabaseTransaction) -> Result<u64, String>;
 }

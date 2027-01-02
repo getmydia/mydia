@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use mydia_http::AppState;
 use serde::{Deserialize, Serialize};
+use tokio::sync::Mutex;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -12,9 +13,7 @@ use super::suggest::{LibrarySummary, Suggestion, suggest, summarize};
 use super::{GuideAnswers, GuideResolution, GuideRules, GuideSize, size_limits};
 use crate::error::QualityError;
 use crate::hooks::{DefaultProfileSetting, QualityLibrary};
-use crate::service::{
-    QualityProfileInput, QualityProfilePatch, QualityProfileView, QualityService,
-};
+use crate::service::{QualityProfileInput, QualityProfileView, QualityService};
 use crate::settings::QUALITY_GUIDE;
 
 /// The name of the profile the guide makes.
@@ -132,6 +131,7 @@ fn matches_rules(profile: &QualityProfileView, rules: &GuideRules) -> bool {
     profile.upgrades_allowed == rules.upgrades_allowed
         && profile.upgrade_until_score == Some(rules.upgrade_until_score)
         && profile.min_upgrade_margin == rules.min_upgrade_margin
+        && profile.grab_delay_hours == 0
         && profile.quality_standards.as_ref() == Some(&rules.quality_standards)
         && scores == expected
 }
@@ -234,60 +234,64 @@ impl QualityGuide {
 
     /// Makes the profile of `update.answers` and uses it for new titles. A
     /// profile the guide made before is changed in place, so titles that have
-    /// it follow.
+    /// it follow. Everything is stored, or nothing is.
     pub async fn save(&self, update: GuideUpdate) -> Result<GuideStatus, QualityError> {
+        // Two first saves at once would each make a profile.
+        static SAVING: Mutex<()> = Mutex::const_new(());
+        let _saving = SAVING.lock().await;
+
         let setting = self
             .setting
             .as_ref()
             .ok_or_else(|| QualityError::GuideHook("settings are unavailable".to_owned()))?;
         let answers = update.answers.normalized();
         let rules = answers.build();
-        let profile_id = if let Some((_, profile)) = self.stored().await? {
-            let patch = QualityProfilePatch {
-                description: Some(rules.description),
-                upgrades_allowed: Some(rules.upgrades_allowed),
-                upgrade_until_score: Some(Some(rules.upgrade_until_score)),
-                min_upgrade_margin: Some(rules.min_upgrade_margin),
-                quality_standards: Some(rules.quality_standards),
-                ..QualityProfilePatch::default()
-            };
-            self.quality.update_profile(profile.id, patch).await?.id
-        } else {
-            let input = QualityProfileInput {
-                name: self.free_name().await?,
-                description: Some(rules.description),
-                upgrades_allowed: Some(rules.upgrades_allowed),
-                upgrade_until_score: Some(rules.upgrade_until_score),
-                min_upgrade_margin: Some(rules.min_upgrade_margin),
-                grab_delay_hours: None,
-                quality_standards: rules.quality_standards,
-            };
-            self.quality.create_profile(input).await?.id
+        let made_before = self.stored().await?.map(|(_, profile)| profile.id);
+        let input = QualityProfileInput {
+            name: self.free_name().await?,
+            description: Some(rules.description),
+            upgrades_allowed: Some(rules.upgrades_allowed),
+            upgrade_until_score: Some(rules.upgrade_until_score),
+            min_upgrade_margin: Some(rules.min_upgrade_margin),
+            grab_delay_hours: Some(0),
+            quality_standards: rules.quality_standards,
         };
-        self.quality
-            .set_profile_scores(profile_id, rules.custom_format_scores)
-            .await?;
-        let stored = serde_json::to_string(&StoredGuide {
-            profile_id,
-            answers,
-        })
-        .map_err(|error| QualityError::GuideHook(error.to_string()))?;
-        setting
-            .store_guide(profile_id, &stored)
-            .await
-            .map_err(QualityError::GuideHook)?;
-        if update.apply_to_library
-            && let Some(library) = &self.library
-        {
-            let titles = library
-                .follow_default_profile()
+        let library = self.library.as_ref().filter(|_| update.apply_to_library);
+
+        let txn = self.quality.begin_write().await?;
+        let written: Result<(), QualityError> = async {
+            let profile_id = self
+                .quality
+                .write_profile(&txn, made_before, input, rules.custom_format_scores)
+                .await?;
+            let stored = serde_json::to_string(&StoredGuide {
+                profile_id,
+                answers,
+            })
+            .map_err(|error| QualityError::GuideHook(error.to_string()))?;
+            setting
+                .store_guide(&txn, profile_id, &stored)
                 .await
                 .map_err(QualityError::GuideHook)?;
-            tracing::info!(
-                titles,
-                "The library now follows the default quality profile"
-            );
+            if let Some(library) = library {
+                library
+                    .follow_default_profile(&txn)
+                    .await
+                    .map_err(QualityError::GuideHook)?;
+            }
+            Ok(())
         }
+        .await;
+        if let Err(error) = written {
+            let _ = txn.rollback().await;
+            return Err(error);
+        }
+        txn.commit().await?;
+        setting
+            .guide_stored()
+            .await
+            .map_err(QualityError::GuideHook)?;
+        self.quality.announce_change();
         self.status().await
     }
 

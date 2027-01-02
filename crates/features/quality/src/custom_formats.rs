@@ -74,7 +74,7 @@ pub const BUILTIN_FORMATS: &[BuiltinFormat] = &[
         description: "A whole Blu-ray or DVD with its menus, which most players cannot open.",
         patterns: &[
             r"\b(BDMV|BR[ ._-]?DISK|BD[ ._-]?(25|50|66|100)|ISO|DVD[ ._-]?[59R])\b",
-            r"\b(COMPLETE|FULL)[ ._-].*\bBlu[ ._-]?Ray\b",
+            r"^(?!.*\b(REMUX|[xh][ ._-]?26[45]|AV1|MKV|B[DR][ ._-]?Rip)\b)(?=.*\b(COMPLETE|FULL)[ ._-]([a-z]{2,5}[ ._-]){0,2}Blu[ ._-]?Ray\b)",
             r"^(?!.*\b(REMUX|[xh][ ._-]?26[45]|MKV|B[DR][ ._-]?Rip)\b)(?=.*\bBlu[ ._-]?Ray\b)(?=.*\b(AVC|VC[ ._-]?1|MPEG[ ._-]?2)\b)",
             r"^(?!.*\b(REMUX|[xh][ ._-]?26[45]|MKV|B[DR][ ._-]?Rip)\b)(?=.*\bUHD[ ._-]?Blu[ ._-]?Ray\b)(?=.*\bHEVC\b)",
         ],

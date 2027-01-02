@@ -14,7 +14,7 @@ use mydia_quality::guide::{
 use mydia_quality::{
     BUILTIN_FORMATS, CanonicalAttrs, CompiledFormat, HdrBase, MediaFileInput, MediaType,
     UpgradeOptions, UpgradeVerdict, check_upgrade, compile_patterns, is_below_cutoff,
-    parse_release_quality, score_media_file, score_title,
+    is_better_file, parse_release_quality, score_media_file, score_title,
 };
 use mydia_quality::{ComparatorProfile, guide::GuideRules};
 use uuid::Uuid;
@@ -301,6 +301,10 @@ fn built_in_formats_match_the_releases_they_describe() {
         ("Step.Up.3D.2010.1080p.BluRay.x264-GROUP", &[]),
         ("Show.S01E01.1080p.SBS.WEB-DL.AAC2.0.H.264-GROUP", &[]),
         ("The.Complete.Guide.2020.1080p.WEB-DL.H.264-GROUP", &[]),
+        ("Full.Metal.Jacket.1987.1080p.BluRay.x264-GROUP", &[]),
+        ("Full.Blu.Ray.Tour.2010.1080p.BluRay.x264-GROUP", &[]),
+        ("Show.COMPLETE.BluRay.1080p.x264-GROUP", &[]),
+        ("Movie.2020.COMPLETE.UHD.BLURAY-GROUP", &["Full disc"]),
         (
             "Movie.2020.1080p.Blu-ray.AVC.DTS-HD.MA.5.1-GROUP",
             &["Full disc"],
@@ -471,6 +475,78 @@ fn a_4k_web_release_replaces_a_1080p_disc_but_never_the_reverse() {
     assert!(!is_below_cutoff(&uhd, &profile, MediaType::Movie));
     assert!(!matches!(
         verdict(&uhd, "M.2020.1080p.BluRay.TrueHD.7.1.x264-GROUP"),
+        UpgradeVerdict::Upgrade { .. }
+    ));
+}
+
+#[test]
+fn what_was_asked_for_counts_whatever_else_a_file_has() {
+    let verdict = |answers: GuideAnswers, input: &MediaFileInput, name: &str| {
+        check_upgrade(
+            input,
+            &parse_release_quality(name),
+            Some(12 * GB),
+            &comparator(&answers.build()),
+            MediaType::Movie,
+            &UpgradeOptions::default(),
+        )
+    };
+
+    // Good picture does not make up for stereo.
+    let surround = GuideAnswers {
+        codec: GuideCodec::PreferX265,
+        audio: GuideAudio::Surround,
+        ..answers()
+    };
+    let mut stereo = file("M", "1080p", "HEVC", "DD+ 2.0", 8 * GB).input;
+    stereo.source_metadata = Some("BluRay".to_owned());
+    let profile = comparator(&surround.build());
+    assert!(is_below_cutoff(&stereo, &profile, MediaType::Movie));
+    let worse_picture = "M.2020.1080p.WEB-DL.DDP5.1.H.264-GROUP";
+    assert!(matches!(
+        verdict(surround, &stereo, worse_picture),
+        UpgradeVerdict::Upgrade { .. }
+    ));
+    // And once it has surround sound, it does not go back.
+    let web = file("M", "1080p", "H.264", "DD+ 5.1", 8 * GB).input;
+    assert!(!is_below_cutoff(&web, &profile, MediaType::Movie));
+    assert!(matches!(
+        verdict(surround, &web, "M.2020.1080p.BluRay.DDP2.0.x265-GROUP"),
+        UpgradeVerdict::BelowMargin { .. }
+    ));
+    assert!(!is_better_file(
+        &web,
+        &stereo,
+        20.0,
+        &profile,
+        MediaType::Movie
+    ));
+    assert!(is_better_file(
+        &stereo,
+        &web,
+        -5.0,
+        &profile,
+        MediaType::Movie
+    ));
+
+    // A 4K release replaces a 1080p one that is better in all other ways.
+    let uhd = GuideAnswers {
+        resolution: GuideResolution::PreferUhd,
+        size: GuideSize::High,
+        hdr: GuideHdr::Hdr10,
+        audio: GuideAudio::Lossless,
+        ..answers()
+    };
+    let mut disc = file("M", "1080p", "HEVC", "TrueHD Atmos 7.1", 20 * GB).input;
+    disc.hdr_format = Some(HdrBase::Hdr10);
+    disc.source_metadata = Some("BluRay".to_owned());
+    assert!(matches!(
+        verdict(uhd, &disc, "M.2020.2160p.WEB-DL.DDP5.1.HDR.H.265-GROUP"),
+        UpgradeVerdict::Upgrade { .. }
+    ));
+    // Not one the profile never takes.
+    assert!(!matches!(
+        verdict(uhd, &disc, "M.2020.2160p.CAM.DDP5.1.H.265-GROUP"),
         UpgradeVerdict::Upgrade { .. }
     ));
 }

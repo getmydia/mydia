@@ -27,6 +27,7 @@ export function StepFrame({
   onContinue,
   continueLabel,
   skippable = true,
+  busy: saving = false,
   children,
 }: {
   nav: StepNav;
@@ -37,6 +38,8 @@ export function StepFrame({
   /** Instead of Continue, or Finish on the last step. */
   continueLabel?: string;
   skippable?: boolean;
+  /** Something is being saved that leaving the step could overtake. */
+  busy?: boolean;
   children: ReactNode;
 }) {
   const t = useT();
@@ -92,17 +95,17 @@ export function StepFrame({
 
         <div className="flex items-center gap-2">
           {nav.back && (
-            <button type="button" className="btn btn-ghost" onClick={nav.back}>
+            <button type="button" className="btn btn-ghost" disabled={saving} onClick={nav.back}>
               {t("Back")}
             </button>
           )}
           <div className="ml-auto flex items-center gap-2">
             {!last && skippable && (
-              <button type="button" className="btn btn-ghost" onClick={nav.next}>
+              <button type="button" className="btn btn-ghost" disabled={saving} onClick={nav.next}>
                 {t("Skip")}
               </button>
             )}
-            <button type="submit" className="btn btn-primary" disabled={busy}>
+            <button type="submit" className="btn btn-primary" disabled={busy || saving}>
               {continueLabel ?? (last ? t("Finish") : t("Continue"))}
             </button>
           </div>

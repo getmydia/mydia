@@ -17,6 +17,7 @@ import {
   questionsFor,
   saveAudioLanguage,
   saveGuide,
+  withAnswer,
 } from "./guide";
 import { noteText, optionsFor, questionText } from "./guideText";
 
@@ -77,6 +78,7 @@ export function QualityGuide({
   const frame = {
     nav: { ...nav, back: before ? () => void go(before) : nav.back },
     skippable,
+    busy: save.isPending,
   };
 
   if (stage === "suggestion" && suggestion) {
@@ -120,13 +122,15 @@ export function QualityGuide({
           return true;
         }}
       >
-        <Result
-          answers={answers}
-          onChange={(question) => void go(question)}
-          others={status.titles_with_other_profile}
-          applyToLibrary={applyToLibrary}
-          onApplyToLibrary={setApplyToLibrary}
-        />
+        <fieldset disabled={save.isPending} className="contents">
+          <Result
+            answers={answers}
+            onChange={(question) => void go(question)}
+            others={status.titles_with_other_profile}
+            applyToLibrary={applyToLibrary}
+            onApplyToLibrary={setApplyToLibrary}
+          />
+        </fieldset>
       </StepFrame>
     );
   }
@@ -146,7 +150,7 @@ export function QualityGuide({
         answers={answers}
         limits={status.size_limits}
         suggested={suggestion?.answers ?? null}
-        onPick={(value) => setAnswers((a) => ({ ...a, [stage]: value }))}
+        onPick={(value) => setAnswers((a) => withAnswer(a, stage, value))}
       />
       {stage === "audio" && <AudioLanguage picked={language} onPick={setLanguage} />}
       <p className="text-xs text-base-content/60">

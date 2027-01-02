@@ -18,7 +18,7 @@ use mydia_http::{Feature as _, ProvideCtx};
 use mydia_quality::hooks::DefaultProfileSetting;
 use mydia_settings::entities::config_settings;
 use mydia_settings::{ConfigReloaded, SettingsFeature};
-use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _};
+use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _, TransactionTrait as _};
 use uuid::Uuid;
 
 const KEY: &str = "media.default_quality_profile_id";
@@ -149,14 +149,19 @@ async fn store_guide_writes_both_settings_and_replaces_them() {
         let value = |key: &str| config.current().overlay_rows().get(key).cloned();
         for answers in [r#"{"a":1}"#, r#"{"a":2}"#] {
             let profile_id = Uuid::new_v4();
-            hook.store_guide(profile_id, answers).await.unwrap();
+            let txn = test_db.db().conn().begin().await.unwrap();
+            hook.store_guide(&txn, profile_id, answers).await.unwrap();
+            txn.commit().await.unwrap();
+            hook.guide_stored().await.unwrap();
             assert_eq!(value(KEY), Some(profile_id.to_string()), "{backend:?}");
             assert_eq!(
                 value("quality.guide").as_deref(),
                 Some(answers),
                 "{backend:?}"
             );
-            assert!(reloads.try_recv().is_ok());
+            assert_eq!(reloads.try_recv().unwrap().key, KEY);
+            assert_eq!(reloads.try_recv().unwrap().key, "quality.guide");
+            assert!(reloads.try_recv().is_err());
         }
         let rows = config_settings::Entity::find()
             .filter(config_settings::Column::Key.is_in([KEY, "quality.guide"]))

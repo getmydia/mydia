@@ -1,6 +1,7 @@
 //! Quality standards schema, legacy-source folding, validation, and scoring
 //! (`Mydia.Settings.QualityProfile` + `LegacySources` + `FreeleechPreference`).
 
+use std::cmp::Ordering;
 use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
@@ -52,6 +53,11 @@ pub struct QualityStandards {
     /// that is allowed but not preferred only scores a little lower.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target_resolution: Option<String>,
+    /// Whether upgrades also work towards the preferred sound: the preferred
+    /// audio codecs, or the preferred channels when no codec is. Otherwise a
+    /// good source and codec could make up for a stereo track.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub target_audio: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preferred_sources: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -513,6 +519,54 @@ pub fn is_below_target(standards: &QualityStandards, attrs: &CanonicalAttrs) -> 
         .as_deref()
         .zip(attrs.resolution.as_deref())
         .is_some_and(|(target, res)| is_below_resolution(res, target))
+}
+
+/// Whether the sound of `attrs` is what the profile works towards. `None` when
+/// the profile does not ask for any, or the sound is unknown.
+pub fn has_target_audio(standards: &QualityStandards, attrs: &CanonicalAttrs) -> Option<bool> {
+    if !standards.target_audio {
+        return None;
+    }
+    let (wanted, has) = match &standards.preferred_audio_codecs {
+        Some(codecs) => (codecs, &attrs.audio_codec),
+        None => (
+            standards.preferred_audio_channels.as_ref()?,
+            &attrs.audio_channels,
+        ),
+    };
+    has.as_ref().map(|has| wanted.contains(has))
+}
+
+/// How `new` compares with `current` in what the profile works towards:
+/// resolution up to the target first, then sound. `Equal` for a profile without
+/// targets, for unknown values, and when a hard limit is broken.
+pub fn compare_targets(
+    standards: &QualityStandards,
+    current: &CanonicalAttrs,
+    new: &CanonicalAttrs,
+) -> Ordering {
+    if [current, new]
+        .iter()
+        .any(|attrs| !collect_violations(standards, attrs).is_empty())
+    {
+        return Ordering::Equal;
+    }
+    let position = |res: &str| VALID_RESOLUTIONS.iter().position(|valid| *valid == res);
+    let target = standards.target_resolution.as_deref().and_then(position);
+    let resolution = |attrs: &CanonicalAttrs| {
+        let reached = attrs.resolution.as_deref().and_then(position)?;
+        target.map(|target| reached.min(target))
+    };
+    let audio = |attrs: &CanonicalAttrs| has_target_audio(standards, attrs);
+    compare_known(resolution(current), resolution(new))
+        .then_with(|| compare_known(audio(current), audio(new)))
+}
+
+fn compare_known<T: Ord>(current: Option<T>, new: Option<T>) -> Ordering {
+    match (current, new) {
+        (Some(current), Some(new)) => new.cmp(&current),
+        _ => Ordering::Equal,
+    }
 }
 
 /// Whether the only limits `attrs` breaks are maximums: more pixels or a bigger
