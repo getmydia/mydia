@@ -170,6 +170,7 @@ export function QualityProfileModal({
   const [audioChannels, setAudioChannels] = useState(initStd.preferred_audio_channels ?? []);
   const [minResolution, setMinResolution] = useState(initStd.min_resolution ?? "");
   const [maxResolution, setMaxResolution] = useState(initStd.max_resolution ?? "");
+  const [targetResolution, setTargetResolution] = useState(initStd.target_resolution ?? "");
   const [preferredResolutions, setPreferredResolutions] = useState(
     initStd.preferred_resolutions ?? [],
   );
@@ -181,7 +182,10 @@ export function QualityProfileModal({
   const [movieMax, setMovieMax] = useState(text(initStd.movie_max_size_mb));
   const [episodeMin, setEpisodeMin] = useState(text(initStd.episode_min_size_mb));
   const [episodeMax, setEpisodeMax] = useState(text(initStd.episode_max_size_mb));
+  const [targetAudio, setTargetAudio] = useState(initStd.target_audio ?? false);
   const [hdrFormats, setHdrFormats] = useState(initStd.hdr_formats ?? []);
+  // An empty list ranks HDR below SDR; without a list the score treats HDR as it does by default.
+  const [preferSdr, setPreferSdr] = useState(initStd.hdr_formats?.length === 0);
   const [requireHdr, setRequireHdr] = useState(initStd.require_hdr ?? false);
 
   const [scores, setScores] = useState<Record<string, { score: number; reject: boolean }>>(() =>
@@ -207,6 +211,8 @@ export function QualityProfileModal({
         min_resolution: minResolution || null,
         max_resolution: maxResolution || null,
         preferred_resolutions: preferredResolutions,
+        target_resolution: targetResolution || null,
+        target_audio: targetAudio,
         preferred_sources: orNull(preferredSources),
         excluded_sources: orNull(excludedSources),
         min_ratio: numberOrNull(minRatio),
@@ -215,7 +221,7 @@ export function QualityProfileModal({
         movie_max_size_mb: numberOrNull(movieMax),
         episode_min_size_mb: numberOrNull(episodeMin),
         episode_max_size_mb: numberOrNull(episodeMax),
-        hdr_formats: orNull(hdrFormats),
+        hdr_formats: preferSdr && hdrFormats.length === 0 ? [] : orNull(hdrFormats),
         require_hdr: requireHdr,
       };
       // A cleared number falls back to its default, as a new profile has it.
@@ -464,6 +470,24 @@ export function QualityProfileModal({
             selected={audioChannels}
             onChange={setAudioChannels}
           />
+          <label className="flex cursor-pointer items-center gap-3">
+            <input
+              type="checkbox"
+              className="checkbox checkbox-primary"
+              checked={targetAudio}
+              onChange={(e) => setTargetAudio(e.target.checked)}
+            />
+            <span>
+              <span className="block text-sm font-semibold">
+                {t("Always upgrade to preferred sound")}
+              </span>
+              <span className="block text-xs text-base-content/70">
+                {t(
+                  "Files without a preferred audio codec, or preferred channels when no codec is chosen, always count as upgradable.",
+                )}
+              </span>
+            </span>
+          </label>
 
           <div className="divider">{t("Resolution Settings")}</div>
           <p id="resolution-limits-hint" className="text-xs text-base-content/70">
@@ -486,6 +510,20 @@ export function QualityProfileModal({
               maxResolution,
               setMaxResolution,
             )}
+          </div>
+          <div>
+            {resolutionSelect(
+              "quality-profile-target-resolution",
+              t("Target Resolution"),
+              t("No target"),
+              targetResolution,
+              setTargetResolution,
+            )}
+            <p className="mt-1 text-xs text-base-content/70">
+              {t(
+                "Files below this resolution always count as upgradable, and any release at it outranks them.",
+              )}
+            </p>
           </div>
           <CheckGroup
             label={t("Preferred Resolutions")}
@@ -570,6 +608,23 @@ export function QualityProfileModal({
             onChange={setHdrFormats}
             display={(value) => value.toUpperCase()}
           />
+          <label className="flex cursor-pointer items-center gap-3">
+            <input
+              type="checkbox"
+              className="checkbox checkbox-primary"
+              disabled={hdrFormats.length > 0}
+              checked={preferSdr && hdrFormats.length === 0}
+              onChange={(e) => setPreferSdr(e.target.checked)}
+            />
+            <span>
+              <span className="block text-sm font-semibold">{t("Prefer SDR")}</span>
+              <span className="block text-xs text-base-content/70">
+                {t(
+                  "Ranks releases with HDR below those without. Only when no HDR format is chosen.",
+                )}
+              </span>
+            </span>
+          </label>
           <label className="flex cursor-pointer items-center gap-3">
             <input
               type="checkbox"

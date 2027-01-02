@@ -1,10 +1,21 @@
 import { BOOTSTRAP, type Call, renderApp, stubApi, user } from "../../test/app";
 
+/** `GET /api/v1/quality/guide` of a server nobody answered the guide on. */
+export const GUIDE = {
+  answers: null,
+  profile: null,
+  default_profile_name: "Any",
+  titles_with_other_profile: 0,
+  size_limits: [{ resolution: "1080p", size: "small", movie_max_mb: 5120, episode_max_mb: 2048 }],
+};
+
 type Options = {
   role?: Parameters<typeof user>[0];
   /** Preferences over the defaults; `onboarding` starts as `pending`. */
   prefs?: Record<string, unknown>;
   playerEnabled?: boolean;
+  /** Whether the quality guide, and with it its step, is out of the way. */
+  qualityAnswered?: boolean;
   remoteAccess?: boolean;
   extra?: Parameters<typeof stubApi>[0];
 };
@@ -21,6 +32,7 @@ export function stubServer({
   role = "admin",
   prefs = {},
   playerEnabled = true,
+  qualityAnswered = true,
   remoteAccess = true,
   extra = {},
 }: Options = {}) {
@@ -42,6 +54,21 @@ export function stubServer({
     "GET /api/v1/health": { body: { status: "ok", version: "0.1.0" } },
     "GET /api/v1/shell/flags": {
       body: { player_enabled: playerEnabled, import_lists_enabled: true },
+    },
+    "GET /api/v1/quality/guide": {
+      body: {
+        ...GUIDE,
+        answers: qualityAnswered
+          ? {
+              resolution: "1080p",
+              size: "balanced",
+              codec: "any",
+              hdr: "sdr",
+              audio: "any",
+              upgrades: "target",
+            }
+          : null,
+      },
     },
     "GET /api/v1/settings/library-paths": () => ({ body: libraries }),
     "POST /api/v1/settings/library-paths": (call: Call) => {

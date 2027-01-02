@@ -61,7 +61,7 @@ const CONFIGURATION_TABS: { key: HubKey; icon: string; path: string; label: Msgi
 ];
 
 const DESCRIPTIONS: Record<HubKey, Msgid> = {
-  quality: msgid("Profiles that decide which releases get grabbed and upgraded"),
+  quality: msgid("What Mydia looks for, and when it replaces a file"),
   custom_formats: msgid("Rules that score releases"),
   clients: msgid("Torrent, Usenet and debrid download clients"),
   indexers: msgid("Where searches look for releases"),

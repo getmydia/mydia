@@ -446,6 +446,7 @@ mod tests {
                 None,
                 "media",
             ),
+            ("quality.guide", &[], "string", None, "media"),
             (
                 "vpn.enabled",
                 &["VPN_SERVICE_PROVIDER"],

@@ -140,6 +140,7 @@ fn attrs_normalizes_media_files_and_releases_consistently() {
         codec: Some("HEVC (Main 10)".to_owned()),
         audio_codec: Some("truehd".to_owned()),
         audio_codec_raw: Some("TrueHD Atmos 7.1".to_owned()),
+        audio_channel_count: None,
         hdr_format: Some(HdrBase::Hdr10),
         dolby_vision_profile: Some(8),
         dolby_vision_bl_compat_id: Some(1),

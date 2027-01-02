@@ -28,7 +28,9 @@ pub struct BuiltinFormat {
     pub patterns: &'static [&'static str],
 }
 
-/// All built-in custom formats in manifest order.
+/// All built-in custom formats in manifest order: Elixir's language ones, then
+/// what the quality guide refuses or ranks down. Every group of release names
+/// these match is one the community guides advise against; the patterns are ours.
 pub const BUILTIN_FORMATS: &[BuiltinFormat] = &[
     BuiltinFormat {
         slug: "lang-vff",
@@ -65,6 +67,64 @@ pub const BUILTIN_FORMATS: &[BuiltinFormat] = &[
         name: "VOSTFR",
         description: "Original audio with French subtitles. Not a dub.",
         patterns: &[r"\bVOSTFR\b"],
+    },
+    BuiltinFormat {
+        slug: "full-disc",
+        name: "Full disc",
+        description: "A whole Blu-ray or DVD with its menus, which most players cannot open.",
+        patterns: &[
+            r"\b(BDMV|BR[ ._-]?DISK|BD[ ._-]?(25|50|66|100)|ISO|DVD[ ._-]?[59R])\b",
+            r"^(?!.*\b(REMUX|[xh][ ._-]?26[45]|AV1|MKV|B[DR][ ._-]?Rip)\b)(?=.*\b(COMPLETE|FULL)[ ._-]([a-z]{2,5}[ ._-]){0,2}Blu[ ._-]?Ray\b)",
+            r"^(?!.*\b(REMUX|[xh][ ._-]?26[45]|MKV|B[DR][ ._-]?Rip)\b)(?=.*\bBlu[ ._-]?Ray\b)(?=.*\b(AVC|VC[ ._-]?1|MPEG[ ._-]?2)\b)",
+            r"^(?!.*\b(REMUX|[xh][ ._-]?26[45]|MKV|B[DR][ ._-]?Rip)\b)(?=.*\bUHD[ ._-]?Blu[ ._-]?Ray\b)(?=.*\bHEVC\b)",
+        ],
+    },
+    BuiltinFormat {
+        slug: "3d",
+        name: "3D",
+        description: "Made for 3D screens: two pictures side by side or one above the other.",
+        patterns: &[
+            r"\b(19|20)\d\d\b.*\b3D\b",
+            r"\b(H|Half|F|Full)[ ._-]?(SBS|OU|TAB)\b",
+        ],
+    },
+    BuiltinFormat {
+        slug: "upscaled",
+        name: "Upscaled",
+        description: "A lower resolution enlarged afterwards, often by AI. It has no more detail.",
+        patterns: &[
+            r"\bUpscale[dr]?\b",
+            r"\bAI[ ._-]?(Enhanced?|Upscale|HEVC|UHD)\b",
+            r"\bRe[ ._-]?grade[dr]?\b",
+        ],
+    },
+    BuiltinFormat {
+        slug: "dv-no-fallback",
+        name: "Dolby Vision without HDR10",
+        description: "Dolby Vision web releases that name no HDR10 fallback. Screens without Dolby Vision show them in wrong, green and purple colors.",
+        patterns: &[
+            r"^(?!.*\bHDR(10)?([ ._]?P(lus)?\b|\+|\b))(?=.*\b(DV|DoVi|Dolby[ ._-]?Vision)\b)(?=.*\bWEB)",
+        ],
+    },
+    BuiltinFormat {
+        slug: "x265-hd",
+        name: "x265 below 4K",
+        description: "x265 (HEVC) releases that are not 4K, for players that cannot play them.",
+        patterns: &[r"^(?!.*\b(2160p|4K|UHD)\b)(?=.*\b([xh][ ._-]?265|HEVC)\b)"],
+    },
+    BuiltinFormat {
+        slug: "av1",
+        name: "AV1",
+        description: "AV1 releases, which many TVs and streaming boxes cannot play.",
+        patterns: &[r"\bAV1\b"],
+    },
+    BuiltinFormat {
+        slug: "low-quality-group",
+        name: "Low quality groups",
+        description: "Release groups known for very small files with visible losses.",
+        patterns: &[
+            r"\b(YIFY|YTS|RARBG|PSA|GalaxyRG(265)?|TGx|MeGusta|Pahe|Tigole|mSD|STUTTERSHIT|EVO|ETRG|AROMA|BOKUTOX|TIKO|nikt0|FGT|d3g)\b[^ ]{0,12}$",
+        ],
     },
 ];
 

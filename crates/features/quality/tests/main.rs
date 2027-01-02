@@ -14,6 +14,9 @@ mod api;
 #[path = "entities.rs"]
 mod entities;
 
+#[path = "guide.rs"]
+mod guide;
+
 #[path = "scoring.rs"]
 mod scoring;
 

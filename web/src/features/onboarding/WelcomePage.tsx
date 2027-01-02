@@ -6,11 +6,13 @@ import { useLiveEvents } from "../../app/events";
 import { shellFlagsQuery } from "../../app/navData";
 import { Wordmark } from "../../components/Wordmark";
 import { useT } from "../../i18n";
+import { guideQuery } from "../quality/guide";
 import { libraryPathsQuery } from "../settings/LibraryPathsPage";
 import { HomeStep } from "./HomeStep";
 import { LibraryStep } from "./LibraryStep";
 import { LookStep } from "./LookStep";
 import { PlayerStep } from "./PlayerStep";
+import { QualityStep } from "./QualityStep";
 import type { StepNav, StepProps } from "./StepFrame";
 import { savePrefs } from "./savePrefs";
 import { leaveForSession } from "./session";
@@ -19,20 +21,23 @@ import { openStep, type StepId, stepsFor } from "./steps";
 const STEPS: Record<StepId, ComponentType<StepProps>> = {
   look: LookStep,
   library: LibraryStep,
+  quality: QualityStep,
   home: HomeStep,
   player: PlayerStep,
 };
 
 /**
  * This person's steps, once what they depend on has answered. Decided once:
- * adding a library would otherwise remove the step that is adding it.
+ * adding a library, or answering the quality guide,
+ * would otherwise remove the step that is doing it.
  */
 function useSteps(user: User | null | undefined): StepId[] | null {
   const admin = user?.role === "admin";
   const flags = useQuery({ ...shellFlagsQuery, retry: false });
   const libraries = useQuery({ ...libraryPathsQuery, retry: false, enabled: admin });
+  const quality = useQuery({ ...guideQuery, retry: false, enabled: admin });
   const [steps, setSteps] = useState<StepId[] | null>(null);
-  const answered = !flags.isPending && (!admin || !libraries.isPending);
+  const answered = !flags.isPending && (!admin || !(libraries.isPending || quality.isPending));
   useEffect(() => {
     if (user && answered) {
       setSteps(
@@ -41,11 +46,12 @@ function useSteps(user: User | null | undefined): StepId[] | null {
           stepsFor({
             role: user.role,
             libraryCount: libraries.data?.length ?? null,
+            qualityAnswered: quality.data ? quality.data.answers !== null : null,
             playerEnabled: flags.data?.player_enabled ?? null,
           }),
       );
     }
-  }, [user, answered, libraries.data, flags.data]);
+  }, [user, answered, libraries.data, quality.data, flags.data]);
   return steps;
 }
 

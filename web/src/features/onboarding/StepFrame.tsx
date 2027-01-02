@@ -19,12 +19,15 @@ export type StepNav = {
 
 export type StepProps = { nav: StepNav; user: User };
 
-/** One step's card: its question, its content, and Back, Skip and Continue. */
+/** One step's card: its question, its content, and Back, Skip and Continue. The quality guide uses it too. */
 export function StepFrame({
   nav,
   title,
   intro,
   onContinue,
+  continueLabel,
+  skippable = true,
+  busy: saving = false,
   children,
 }: {
   nav: StepNav;
@@ -32,6 +35,11 @@ export function StepFrame({
   intro?: string;
   /** Saves the step. `false` stays without a message; a rejection stays with one. */
   onContinue?: () => Promise<boolean>;
+  /** Instead of Continue, or Finish on the last step. */
+  continueLabel?: string;
+  skippable?: boolean;
+  /** Something is being saved that leaving the step could overtake. */
+  busy?: boolean;
   children: ReactNode;
 }) {
   const t = useT();
@@ -87,18 +95,18 @@ export function StepFrame({
 
         <div className="flex items-center gap-2">
           {nav.back && (
-            <button type="button" className="btn btn-ghost" onClick={nav.back}>
+            <button type="button" className="btn btn-ghost" disabled={saving} onClick={nav.back}>
               {t("Back")}
             </button>
           )}
           <div className="ml-auto flex items-center gap-2">
-            {!last && (
-              <button type="button" className="btn btn-ghost" onClick={nav.next}>
+            {!last && skippable && (
+              <button type="button" className="btn btn-ghost" disabled={saving} onClick={nav.next}>
                 {t("Skip")}
               </button>
             )}
-            <button type="submit" className="btn btn-primary" disabled={busy}>
-              {last ? t("Finish") : t("Continue")}
+            <button type="submit" className="btn btn-primary" disabled={busy || saving}>
+              {continueLabel ?? (last ? t("Finish") : t("Continue"))}
             </button>
           </div>
         </div>

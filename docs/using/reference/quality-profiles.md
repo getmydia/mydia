@@ -2,6 +2,8 @@
 
 Complete reference of the built-in and preset quality profiles, and the fields available when configuring a profile.
 
+Most people do not need this page: [answering a few questions](../how-to/quality-profiles.md) creates a profile for you. The editor is under **Admin > Configuration > Quality > Advanced: quality profiles**.
+
 ## Built-in Profiles
 
 Mydia seeds 8 built-in profiles. Sizes are the movie range; episode ranges are roughly half.
@@ -74,6 +76,7 @@ Some fields are limits rather than preferences: minimum and maximum resolution, 
 | Field | Meaning |
 |-------|---------|
 | Preferred resolutions | The resolutions ranked first. Others can still be grabbed when nothing better is left; the two limits below are what rules them out. **Required, and must not be empty.** |
+| Target resolution | Optional. What upgrades work towards: a file below it is always replaced when a release at it turns up, however good its source or sound and whatever the upgrade margin, if the profile allows upgrades |
 | Minimum resolution | [Hard limit](#hard-limits): releases below this are never grabbed automatically |
 | Maximum resolution | [Hard limit](#hard-limits): releases above this are never grabbed automatically |
 
@@ -110,11 +113,14 @@ All three are priority-ordered lists.
 | Audio codecs | `aac`, `ac3`, `eac3`, `dts`, `dts-hd`, `truehd`, `atmos`, `flac`, `mp3`, `opus` |
 | Audio channels | `1.0`, `2.0`, `2.1`, `5.1`, `6.1`, `7.1`, `7.1.2`, `7.1.4` |
 
+**Always upgrade to preferred sound** (`target_audio`, off by default) makes the sound something upgrades work towards. A file without one of the preferred audio codecs, or of the preferred channels when no codec is chosen, is replaced when a release with one turns up, unless that release has a lower resolution than the file and the target. A file over the size limit stays until a release gets closer to the target resolution. A file with preferred sound is not replaced by one without, unless the new one gets closer to the target resolution, is in a better [audio language](../how-to/automatic-quality-upgrades.md#replacing-files-in-the-wrong-audio-language), or the file breaks another limit of the profile.
+
 ### HDR Preferences
 
 | Field | Meaning |
 |-------|---------|
 | HDR formats | Priority-ordered list: `dolby_vision`, `hdr10+`, `hdr10`, `hlg` |
+| Prefer SDR | When set and no HDR format is chosen, a file with HDR scores below one without |
 | Require HDR | When set, a [hard limit](#hard-limits): a release with no HDR in its name is never grabbed automatically |
 
 ### Torrent Preferences
@@ -137,6 +143,8 @@ Three fields, all on the profile's **Basic Info** tab, control automatic quality
 | Minimum upgrade margin | `min_upgrade_margin` | `5` | Integer 0 to 100. How many points higher the replacement must score before it is accepted. `0` means "any genuine improvement"; an exact tie is never an upgrade, at any margin |
 
 Both scores are the profile's **quality score**, the weighted blend of the preference lists above on a 0 to 100 scale. It is not the ranking score used to order search results, which mixes in seeders and title relevance. See [Why Mydia Picked That Release](../explanation/quality-decisions.md#the-upgrade-score-is-not-the-ranking-score).
+
+A file whose only fault is that it is sharper or bigger than the profile's maximums is left alone: anything inside the limits would be a downgrade. One that breaks another limit too, such as an excluded release type, is still replaced.
 
 The same tab has **Wait before grabbing (hours)** (`grab_delay_hours`, 0 to 168, default `0`), which holds back an automatic grab until the oldest matching release has been out that long, so a better one has time to appear. The wait is skipped when the best release already reaches the upgrade cutoff score, or when a matching release has no publication date.
 

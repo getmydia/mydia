@@ -287,7 +287,10 @@ async fn quality_rest_api_roundtrip_on_all_backends() {
             .call("GET", "/api/v1/quality/custom-formats", tok, None)
             .await;
         assert_eq!(status, StatusCode::OK);
-        assert_eq!(formats.as_array().unwrap().len(), 6);
+        assert_eq!(
+            formats.as_array().unwrap().len(),
+            mydia_quality::BUILTIN_FORMATS.len()
+        );
 
         let (status, cf) = app
             .call(

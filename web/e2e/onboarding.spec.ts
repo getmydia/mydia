@@ -113,12 +113,24 @@ test("admin_onboarding_phone", async ({ page, browser, baseURL }) => {
   });
   try {
     // The seeded instance has libraries, so the second admin is not asked for one.
-    await expectStep(admin.page, "Choose your look", "Step 1 of 3");
+    await expectStep(admin.page, "Choose your look", "Step 1 of 4");
     await next(admin.page);
-    await expectStep(admin.page, "Make it yours", "Step 2 of 3");
+    // The quality step has pages of its own: one question at a time. It opens
+    // with a suggestion when other specs made the server analyze enough files.
+    const first = admin.page.getByRole("heading", { level: 1, name: "How sharp" });
+    const ownAnswers = admin.page.getByRole("button", { name: "Answer the questions myself" });
+    await expect(first.or(ownAnswers)).toBeVisible();
+    if (await ownAnswers.isVisible()) {
+      await ownAnswers.click();
+    }
+    await expectStep(admin.page, "How sharp should the picture be?", "Step 2 of 4");
+    await next(admin.page);
+    await expectStep(admin.page, "How much space may a movie take?", "Step 2 of 4");
+    await admin.page.getByRole("button", { name: "Skip", exact: true }).click();
+    await expectStep(admin.page, "Make it yours", "Step 3 of 4");
     await expect(admin.page.getByText(/An admin approves it/)).toHaveCount(0);
     await next(admin.page);
-    await expectStep(admin.page, "Watch anywhere", "Step 3 of 3");
+    await expectStep(admin.page, "Watch anywhere", "Step 4 of 4");
     await admin.page.getByRole("button", { name: "Finish" }).click();
     await expect(admin.page).toHaveURL(/\/$/);
     await expect(admin.page.getByRole("heading", { name: "Welcome to Mydia" })).toBeVisible();

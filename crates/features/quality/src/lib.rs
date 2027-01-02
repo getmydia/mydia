@@ -6,6 +6,7 @@ pub mod comparator;
 pub mod custom_formats;
 pub mod entities;
 mod error;
+pub mod guide;
 pub mod hooks;
 pub mod languages;
 pub mod parser;
@@ -29,7 +30,8 @@ pub use attrs::{
 };
 pub use comparator::{
     ComparatorProfile, UpgradeOptions, UpgradeReason, UpgradeVerdict, check_upgrade, clears_margin,
-    is_below_cutoff, profile_limit_violation, score_file, score_file_with_breakdown,
+    is_below_cutoff, is_better_file, profile_limit_violation, score_file,
+    score_file_with_breakdown,
 };
 pub use custom_formats::{
     BUILTIN_FORMATS, BuiltinFormat, CompiledFormat, CustomFormatScoreResult, MAX_PATTERN_LENGTH,

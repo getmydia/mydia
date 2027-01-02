@@ -1,5 +1,6 @@
 //! `quality` hooks implemented by `settings`: seeding the default quality
-//! profile's `config_settings` row at boot (`maybe_seed_default_quality_profile/0`).
+//! profile's `config_settings` row at boot (`maybe_seed_default_quality_profile/0`)
+//! and storing the quality guide's answers.
 
 use std::sync::Arc;
 
@@ -10,8 +11,12 @@ use mydia_db::Db;
 use mydia_db::types::{DbUuid, UtcSeconds};
 use mydia_events::EventBus;
 use mydia_quality::hooks::DefaultProfileSetting;
-use mydia_quality::settings::DEFAULT_QUALITY_PROFILE_ID;
-use sea_orm::{ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, QueryFilter as _, Set};
+use mydia_quality::settings::{DEFAULT_QUALITY_PROFILE_ID, QUALITY_GUIDE};
+use sea_orm::sea_query::OnConflict;
+use sea_orm::{
+    ActiveModelTrait as _, ColumnTrait as _, DatabaseTransaction, EntityTrait as _,
+    QueryFilter as _, Set,
+};
 use uuid::Uuid;
 
 use crate::ConfigReloaded;
@@ -78,5 +83,54 @@ impl DefaultProfileSetting for DefaultProfileSettingHook {
             key: key.to_owned(),
         });
         Ok(true)
+    }
+
+    async fn store_guide(
+        &self,
+        txn: &DatabaseTransaction,
+        profile_id: Uuid,
+        guide: &str,
+    ) -> Result<(), String> {
+        let now = UtcSeconds::new(self.clock.now());
+        let rows = [
+            (DEFAULT_QUALITY_PROFILE_ID, profile_id.to_string()),
+            (QUALITY_GUIDE, guide.to_owned()),
+        ];
+        let models = rows.map(|(def, value)| config_settings::ActiveModel {
+            id: Set(DbUuid(Uuid::new_v4())),
+            key: Set(def.key.to_owned()),
+            value: Set(Some(value)),
+            category: Set(def.category.to_owned()),
+            description: Set(None),
+            updated_by_id: Set(None),
+            inserted_at: Set(now),
+            updated_at: Set(now),
+        });
+        config_settings::Entity::insert_many(models)
+            .on_conflict(
+                OnConflict::column(config_settings::Column::Key)
+                    .update_columns([
+                        config_settings::Column::Value,
+                        config_settings::Column::UpdatedAt,
+                    ])
+                    .to_owned(),
+            )
+            .exec_without_returning(txn)
+            .await
+            .map(|_| ())
+            .map_err(|err| err.to_string())
+    }
+
+    async fn guide_stored(&self) -> Result<(), String> {
+        self.config
+            .reload(&self.db)
+            .await
+            .map_err(|error| format!("stored the answers but reload failed: {error}"))?;
+        for def in [DEFAULT_QUALITY_PROFILE_ID, QUALITY_GUIDE] {
+            self.events.publish(ConfigReloaded {
+                key: def.key.to_owned(),
+            });
+        }
+        Ok(())
     }
 }
