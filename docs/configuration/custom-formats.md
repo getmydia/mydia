@@ -38,8 +38,9 @@ result, Activity lists each release with its reason, such as
 
 Mydia ships formats for the common French audio tags and for releases that many
 people want to avoid. They start unassigned, so they do nothing until you give
-them a score. The [quality questions](../using/how-to/quality-profiles.md) assign
-the second group to the profile they make.
+them a score. The [quality questions](../using/how-to/quality-profiles.md) always
+refuse full discs, 3D and upscaled releases in the profile they make. They
+refuse or lower the formats listed after those depending on the answers.
 
 | Format | Matches | Meaning |
 |---|---|---|

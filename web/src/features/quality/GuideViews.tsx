@@ -123,9 +123,7 @@ export function LibraryMatchView({
             : answers.upgrades !== "never"
               ? t("None of them needs replacing.")
               : t("They all stay as they are, because upgrades are off.")}
-          {leavesSome && (
-            <> {t("A file is not replaced only for its video format or its missing HDR.")}</>
-          )}
+          {leavesSome && <> {t("A file is not replaced only for its video format or HDR.")}</>}
         </p>
       )}
       {match.examples.length > 0 && (

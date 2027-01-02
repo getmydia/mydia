@@ -616,6 +616,43 @@ fn what_was_asked_for_counts_whatever_else_a_file_has() {
 }
 
 #[test]
+fn an_oversized_file_only_gives_way_to_a_higher_resolution() {
+    let answers = GuideAnswers {
+        resolution: GuideResolution::PreferUhd,
+        size: GuideSize::Small,
+        audio: GuideAudio::Surround,
+        ..answers()
+    };
+    let profile = comparator(&answers.build());
+    let mut remux = file("M", "1080p", "H.264", "DTS-HD MA 2.0", 30 * GB).input;
+    remux.source_metadata = Some("REMUX".to_owned());
+    let upgrades = |name: &str| {
+        matches!(
+            check_upgrade(
+                &remux,
+                &parse_release_quality(name),
+                Some(10 * GB),
+                &profile,
+                MediaType::Movie,
+                &UpgradeOptions::default(),
+            ),
+            UpgradeVerdict::Upgrade { .. }
+        )
+    };
+    assert!(upgrades("M.2020.2160p.WEB-DL.DDP5.1.H.265-GROUP"));
+    assert!(!upgrades("M.2020.2160p.CAM.DDP5.1.H.265-GROUP"));
+    assert!(!upgrades("M.2020.1080p.WEB-DL.DDP5.1.H.264-GROUP"));
+    let smaller = file("M", "1080p", "H.264", "DD+ 5.1", 5 * GB).input;
+    assert!(!is_better_file(
+        &remux,
+        &smaller,
+        80.0,
+        &profile,
+        MediaType::Movie
+    ));
+}
+
+#[test]
 fn nothing_is_suggested_for_a_nearly_empty_library() {
     assert_eq!(suggest(&[]), None);
     let few: Vec<_> = (0..3)

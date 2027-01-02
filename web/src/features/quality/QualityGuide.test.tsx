@@ -157,7 +157,7 @@ test("the_guide_asks_one_question_at_a_time_and_saves_the_answers", async () => 
   await title("Here is what Mydia will do");
   expect(await screen.findByText("70% of your library matches")).toBeDefined();
   expect(screen.getByText("A title without a 4K release will never be downloaded.")).toBeDefined();
-  fireEvent.click(screen.getByRole("checkbox", { name: /titles I already have/ }));
+  fireEvent.click(screen.getByRole("checkbox", { name: /titles with another profile/ }));
   press("Save");
 
   await waitFor(() =>
@@ -204,7 +204,7 @@ test("a_library_suggests_answers_that_can_be_used_as_they_are", async () => {
   await title("This is what your library looks like");
   press("Use this");
   await title("Here is what Mydia will do");
-  expect(screen.queryByRole("checkbox", { name: /titles I already have/ })).toBeNull();
+  expect(screen.queryByRole("checkbox", { name: /titles with another profile/ })).toBeNull();
   press("Save");
   await waitFor(() =>
     expect(sent(calls, "PUT", "/api/v1/quality/guide")).toEqual([

@@ -339,11 +339,11 @@ function Result({
             onChange={(e) => onApplyToLibrary(e.target.checked)}
           />
           <span>
-            <span className="font-medium">{t("Use this for the titles I already have")}</span>
+            <span className="font-medium">{t("Use this for titles with another profile too")}</span>
             <span id="quality-apply-help" className="mt-0.5 block text-sm text-base-content/70">
               {t.nt(
-                "%{count} title has another quality profile and keeps it unless you check this.",
-                "%{count} titles have another quality profile and keep it unless you check this.",
+                "%{count} title has a quality profile of its own and keeps it unless you check this.",
+                "%{count} titles have a quality profile of their own and keep it unless you check this.",
                 others,
               )}
             </span>

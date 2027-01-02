@@ -14,7 +14,7 @@ use crate::languages::{
 use crate::parser::{ParsedQuality, effective_resolution};
 use crate::standards::{
     QualityScoreResult, QualityStandards, VALID_RESOLUTIONS, compare_targets, has_target_audio,
-    is_below_target, only_exceeds_maximums, score_media_file,
+    is_below_target, only_exceeds_maximums, replaces_oversized, score_media_file,
 };
 
 const BYTES_PER_MB: f64 = 1_048_576.0;
@@ -165,7 +165,8 @@ pub fn clears_margin(delta: f64, profile: &ComparatorProfile) -> bool {
 /// much better it scores. Beyond [`clears_margin`], getting closer to what the
 /// profile works towards (`QualityStandards::target_resolution` and
 /// `target_audio`) is always an upgrade and getting further away never is, or
-/// the sweep would keep searching for what this refuses.
+/// the sweep would keep searching for what this refuses. A file that only
+/// exceeds the maximums gives way to nothing but a higher target resolution.
 pub fn is_better_file(
     current: &MediaFileInput,
     new: &MediaFileInput,
@@ -187,13 +188,13 @@ fn is_better(
     delta: f64,
     profile: &ComparatorProfile,
 ) -> bool {
-    let targets = profile
-        .quality_standards
-        .as_ref()
-        .map_or(Ordering::Equal, |standards| {
-            compare_targets(standards, current, new)
-        });
-    match targets {
+    let Some(standards) = profile.quality_standards.as_ref() else {
+        return clears_margin(delta, profile);
+    };
+    if only_exceeds_maximums(standards, current) {
+        return replaces_oversized(standards, current, new);
+    }
+    match compare_targets(standards, current, new) {
         Ordering::Greater => true,
         Ordering::Less => false,
         Ordering::Equal => clears_margin(delta, profile),

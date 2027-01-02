@@ -665,8 +665,8 @@ msgid "%{count} the week before"
 msgstr ""
 
 #: web/src/features/quality/QualityGuide.tsx
-msgid "%{count} title has another quality profile and keeps it unless you check this."
-msgid_plural "%{count} titles have another quality profile and keep it unless you check this."
+msgid "%{count} title has a quality profile of its own and keeps it unless you check this."
+msgid_plural "%{count} titles have a quality profile of their own and keep it unless you check this."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -1479,7 +1479,7 @@ msgid "A daisyUI theme, pasted or as a .css file"
 msgstr ""
 
 #: web/src/features/quality/GuideViews.tsx
-msgid "A file is not replaced only for its video format or its missing HDR."
+msgid "A file is not replaced only for its video format or HDR."
 msgstr ""
 
 #: web/src/features/settings/LibraryPathsPage.tsx
@@ -18336,7 +18336,7 @@ msgid "Use this"
 msgstr ""
 
 #: web/src/features/quality/QualityGuide.tsx
-msgid "Use this for the titles I already have"
+msgid "Use this for titles with another profile too"
 msgstr ""
 
 #: web/src/features/remote_access/AdminRemoteAccessPage.tsx

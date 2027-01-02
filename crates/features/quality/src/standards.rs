@@ -551,15 +551,36 @@ pub fn compare_targets(
     {
         return Ordering::Equal;
     }
+    let audio = |attrs: &CanonicalAttrs| has_target_audio(standards, attrs);
+    compare_resolutions(standards, current, new)
+        .then_with(|| compare_known(audio(current), audio(new)))
+}
+
+/// How much closer `new` is to the target resolution than `current`.
+fn compare_resolutions(
+    standards: &QualityStandards,
+    current: &CanonicalAttrs,
+    new: &CanonicalAttrs,
+) -> Ordering {
     let position = |res: &str| VALID_RESOLUTIONS.iter().position(|valid| *valid == res);
     let target = standards.target_resolution.as_deref().and_then(position);
-    let resolution = |attrs: &CanonicalAttrs| {
-        let reached = attrs.resolution.as_deref().and_then(position)?;
-        target.map(|target| reached.min(target))
+    let reached = |attrs: &CanonicalAttrs| {
+        let resolution = attrs.resolution.as_deref().and_then(position)?;
+        target.map(|target| resolution.min(target))
     };
-    let audio = |attrs: &CanonicalAttrs| has_target_audio(standards, attrs);
-    compare_known(resolution(current), resolution(new))
-        .then_with(|| compare_known(audio(current), audio(new)))
+    compare_known(reached(current), reached(new))
+}
+
+/// Whether `new` may replace a file that [`only_exceeds_maximums`]: only by
+/// getting closer to the target resolution. That file scores 0, so any smaller
+/// one would clear the upgrade margin.
+pub fn replaces_oversized(
+    standards: &QualityStandards,
+    current: &CanonicalAttrs,
+    new: &CanonicalAttrs,
+) -> bool {
+    collect_violations(standards, new).is_empty()
+        && compare_resolutions(standards, current, new) == Ordering::Greater
 }
 
 fn compare_known<T: Ord>(current: Option<T>, new: Option<T>) -> Ordering {
