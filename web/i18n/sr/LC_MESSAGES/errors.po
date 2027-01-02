@@ -260,6 +260,16 @@ msgid "Mydia already has a subtitle with identical content for this file"
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
+msgid "Mydia is already up to date"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid ""
+"Mydia may not replace its own program file: update it the way it was "
+"installed"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
 msgid ""
 "Mydia was busy with other searches and did not ask the tracker. Try again."
 msgstr ""
@@ -615,6 +625,10 @@ msgid "already has a rule"
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
+msgid "another update is already running"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
 msgid "are still associated with this entry"
 msgstr "су још увек повезани са овим уносом"
 
@@ -635,6 +649,10 @@ msgid "color-scheme must be `light` or `dark`, got %{value}."
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
+msgid "could not replace the program: %{reason}"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
 msgid "does not exist"
 msgstr ""
 
@@ -642,6 +660,10 @@ msgstr ""
 #: web/src/i18n/serverMessageList.ts
 msgid "does not match confirmation"
 msgstr "не подудара се са потврдом"
+
+#: web/src/i18n/serverMessageList.ts
+msgid "download failed: %{reason}"
+msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
 msgid "either TMDB ID, TVDB ID, or IMDB ID must be provided"
@@ -924,6 +946,10 @@ msgid "that poster cannot be used"
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
+msgid "the downloaded release is not usable: %{reason}"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
 msgid "the file is being imported or deleted"
 msgstr ""
 
@@ -936,11 +962,28 @@ msgid "the image is larger than 10 MB"
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
+msgid "the new version does not run on this machine: %{reason}"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid ""
+"the new version is installed, but Mydia did not restart: restart it yourself"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
 msgid "the outbound proxy is unavailable"
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
 msgid "the p2p node is not ready"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "the release has no checksum for %{file}"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "the update service did not answer: see `journalctl -u mydia-update`"
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
