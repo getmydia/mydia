@@ -382,7 +382,7 @@ mod tests {
         let opts = load_options(None, Some(PathBuf::new()));
         assert_eq!(
             opts.env.get("DATA_DIR").cloned(),
-            std::env::var("DATA_DIR").ok()
+            LoadOptions::default().env.get("DATA_DIR").cloned()
         );
     }
 

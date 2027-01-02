@@ -27,7 +27,7 @@ pub use data_root::{
     GeneratedMediaBase, data_root, ensure_data_root, generated_media_base, set_boot_data_root,
 };
 pub use database::{DatabaseConfig, POSTGRES_POOL_SIZE, SQLITE_POOL_SIZE};
-pub use env_names::{add_current_names, prefixed_env_in_use};
+pub use env_names::{add_current_names, prefixed_env_in_use, supplied_name};
 pub use handle::ConfigHandle;
 pub use registry::{Resolved, SettingDef, SettingKind, SettingsRegistry, Source, parse_value};
 pub use sections::{

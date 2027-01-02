@@ -16,7 +16,7 @@ use mydia_db::Backend;
 use mydia_downloads::built_in::config::{
     BuiltInConfig, OtherClients, Probe, Section, SeedGoalAction, SeedingTarget, secret_name,
 };
-use mydia_downloads::built_in::status::Warning;
+use mydia_downloads::built_in::status::{SetVariable, Warning};
 use mydia_vpn::VpnConfig;
 use mydia_vpn::config::ConfigOptions;
 
@@ -228,6 +228,22 @@ async fn torrents_go_through_an_enabled_vpn_unless_turned_off() {
     assert_eq!(with_env(&off).await.tunnel, None);
 }
 
+fn given(name: &str, value: &str) -> SetVariable {
+    SetVariable {
+        name: name.to_owned(),
+        value: value.to_owned(),
+    }
+}
+
+#[tokio::test]
+async fn a_warning_names_the_deprecated_variable_that_is_set() {
+    let config = with_env(&[("MYDIA_TORRENT_PORT", "nope"), ("TORRENT_PORT", "nope")]).await;
+    assert_eq!(
+        config.warnings,
+        [Warning::InvalidPort(given("MYDIA_TORRENT_PORT", "nope"))]
+    );
+}
+
 #[tokio::test]
 async fn unusable_variables_warn_and_fall_through() {
     let config = with_env(&[
@@ -244,13 +260,13 @@ async fn unusable_variables_warn_and_fall_through() {
     assert_eq!(
         config.warnings,
         [
-            Warning::InvalidEnabled("maybe".to_owned()),
-            Warning::InvalidPort("nope".to_owned()),
-            Warning::InvalidApiPort("70000".to_owned()),
-            Warning::InvalidMinFreeSpace("-1".to_owned()),
-            Warning::InvalidPriority("0".to_owned()),
-            Warning::InvalidDownloadLimit("fast".to_owned()),
-            Warning::InvalidUploadLimit("15".to_owned()),
+            Warning::InvalidEnabled(given("TORRENT_ENABLED", "maybe")),
+            Warning::InvalidPort(given("TORRENT_PORT", "nope")),
+            Warning::InvalidApiPort(given("TORRENT_API_PORT", "70000")),
+            Warning::InvalidMinFreeSpace(given("TORRENT_MIN_FREE_SPACE_GB", "-1")),
+            Warning::InvalidPriority(given("TORRENT_PRIORITY", "0")),
+            Warning::InvalidDownloadLimit(given("TORRENT_DOWNLOAD_LIMIT", "fast")),
+            Warning::InvalidUploadLimit(given("TORRENT_UPLOAD_LIMIT", "15")),
         ]
     );
     assert_eq!((config.port, config.api_port), (51413, 3030));
@@ -321,7 +337,9 @@ fn only_what_rqbit_depends_on_changes_the_restart_key() {
 
     // Warnings are not part of it, the tunnel is.
     let mut config = load(&set(None), clients(0), &NEW);
-    config.warnings.push(Warning::InvalidPort("x".to_owned()));
+    config
+        .warnings
+        .push(Warning::InvalidPort(given("TORRENT_PORT", "x")));
     assert_eq!(config.restart_key(), base);
     config.tunnel = Some("tun0".to_owned());
     assert_ne!(config.restart_key(), base);

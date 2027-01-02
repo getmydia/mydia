@@ -448,7 +448,8 @@ fn present(value: Option<&str>) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// `VPN_*` variables the section has no field for, sorted.
+/// `VPN_*` variables the section has no field for, under the names the user set,
+/// sorted.
 fn env_vpn_names(env: &HashMap<String, String>) -> Vec<String> {
     let covered = all_env_vars();
     let mut names: Vec<String> = env
@@ -458,18 +459,23 @@ fn env_vpn_names(env: &HashMap<String, String>) -> Vec<String> {
                 && !covered.iter().any(|covered| covered == name)
                 && present(Some(value.as_str())).is_some()
         })
-        .map(|(name, _)| name.clone())
+        .map(|(name, _)| mydia_config::supplied_name(env, name).to_owned())
         .collect();
     names.sort();
     names
+}
+
+fn reserved(env: &HashMap<String, String>, name: &str) -> VpnWarning {
+    VpnWarning::ReservedVariable(mydia_config::supplied_name(env, name).to_owned())
 }
 
 /// Reserved-variable warnings (`Config.reserved_warnings/1`).
 fn reserved_warnings(env: &HashMap<String, String>) -> Vec<VpnWarning> {
     let mut warnings = Vec::new();
     for name in RESERVED {
-        if env.contains_key(&format!("VPN_{name}")) {
-            warnings.push(VpnWarning::ReservedVariable((*name).to_owned()));
+        let variable = format!("VPN_{name}");
+        if env.contains_key(&variable) {
+            warnings.push(reserved(env, &variable));
         }
     }
     let mut prefixed: BTreeSet<String> = BTreeSet::new();
@@ -485,9 +491,9 @@ fn reserved_warnings(env: &HashMap<String, String>) -> Vec<VpnWarning> {
         {
             continue;
         }
-        prefixed.insert(name.to_owned());
+        prefixed.insert(key.clone());
     }
-    warnings.extend(prefixed.into_iter().map(VpnWarning::ReservedVariable));
+    warnings.extend(prefixed.iter().map(|name| reserved(env, name)));
     warnings
 }
 
@@ -572,6 +578,23 @@ mod tests {
         let vpn = VpnConfig::from_config(&cfg, ConfigOptions::default());
         assert_eq!(vpn.env_vpn_names, ["VPN_SERVER_NAMES"]);
 
+        // As the loaded environment holds deprecated names.
+        let cfg = config(&[
+            ("MYDIA_VPN_TZ", "UTC"),
+            ("VPN_TZ", "UTC"),
+            ("MYDIA_VPN_HTTPPROXY_USER", "me"),
+            ("VPN_HTTPPROXY_USER", "me"),
+        ])
+        .await;
+        let vpn = VpnConfig::from_config(&cfg, ConfigOptions::default());
+        assert!(vpn.env_vpn_names.contains(&"MYDIA_VPN_TZ".to_owned()));
+        assert_eq!(
+            vpn.warnings,
+            [VpnWarning::ReservedVariable(
+                "MYDIA_VPN_HTTPPROXY_USER".to_owned()
+            )]
+        );
+
         let cfg = config(&[
             ("VPN_DNS_SERVER", "off"),
             ("VPN_FIREWALL_OUTBOUND_SUBNETS", "0.0.0.0/0"),
@@ -581,14 +604,16 @@ mod tests {
         ])
         .await;
         let warnings = VpnConfig::from_config(&cfg, ConfigOptions::default()).warnings;
-        assert!(warnings.contains(&VpnWarning::ReservedVariable("DNS_SERVER".to_owned())));
+        assert!(warnings.contains(&VpnWarning::ReservedVariable("VPN_DNS_SERVER".to_owned())));
         assert!(warnings.contains(&VpnWarning::ReservedVariable(
-            "FIREWALL_OUTBOUND_SUBNETS".to_owned()
+            "VPN_FIREWALL_OUTBOUND_SUBNETS".to_owned()
         )));
-        assert!(warnings.contains(&VpnWarning::ReservedVariable("HTTPPROXY_USER".to_owned())));
-        assert!(!warnings.contains(&VpnWarning::ReservedVariable("FIREWALLX".to_owned())));
+        assert!(warnings.contains(&VpnWarning::ReservedVariable(
+            "VPN_HTTPPROXY_USER".to_owned()
+        )));
+        assert!(!warnings.contains(&VpnWarning::ReservedVariable("VPN_FIREWALLX".to_owned())));
         assert!(!warnings.contains(&VpnWarning::ReservedVariable(
-            "FIREWALL_VPN_INPUT_PORTS".to_owned()
+            "VPN_FIREWALL_VPN_INPUT_PORTS".to_owned()
         )));
 
         let vpn = VpnConfig::from_config(
@@ -616,7 +641,7 @@ mod tests {
         let mut warned = on.clone();
         warned
             .warnings
-            .push(VpnWarning::ReservedVariable("DNS_SERVER".to_owned()));
+            .push(VpnWarning::ReservedVariable("VPN_DNS_SERVER".to_owned()));
         assert_eq!(on.restart_key(), warned.restart_key());
         let mut different = on.clone();
         different.provider = Some("pia".to_owned());

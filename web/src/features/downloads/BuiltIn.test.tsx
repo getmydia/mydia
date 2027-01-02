@@ -64,6 +64,18 @@ const saves = (calls: Call[]) =>
     .filter((call) => call.method === "PUT" && call.path === "/api/v1/downloads/built-in")
     .map((call) => call.body);
 
+test("the_off_reason_names_the_variable_that_is_set", async () => {
+  clientsPage({
+    ...OFF,
+    off_reason: "env",
+    enable_locked: true,
+    fields: FIELDS.map((field) =>
+      field.name === "enabled" ? { ...field, env_var: "MYDIA_TORRENT_ENABLED" } : field,
+    ),
+  });
+  expect(await screen.findByText("Off: turned off by MYDIA_TORRENT_ENABLED.")).toBeVisible();
+});
+
 test("built_in_panel_turns_the_client_on", async () => {
   const calls = clientsPage(OFF, {
     "PUT /api/v1/downloads/built-in": { body: { saved: true, errors: {} } },

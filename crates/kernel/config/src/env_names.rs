@@ -102,32 +102,58 @@ fn is_set<S: BuildHasher>(env: &HashMap<String, String, S>, name: &str) -> bool 
     env.get(name).is_some_and(|value| !value.trim().is_empty())
 }
 
+/// Upper-cases the names this module knows: Windows does not tell `data_dir`
+/// from `DATA_DIR`, and has only one of the two.
+fn uppercase_known_names<S: BuildHasher>(env: &mut HashMap<String, String, S>) {
+    let known = |name: &str| {
+        name.starts_with("VPN_")
+            || current_name(name).is_some()
+            || PREFIXED_ENV.iter().any(|(_, new)| *new == name)
+    };
+    let renamed: Vec<(String, String)> = env
+        .keys()
+        .map(|name| (name.clone(), name.to_ascii_uppercase()))
+        .filter(|(name, upper)| name != upper && known(upper))
+        .collect();
+    for (name, upper) in renamed {
+        if let Some(value) = env.remove(&name) {
+            env.insert(upper, value);
+        }
+    }
+}
+
 /// Gives every prefixed variable its current name too, unless that one is set
-/// to something already: the current name wins. The prefixed ones stay, which
-/// is how [`prefixed_env_in_use`] finds them.
+/// to something already: the current name wins, and the prefixed one is
+/// dropped. So a prefixed name that is left supplies the value, which is how
+/// [`prefixed_env_in_use`] finds it.
 pub fn add_current_names<S: BuildHasher>(env: &mut HashMap<String, String, S>) {
+    if cfg!(windows) {
+        uppercase_known_names(env);
+    }
     let mut listed = BTreeMap::new();
     let mut passed_on = BTreeMap::new();
     for (name, value) in env.iter().filter(|(_, value)| !value.trim().is_empty()) {
-        // Windows does not tell `mydia_data_dir` from `MYDIA_DATA_DIR`.
-        let upper = cfg!(windows).then(|| name.to_ascii_uppercase());
-        if let Some((new, is_listed)) = current_name(upper.as_deref().unwrap_or(name)) {
+        if let Some((new, is_listed)) = current_name(name) {
             let names = if is_listed {
                 &mut listed
             } else {
                 &mut passed_on
             };
-            names.insert(new.to_owned(), value.clone());
+            names.insert(new.to_owned(), (name.clone(), value.clone()));
         }
     }
     // A listed name first: it was the one read when both were set.
-    for (new, value) in listed.into_iter().chain(passed_on) {
-        if !is_set(env, &new) {
+    for (new, (old, value)) in listed.into_iter().chain(passed_on) {
+        if is_set(env, &new) {
+            env.remove(&old);
+        } else {
             env.insert(new, value);
         }
     }
 }
 
+/// Whether `old` is where `new`'s value came from. The values differ when a
+/// command-line flag replaced it since.
 fn supplies<S: BuildHasher>(env: &HashMap<String, String, S>, old: &str, new: &str) -> bool {
     is_set(env, old) && env.get(old) == env.get(new)
 }
@@ -159,6 +185,18 @@ pub(crate) fn name_in_use<S: BuildHasher>(
         .iter()
         .find(|(old, new)| *new == name && supplies(env, old, new))
         .map_or(name, |(old, _)| old)
+}
+
+/// [`name_in_use`] for any variable, the ones only gluetun knows included.
+pub fn supplied_name<'a, S: BuildHasher>(
+    env: &'a HashMap<String, String, S>,
+    name: &'a str,
+) -> &'a str {
+    env.keys()
+        .find(|old| {
+            current_name(old).is_some_and(|(new, _)| new == name) && supplies(env, old, name)
+        })
+        .map_or(name, String::as_str)
 }
 
 /// `name` from the process environment, else its prefixed name. Empty values
@@ -239,5 +277,30 @@ mod tests {
         assert_eq!(name_in_use(&env, "TORRENT_PORT"), "MYDIA_TORRENT_PORT");
         assert_eq!(name_in_use(&env, "PROXY_URL"), "PROXY_URL");
         assert_eq!(name_in_use(&env, "PORT"), "PORT");
+        assert_eq!(supplied_name(&env, "VPN_TZ"), "MYDIA_VPN_TZ");
+        assert_eq!(supplied_name(&env, "PROXY_URL"), "PROXY_URL");
+    }
+
+    #[test]
+    fn a_prefixed_name_with_the_same_value_is_not_in_use() {
+        let env = loaded(&[("MYDIA_TORRENT_PORT", "6881"), ("TORRENT_PORT", "6881")]);
+        assert!(prefixed_env_in_use(&env).is_empty());
+        assert_eq!(name_in_use(&env, "TORRENT_PORT"), "TORRENT_PORT");
+    }
+
+    #[test]
+    fn names_windows_holds_in_another_case_are_recognized() {
+        let mut env: HashMap<String, String> = [
+            ("data_dir", "new"),
+            ("mydia_data_dir", "old"),
+            ("Path", "kept"),
+        ]
+        .map(|(name, value)| (name.to_owned(), value.to_owned()))
+        .into();
+        uppercase_known_names(&mut env);
+        add_current_names(&mut env);
+        assert_eq!(env["DATA_DIR"], "new");
+        assert_eq!(env["Path"], "kept");
+        assert_eq!(env.len(), 2);
     }
 }
