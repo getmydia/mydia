@@ -401,7 +401,7 @@ async fn boot(
     let mut env = vec![
         ("ACME_DOMAIN", DOMAIN),
         ("ACME_DIRECTORY_URL", directory.as_str()),
-        ("MYDIA_DATA_DIR", data_dir.to_str().unwrap()),
+        ("DATA_DIR", data_dir.to_str().unwrap()),
     ];
     env.extend(extra);
     let (server, stop) = start_with(db, &env).await;

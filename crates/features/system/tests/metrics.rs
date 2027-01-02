@@ -121,7 +121,7 @@ impl IndexerMetricsSource for Fake {
 async fn router(test_db: &TestDb, configure: impl FnOnce(&mut ServicesBuilder)) -> Router {
     let opts = LoadOptions {
         config_file: PathBuf::from("/nonexistent/mydia-config.yml"),
-        env: HashMap::from([("MYDIA_METRICS_ENABLED".to_owned(), "true".to_owned())]),
+        env: HashMap::from([("METRICS_ENABLED".to_owned(), "true".to_owned())]),
     };
     let http = Arc::new(HttpMetrics::default());
     let mut services = ServicesBuilder::default();

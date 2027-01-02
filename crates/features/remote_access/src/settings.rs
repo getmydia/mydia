@@ -38,7 +38,7 @@ pub const TAILSCALE_ENABLED: SettingDef = SettingDef::new(
     "Tailscale",
     SettingKind::Bool,
 )
-.env(&["MYDIA_TAILSCALE_ENABLED"])
+.env(&["TAILSCALE_ENABLED"])
 .default("false");
 
 /// The `tailscale.enabled` setting; off when it cannot be read.

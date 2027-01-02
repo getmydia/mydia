@@ -58,7 +58,7 @@ pub const TOOLS_AUTO_PROVISION: SettingDef = SettingDef::new(
     "Download media tools automatically",
     SettingKind::Bool,
 )
-.env(&["MYDIA_TOOLS_AUTO_PROVISION"])
+.env(&["TOOLS_AUTO_PROVISION"])
 .default("true");
 
 /// Native runtime: an explicit ffmpeg executable, a stored path.

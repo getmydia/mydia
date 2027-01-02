@@ -29,7 +29,7 @@ pub(crate) async fn prepare_database(
     let backup_path = (db.backend() == Backend::Sqlite).then_some(location);
     mydia_db::backup::boot_backup(db, backup_path, env, &migrations).await;
     if let Some(upgrade) = upgrade {
-        let configured = env.get("MYDIA_DATA_DIR").filter(|dir| !dir.is_empty());
+        let configured = env.get("DATA_DIR").filter(|dir| !dir.is_empty());
         let volume = Path::new(VOLUME);
         let dirs = Dirs {
             configured: configured.map(PathBuf::from),

@@ -811,7 +811,7 @@ async fn the_bundled_notifier_delivers_a_title_outside_ascii_to_ntfy() {
         let proxy_url = format!("http://{}", listener.local_addr().unwrap());
         tokio::spawn(async move { axum::serve(listener, proxy).await.unwrap() });
 
-        let f = service_fixture_env(backend, &[("MYDIA_PROXY_URL", &proxy_url)]).await;
+        let f = service_fixture_env(backend, &[("PROXY_URL", &proxy_url)]).await;
         let slug = "webhook-notifier";
         let manifest: Value =
             serde_json::from_str(include_str!("../bundled/webhook_notifier.json")).unwrap();

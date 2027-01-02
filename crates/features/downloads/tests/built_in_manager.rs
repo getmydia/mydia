@@ -39,7 +39,7 @@ use mydia_vpn::status::{
 };
 use mydia_vpn::tile::VpnTileState;
 
-const VPN: (&str, &str) = ("MYDIA_VPN_SERVICE_PROVIDER", "mullvad");
+const VPN: (&str, &str) = ("VPN_SERVICE_PROVIDER", "mullvad");
 
 fn up(tunnel_ip: &str) -> StatusSnapshot {
     StatusSnapshot {
@@ -186,10 +186,10 @@ impl Rig {
         let path = |name: &str| dir.path().join(name).to_string_lossy().into_owned();
         let (downloads, state) = (path("downloads"), path("rqbit"));
         let mut all = vec![
-            ("MYDIA_TORRENT_DOWNLOAD_PATH", downloads.as_str()),
-            ("MYDIA_TORRENT_STATE_PATH", state.as_str()),
+            ("TORRENT_DOWNLOAD_PATH", downloads.as_str()),
+            ("TORRENT_STATE_PATH", state.as_str()),
             // Nothing listens there, so an adapter call fails at once.
-            ("MYDIA_TORRENT_API_PORT", "39031"),
+            ("TORRENT_API_PORT", "39031"),
         ];
         all.extend(env);
         let mut ctx = ctx_with_env(backend, &all).await;
@@ -296,7 +296,7 @@ impl Rig {
 #[tokio::test]
 async fn it_starts_lists_the_client_and_stops_rqbit_on_shutdown() {
     for backend in backends() {
-        let rig = Rig::new(backend, &[("MYDIA_TORRENT_PRIORITY", "4")]).await;
+        let rig = Rig::new(backend, &[("TORRENT_PRIORITY", "4")]).await;
         assert!(
             rig.service()
                 .list_client_configs()
@@ -424,7 +424,7 @@ async fn tunneled_torrents_run_only_while_the_tunnel_is_verified() {
 
 #[tokio::test]
 async fn torrents_kept_off_the_tunnel_ignore_the_vpn() {
-    let env = [VPN, ("MYDIA_TORRENT_THROUGH_VPN", "false")];
+    let env = [VPN, ("TORRENT_THROUGH_VPN", "false")];
     let rig = Rig::new(mydia_db::Backend::Sqlite, &env).await;
     rig.start().await;
     until("the engine", || rig.engine() == EngineState::Running).await;
@@ -515,7 +515,7 @@ async fn the_panel_shows_the_engine_the_vpn_and_the_fields() {
     };
     assert_eq!(json.as_array().unwrap().len(), 13);
     assert_eq!(field("api_port")["source"], "environment_variable");
-    assert_eq!(field("api_port")["env_var"], "MYDIA_TORRENT_API_PORT");
+    assert_eq!(field("api_port")["env_var"], "TORRENT_API_PORT");
     assert_eq!(field("enabled")["source"], "database");
     assert_eq!(field("enabled")["value"], "true");
     assert_eq!(field("listen_port")["value"], "51413");
@@ -644,7 +644,7 @@ fn the_form_refuses_what_elixir_refuses() {
 #[tokio::test]
 async fn saving_writes_only_changes_and_skips_locked_fields() {
     for backend in backends() {
-        let rig = Rig::new(backend, &[("MYDIA_TORRENT_SEED_RATIO", "3.0")]).await;
+        let rig = Rig::new(backend, &[("TORRENT_SEED_RATIO", "3.0")]).await;
         rig.save(&[
             ("listen_port", "6881"),
             ("priority", "10"),

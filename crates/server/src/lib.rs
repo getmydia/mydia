@@ -613,6 +613,8 @@ async fn start_jobs(
 fn log_deprecated_env(env: &HashMap<String, String>) {
     let in_use: Vec<String> = mydia_config::deprecated_env_in_use(env)
         .into_iter()
+        .map(|(old, new)| (old.to_owned(), new.to_owned()))
+        .chain(mydia_config::prefixed_env_in_use(env))
         .map(|(old, new)| format!("{old} (now {new})"))
         .collect();
     if !in_use.is_empty() {

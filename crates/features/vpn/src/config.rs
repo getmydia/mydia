@@ -3,7 +3,7 @@
 //!
 //! Pure: callers pass the config and environment snapshots, so tests never
 //! touch global env. The environment is read only for the reserved-variable
-//! warnings, `MYDIA_VPN_VPN_INTERFACE` and `env_vpn_names`.
+//! warnings, `VPN_INTERFACE` and `env_vpn_names`.
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -27,9 +27,9 @@ pub const DEFAULT_API_PORT: u16 = 3_030;
 // are read by name, layer by layer as it reads them: a value one layer cannot
 // use falls through to the next, and both slices always agree on whether
 // torrents are tunneled.
-const THROUGH_VPN_ENV: &str = "MYDIA_TORRENT_THROUGH_VPN";
-const LISTEN_PORT_ENV: &str = "MYDIA_TORRENT_PORT";
-const API_PORT_ENV: &str = "MYDIA_TORRENT_API_PORT";
+const THROUGH_VPN_ENV: &str = "TORRENT_THROUGH_VPN";
+const LISTEN_PORT_ENV: &str = "TORRENT_PORT";
+const API_PORT_ENV: &str = "TORRENT_API_PORT";
 const BUILT_IN_TORRENT_PREFIX: &str = "built_in_torrent.";
 
 /// The VPN form's fields, in the settings-file allowlist order.
@@ -51,22 +51,22 @@ pub enum VpnField {
 }
 
 impl VpnField {
-    /// The `MYDIA_VPN_*` variable that sets this field (`Schema.Vpn.env_vars/0`).
+    /// The `VPN_*` variable that sets this field (`Schema.Vpn.env_vars/0`).
     pub fn env_var(self) -> &'static str {
         match self {
-            Self::Provider => "MYDIA_VPN_SERVICE_PROVIDER",
-            Self::Type => "MYDIA_VPN_VPN_TYPE",
-            Self::OpenvpnUser => "MYDIA_VPN_OPENVPN_USER",
-            Self::OpenvpnPassword => "MYDIA_VPN_OPENVPN_PASSWORD",
-            Self::WireguardPrivateKey => "MYDIA_VPN_WIREGUARD_PRIVATE_KEY",
-            Self::WireguardAddresses => "MYDIA_VPN_WIREGUARD_ADDRESSES",
-            Self::ServerCountries => "MYDIA_VPN_SERVER_COUNTRIES",
-            Self::ServerRegions => "MYDIA_VPN_SERVER_REGIONS",
-            Self::ServerCities => "MYDIA_VPN_SERVER_CITIES",
-            Self::ServerHostnames => "MYDIA_VPN_SERVER_HOSTNAMES",
-            Self::PortForwarding => "MYDIA_VPN_VPN_PORT_FORWARDING",
-            Self::ControlPort => "MYDIA_VPN_CONTROL_PORT",
-            Self::ProxyPort => "MYDIA_VPN_PROXY_PORT",
+            Self::Provider => "VPN_SERVICE_PROVIDER",
+            Self::Type => "VPN_TYPE",
+            Self::OpenvpnUser => "VPN_OPENVPN_USER",
+            Self::OpenvpnPassword => "VPN_OPENVPN_PASSWORD",
+            Self::WireguardPrivateKey => "VPN_WIREGUARD_PRIVATE_KEY",
+            Self::WireguardAddresses => "VPN_WIREGUARD_ADDRESSES",
+            Self::ServerCountries => "VPN_SERVER_COUNTRIES",
+            Self::ServerRegions => "VPN_SERVER_REGIONS",
+            Self::ServerCities => "VPN_SERVER_CITIES",
+            Self::ServerHostnames => "VPN_SERVER_HOSTNAMES",
+            Self::PortForwarding => "VPN_PORT_FORWARDING",
+            Self::ControlPort => "VPN_CONTROL_PORT",
+            Self::ProxyPort => "VPN_PROXY_PORT",
         }
     }
     /// The gluetun key for a field (`SettingsFile.@fields`).
@@ -90,22 +90,22 @@ impl VpnField {
 }
 
 /// Every field this slice's schema covers (including `enabled`, which shares
-/// `MYDIA_VPN_SERVICE_PROVIDER`).
+/// `VPN_SERVICE_PROVIDER`).
 pub fn all_env_vars() -> Vec<&'static str> {
     let mut vars: Vec<&'static str> = vec![
-        "MYDIA_VPN_SERVICE_PROVIDER",
-        "MYDIA_VPN_VPN_TYPE",
-        "MYDIA_VPN_OPENVPN_USER",
-        "MYDIA_VPN_OPENVPN_PASSWORD",
-        "MYDIA_VPN_WIREGUARD_PRIVATE_KEY",
-        "MYDIA_VPN_WIREGUARD_ADDRESSES",
-        "MYDIA_VPN_SERVER_COUNTRIES",
-        "MYDIA_VPN_SERVER_REGIONS",
-        "MYDIA_VPN_SERVER_CITIES",
-        "MYDIA_VPN_SERVER_HOSTNAMES",
-        "MYDIA_VPN_VPN_PORT_FORWARDING",
-        "MYDIA_VPN_CONTROL_PORT",
-        "MYDIA_VPN_PROXY_PORT",
+        "VPN_SERVICE_PROVIDER",
+        "VPN_TYPE",
+        "VPN_OPENVPN_USER",
+        "VPN_OPENVPN_PASSWORD",
+        "VPN_WIREGUARD_PRIVATE_KEY",
+        "VPN_WIREGUARD_ADDRESSES",
+        "VPN_SERVER_COUNTRIES",
+        "VPN_SERVER_REGIONS",
+        "VPN_SERVER_CITIES",
+        "VPN_SERVER_HOSTNAMES",
+        "VPN_PORT_FORWARDING",
+        "VPN_CONTROL_PORT",
+        "VPN_PROXY_PORT",
     ];
     vars.sort_unstable();
     vars.dedup();
@@ -289,7 +289,7 @@ impl VpnConfig {
             .or_else(|| built_in_int(config, "api_port", API_PORT_ENV))
             .filter(|port| *port > 0)
             .unwrap_or(DEFAULT_API_PORT);
-        let interface = match present(env.get("MYDIA_VPN_VPN_INTERFACE").map(String::as_str)) {
+        let interface = match present(env.get("VPN_INTERFACE").map(String::as_str)) {
             Some(interface) => interface,
             None => {
                 if section.r#type.as_deref() == Some("wireguard") {
@@ -448,33 +448,39 @@ fn present(value: Option<&str>) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// `MYDIA_VPN_*` variables the section has no field for, sorted.
+/// `VPN_*` variables the section has no field for, under the names the user set,
+/// sorted.
 fn env_vpn_names(env: &HashMap<String, String>) -> Vec<String> {
     let covered = all_env_vars();
     let mut names: Vec<String> = env
         .iter()
         .filter(|(name, value)| {
-            name.starts_with("MYDIA_VPN_")
+            name.starts_with("VPN_")
                 && !covered.iter().any(|covered| covered == name)
                 && present(Some(value.as_str())).is_some()
         })
-        .map(|(name, _)| name.clone())
+        .map(|(name, _)| mydia_config::supplied_name(env, name).to_owned())
         .collect();
     names.sort();
     names
+}
+
+fn reserved(env: &HashMap<String, String>, name: &str) -> VpnWarning {
+    VpnWarning::ReservedVariable(mydia_config::supplied_name(env, name).to_owned())
 }
 
 /// Reserved-variable warnings (`Config.reserved_warnings/1`).
 fn reserved_warnings(env: &HashMap<String, String>) -> Vec<VpnWarning> {
     let mut warnings = Vec::new();
     for name in RESERVED {
-        if env.contains_key(&format!("MYDIA_VPN_{name}")) {
-            warnings.push(VpnWarning::ReservedVariable((*name).to_owned()));
+        let variable = format!("VPN_{name}");
+        if env.contains_key(&variable) {
+            warnings.push(reserved(env, &variable));
         }
     }
     let mut prefixed: BTreeSet<String> = BTreeSet::new();
     for key in env.keys() {
-        let Some(name) = key.strip_prefix("MYDIA_VPN_") else {
+        let Some(name) = key.strip_prefix("VPN_") else {
             continue;
         };
         if RESERVED.contains(&name)
@@ -485,9 +491,9 @@ fn reserved_warnings(env: &HashMap<String, String>) -> Vec<VpnWarning> {
         {
             continue;
         }
-        prefixed.insert(name.to_owned());
+        prefixed.insert(key.clone());
     }
-    warnings.extend(prefixed.into_iter().map(VpnWarning::ReservedVariable));
+    warnings.extend(prefixed.iter().map(|name| reserved(env, name)));
     warnings
 }
 
@@ -535,13 +541,13 @@ mod tests {
         assert_eq!(vpn.control_url(), "http://127.0.0.1:47800");
 
         let cfg = config(&[
-            ("MYDIA_VPN_SERVICE_PROVIDER", "ProtonVPN"),
-            ("MYDIA_VPN_VPN_TYPE", "WireGuard"),
-            ("MYDIA_VPN_CONTROL_PORT", "50000"),
-            ("MYDIA_TORRENT_PORT", "6881"),
-            ("MYDIA_TORRENT_API_PORT", "4000"),
-            ("MYDIA_TORRENT_THROUGH_VPN", "false"),
-            ("MYDIA_VPN_VPN_INTERFACE", "tun5"),
+            ("VPN_SERVICE_PROVIDER", "ProtonVPN"),
+            ("VPN_TYPE", "WireGuard"),
+            ("VPN_CONTROL_PORT", "50000"),
+            ("TORRENT_PORT", "6881"),
+            ("TORRENT_API_PORT", "4000"),
+            ("TORRENT_THROUGH_VPN", "false"),
+            ("VPN_INTERFACE", "tun5"),
         ])
         .await;
         let vpn = VpnConfig::from_config(&cfg, ConfigOptions::default());
@@ -554,7 +560,7 @@ mod tests {
         assert_eq!(vpn.control_port, 50_000);
         assert_eq!(vpn.api_port, 4_000);
 
-        let cfg = config(&[("MYDIA_VPN_VPN_TYPE", "wireguard")]).await;
+        let cfg = config(&[("VPN_TYPE", "wireguard")]).await;
         assert_eq!(
             VpnConfig::from_config(&cfg, ConfigOptions::default()).interface,
             "wg0"
@@ -564,31 +570,50 @@ mod tests {
     #[tokio::test]
     async fn env_names_reserved_warnings_and_moved_keys() {
         let cfg = config(&[
-            ("MYDIA_VPN_SERVER_NAMES", "x"),
-            ("MYDIA_VPN_OPENVPN_USER", "u"),
-            ("MYDIA_VPN_BLANK_ONE", " "),
+            ("VPN_SERVER_NAMES", "x"),
+            ("VPN_OPENVPN_USER", "u"),
+            ("VPN_BLANK_ONE", " "),
         ])
         .await;
         let vpn = VpnConfig::from_config(&cfg, ConfigOptions::default());
-        assert_eq!(vpn.env_vpn_names, ["MYDIA_VPN_SERVER_NAMES"]);
+        assert_eq!(vpn.env_vpn_names, ["VPN_SERVER_NAMES"]);
+
+        // As the loaded environment holds deprecated names.
+        let cfg = config(&[
+            ("MYDIA_VPN_TZ", "UTC"),
+            ("VPN_TZ", "UTC"),
+            ("MYDIA_VPN_HTTPPROXY_USER", "me"),
+            ("VPN_HTTPPROXY_USER", "me"),
+        ])
+        .await;
+        let vpn = VpnConfig::from_config(&cfg, ConfigOptions::default());
+        assert!(vpn.env_vpn_names.contains(&"MYDIA_VPN_TZ".to_owned()));
+        assert_eq!(
+            vpn.warnings,
+            [VpnWarning::ReservedVariable(
+                "MYDIA_VPN_HTTPPROXY_USER".to_owned()
+            )]
+        );
 
         let cfg = config(&[
-            ("MYDIA_VPN_DNS_SERVER", "off"),
-            ("MYDIA_VPN_FIREWALL_OUTBOUND_SUBNETS", "0.0.0.0/0"),
-            ("MYDIA_VPN_HTTPPROXY_USER", "me"),
-            ("MYDIA_VPN_FIREWALLX", "kept"),
-            ("MYDIA_VPN_FIREWALL_VPN_INPUT_PORTS", "51413"),
+            ("VPN_DNS_SERVER", "off"),
+            ("VPN_FIREWALL_OUTBOUND_SUBNETS", "0.0.0.0/0"),
+            ("VPN_HTTPPROXY_USER", "me"),
+            ("VPN_FIREWALLX", "kept"),
+            ("VPN_FIREWALL_VPN_INPUT_PORTS", "51413"),
         ])
         .await;
         let warnings = VpnConfig::from_config(&cfg, ConfigOptions::default()).warnings;
-        assert!(warnings.contains(&VpnWarning::ReservedVariable("DNS_SERVER".to_owned())));
+        assert!(warnings.contains(&VpnWarning::ReservedVariable("VPN_DNS_SERVER".to_owned())));
         assert!(warnings.contains(&VpnWarning::ReservedVariable(
-            "FIREWALL_OUTBOUND_SUBNETS".to_owned()
+            "VPN_FIREWALL_OUTBOUND_SUBNETS".to_owned()
         )));
-        assert!(warnings.contains(&VpnWarning::ReservedVariable("HTTPPROXY_USER".to_owned())));
-        assert!(!warnings.contains(&VpnWarning::ReservedVariable("FIREWALLX".to_owned())));
+        assert!(warnings.contains(&VpnWarning::ReservedVariable(
+            "VPN_HTTPPROXY_USER".to_owned()
+        )));
+        assert!(!warnings.contains(&VpnWarning::ReservedVariable("VPN_FIREWALLX".to_owned())));
         assert!(!warnings.contains(&VpnWarning::ReservedVariable(
-            "FIREWALL_VPN_INPUT_PORTS".to_owned()
+            "VPN_FIREWALL_VPN_INPUT_PORTS".to_owned()
         )));
 
         let vpn = VpnConfig::from_config(
@@ -616,7 +641,7 @@ mod tests {
         let mut warned = on.clone();
         warned
             .warnings
-            .push(VpnWarning::ReservedVariable("DNS_SERVER".to_owned()));
+            .push(VpnWarning::ReservedVariable("VPN_DNS_SERVER".to_owned()));
         assert_eq!(on.restart_key(), warned.restart_key());
         let mut different = on.clone();
         different.provider = Some("pia".to_owned());

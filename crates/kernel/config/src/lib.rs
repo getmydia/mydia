@@ -7,6 +7,7 @@
 mod auth;
 mod data_root;
 mod database;
+mod env_names;
 mod handle;
 mod overlay;
 mod registry;
@@ -26,6 +27,7 @@ pub use data_root::{
     GeneratedMediaBase, data_root, ensure_data_root, generated_media_base, set_boot_data_root,
 };
 pub use database::{DatabaseConfig, POSTGRES_POOL_SIZE, SQLITE_POOL_SIZE};
+pub use env_names::{add_current_names, prefixed_env_in_use, supplied_name};
 pub use handle::ConfigHandle;
 pub use registry::{Resolved, SettingDef, SettingKind, SettingsRegistry, Source, parse_value};
 pub use sections::{
@@ -56,12 +58,15 @@ pub enum ConfigError {
 #[derive(Debug, Clone)]
 pub struct LoadOptions {
     pub config_file: PathBuf,
+    /// Variables by their current name. [`Default`] also resolves the
+    /// deprecated `MYDIA_` names ([`add_current_names`]).
     pub env: HashMap<String, String>,
 }
 
 impl Default for LoadOptions {
     fn default() -> Self {
-        let env: HashMap<String, String> = std::env::vars().collect();
+        let mut env: HashMap<String, String> = std::env::vars().collect();
+        add_current_names(&mut env);
         Self {
             config_file: default_config_file(&env),
             env,
@@ -69,12 +74,12 @@ impl Default for LoadOptions {
     }
 }
 
-/// The config file read when no `--config` names one: `MYDIA_CONFIG_FILE`
+/// The config file read when no `--config` names one: `CONFIG_FILE`
 /// (the Docker image sets `/config/config.yml`), else `config/config.yml` in
 /// the working directory. The latter is also read while the former does not
 /// exist, for containers that mount their file at `/app/config/config.yml`.
 pub fn default_config_file<S: BuildHasher>(env: &HashMap<String, String, S>) -> PathBuf {
-    let named = env.get("MYDIA_CONFIG_FILE").filter(|path| !path.is_empty());
+    let named = env.get("CONFIG_FILE").filter(|path| !path.is_empty());
     select_config_file(named.map(Path::new), Path::new("config/config.yml"))
 }
 
@@ -247,7 +252,7 @@ impl Config {
     }
 
     /// The server data root for this configuration's environment
-    /// ([`data_root`]): `MYDIA_DATA_DIR`, else the per-OS default.
+    /// ([`data_root`]): `DATA_DIR`, else the per-OS default.
     pub fn data_root(&self) -> PathBuf {
         data_root(&self.layers.env)
     }
@@ -261,6 +266,12 @@ impl Config {
     /// loaded with, if set (empty values included).
     pub fn env_value(&self, name: &str) -> Option<&str> {
         self.layers.env.get(name).map(String::as_str)
+    }
+
+    /// The name the user set `name` under: its deprecated `MYDIA_` name when
+    /// that one supplies the value, else `name`.
+    pub fn env_name_in_use(&self, name: &'static str) -> &'static str {
+        env_names::name_in_use(&self.layers.env, name)
     }
 
     /// Stored `config_settings` rows whose key starts with `prefix`, sorted by
@@ -733,7 +744,7 @@ mod overlay_tests {
     #[test]
     fn data_root_reads_the_loaded_environment() {
         let config = Config {
-            layers: layers(&[], &[("MYDIA_DATA_DIR", "/srv/mydia")]),
+            layers: layers(&[], &[("DATA_DIR", "/srv/mydia")]),
             warned: Arc::default(),
         };
         assert_eq!(config.data_root(), PathBuf::from("/srv/mydia"));

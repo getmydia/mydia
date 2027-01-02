@@ -74,11 +74,11 @@ fn defaults_match_elixir() {
 fn config_file_comes_from_the_environment() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("config.yml");
-    let named = env(&[("MYDIA_CONFIG_FILE", path.to_str().unwrap())]);
+    let named = env(&[("CONFIG_FILE", path.to_str().unwrap())]);
     std::fs::write(&path, "").unwrap();
     assert_eq!(default_config_file(&named), path);
 
-    for unset in [env(&[]), env(&[("MYDIA_CONFIG_FILE", "")])] {
+    for unset in [env(&[]), env(&[("CONFIG_FILE", "")])] {
         assert_eq!(
             default_config_file(&unset),
             PathBuf::from("config/config.yml")
@@ -416,7 +416,7 @@ fn sqlite_default_follows_the_platform_data_root_on_macos_and_windows() {
 fn sqlite_default_uses_mydia_data_dir_on_macos_and_windows() {
     let dir = tempfile::tempdir().unwrap();
     let dir_text = dir.path().display().to_string();
-    let (o, _d) = opts(None, &[("MYDIA_DATA_DIR", &dir_text)]);
+    let (o, _d) = opts(None, &[("DATA_DIR", &dir_text)]);
     let b = load_bootstrap(&o).unwrap();
     #[cfg(any(target_os = "macos", windows))]
     assert_eq!(
@@ -435,7 +435,7 @@ fn database_path_and_yaml_path_win_over_the_data_root() {
     let (o, _d) = opts(
         None,
         &[
-            ("MYDIA_DATA_DIR", "/srv/mydia"),
+            ("DATA_DIR", "/srv/mydia"),
             ("DATABASE_PATH", "/config/my.db"),
         ],
     );
@@ -443,7 +443,7 @@ fn database_path_and_yaml_path_win_over_the_data_root() {
 
     let (o, _d) = opts(
         Some("database:\n  path: custom.db\n"),
-        &[("MYDIA_DATA_DIR", "/srv/mydia")],
+        &[("DATA_DIR", "/srv/mydia")],
     );
     assert_eq!(load_bootstrap(&o).unwrap().db.url, "sqlite://custom.db");
 }

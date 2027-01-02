@@ -49,7 +49,10 @@ function offReasonLabel(t: Translate, panel: BuiltInPanelData): string {
     case "rqbit_missing":
       return t("Off: rqbit is not installed on this system, so the built-in client cannot run.");
     case "env":
-      return t("Off: turned off by MYDIA_TORRENT_ENABLED.");
+      return t("Off: turned off by %{variable}.", {
+        variable:
+          panel.fields.find((field) => field.name === "enabled")?.env_var ?? "TORRENT_ENABLED",
+      });
     case "ui":
       return t("Off: turned off in these settings.");
     case "name_taken":

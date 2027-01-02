@@ -644,7 +644,7 @@ async fn banned_info_hash_refuses_automatic_grabs_and_aliases_the_ban() {
 #[tokio::test]
 async fn adapter_config_carries_the_indexers_egress_client() {
     for backend in backends() {
-        let ctx = ctx_with_env(backend, &[("MYDIA_PROXY_URL", "http://proxy.example:8080")]).await;
+        let ctx = ctx_with_env(backend, &[("PROXY_URL", "http://proxy.example:8080")]).await;
         let config = ctx
             .service
             .create_client_config(ClientConfigInput {

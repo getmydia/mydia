@@ -619,7 +619,7 @@ async fn failures_name_the_cause() {
     // A public address, so the request belongs to the proxy, which is local.
     let proxy = closed_port();
     let url = format!("http://user:hush@{proxy}");
-    let bench = Bench::new(&guest, Backend::Sqlite, &[("MYDIA_PROXY_URL", &url)]).await;
+    let bench = Bench::new(&guest, Backend::Sqlite, &[("PROXY_URL", &url)]).await;
     let yaml = linked(LANTERN, &["http://8.8.8.8:8080"]);
     let run = bench.search(&bench.insert(&yaml, json!({})).await).await;
     let Err(IndexerError::ConnectionFailed(message)) = run.result else {
@@ -644,7 +644,7 @@ async fn a_name_that_cannot_be_looked_up_is_named() {
     let proxy = always(200, LANTERN_ROWS).await;
     let url = proxy.base.as_str();
     let block = "download:\n  selectors:\n    - selector: a.torrent\n      attribute: href\n";
-    for vars in [&[][..], &[("MYDIA_PROXY_URL", url)]] {
+    for vars in [&[][..], &[("PROXY_URL", url)]] {
         let bench = Bench::new(&guest, Backend::Sqlite, vars).await;
         // It wants a login that needs a person, and is not at that point.
         for (id, yaml, config) in [
@@ -1552,7 +1552,7 @@ async fn a_failure_inside_a_download_block_names_the_cause() {
         ),
         (
             "http://8.8.8.8:8080",
-            &[("MYDIA_PROXY_URL", proxy_url.as_str())],
+            &[("PROXY_URL", proxy_url.as_str())],
             None,
         ),
     ];
@@ -2279,7 +2279,7 @@ async fn a_listed_http_site_gets_its_form_over_https_only() {
             _ => quill_page(&seen.path, "", &form),
         })
         .await;
-        let vars = [("MYDIA_PROXY_URL", proxy.base.as_str())];
+        let vars = [("PROXY_URL", proxy.base.as_str())];
         let bench = Bench::new(&guest, Backend::Sqlite, &vars).await;
         let model = bench.insert(&linked(QUILL, &[listed]), credentials()).await;
         let run = bench.search(&model).await;
@@ -2331,7 +2331,7 @@ async fn a_login_over_plain_http_is_refused_and_says_so() {
                 path => quill_page(path, "", page),
             })
             .await;
-            let vars = [("MYDIA_PROXY_URL", proxy.base.as_str())];
+            let vars = [("PROXY_URL", proxy.base.as_str())];
             let bench = Bench::new(&guest, backend, &vars).await;
             let yaml = linked(&yaml, &["http://8.8.8.8"]);
             let mut config = credentials();
@@ -2366,7 +2366,7 @@ async fn a_link_over_plain_http_does_not_hide_an_outage_or_a_better_link() {
     let down = || IndexerError::search_failed_status("Server error: HTTP 503", 503);
     for (status, expected) in [(429, limited()), (503, down())] {
         let proxy = always(status, "no").await;
-        let vars = [("MYDIA_PROXY_URL", proxy.base.as_str())];
+        let vars = [("PROXY_URL", proxy.base.as_str())];
         let bench = Bench::new(&guest, Backend::Sqlite, &vars).await;
         let yaml = linked(QUILL, &["http://8.8.8.8"]);
         let model = bench.insert(&yaml, credentials()).await;
@@ -2376,7 +2376,7 @@ async fn a_link_over_plain_http_does_not_hide_an_outage_or_a_better_link() {
 
     // Nobody was there to refuse a login to.
     let proxy_url = format!("http://{}", closed_port());
-    let vars = [("MYDIA_PROXY_URL", proxy_url.as_str())];
+    let vars = [("PROXY_URL", proxy_url.as_str())];
     let bench = Bench::new(&guest, Backend::Sqlite, &vars).await;
     let yaml = linked(QUILL, &["http://8.8.8.8"]);
     let model = bench.insert(&yaml, credentials()).await;
@@ -2388,7 +2388,7 @@ async fn a_link_over_plain_http_does_not_hide_an_outage_or_a_better_link() {
     assert!(text.starts_with("connection through proxy"), "{text}");
 
     let proxy = serve(quill).await;
-    let vars = [("MYDIA_PROXY_URL", proxy.base.as_str())];
+    let vars = [("PROXY_URL", proxy.base.as_str())];
     let bench = Bench::new(&guest, Backend::Sqlite, &vars).await;
     let safe = serve(quill).await;
     let yaml = linked(QUILL, &["http://8.8.8.8", &safe.base]);
@@ -2406,7 +2406,7 @@ async fn a_public_tracker_over_plain_http_is_searched() {
     let with_cookie = |body| (200, vec![("set-cookie".to_owned(), "v=1".to_owned())], body);
     for (page, found) in [(LANTERN_ROWS, true), (NO_MENU, false)] {
         let proxy = serve(move |_| with_cookie(page.as_bytes().to_vec())).await;
-        let vars = [("MYDIA_PROXY_URL", proxy.base.as_str())];
+        let vars = [("PROXY_URL", proxy.base.as_str())];
         let bench = Bench::new(&guest, Backend::Sqlite, &vars).await;
         let yaml = linked(LANTERN, &["http://8.8.8.8"]);
         let run = bench.search(&bench.insert(&yaml, json!({})).await).await;
@@ -2422,7 +2422,7 @@ async fn a_grab_over_plain_http_says_what_was_missing() {
     let thanks = "  before:\n    path: thanks.php\n    method: post\n    inputs: {id: \"201\"}\n";
     for (case, status) in [("", 200), ("", 403), (picks, 200), (thanks, 200)] {
         let proxy = always(status, LOGGED_OUT).await;
-        let vars = [("MYDIA_PROXY_URL", proxy.base.as_str())];
+        let vars = [("PROXY_URL", proxy.base.as_str())];
         let bench = Bench::new(&guest, Backend::Sqlite, &vars).await;
         let yaml = quill_with_keys(&["http://8.8.8.8"], case);
         let model = bench.insert(&yaml, credentials()).await;

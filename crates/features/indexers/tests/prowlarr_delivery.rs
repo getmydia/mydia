@@ -291,7 +291,7 @@ async fn a_failure_is_told_in_plain_words() {
     let refusing_proxy = serve_raw(b"HTTP/1.1 403 Forbidden\r\n\r\n".to_vec(), false).await;
     let missing_proxy = refused_url();
     let proxied = async |proxy: &str| {
-        let env = test_env(Backend::Sqlite, &[("MYDIA_PROXY_URL", proxy)], "").await;
+        let env = test_env(Backend::Sqlite, &[("PROXY_URL", proxy)], "").await;
         Client::new(&env.config.current())
     };
     let site = "https://files.example.invalid/engine.gz".to_owned();

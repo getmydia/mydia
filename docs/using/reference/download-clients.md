@@ -56,7 +56,7 @@ container after adding them.
 
 Some providers need files or keys the form cannot take, such as a client
 certificate. The form lists the variables to set for those, named
-`MYDIA_VPN_<NAME>` (see
+`VPN_<NAME>` (see
 [Environment Variables](environment-variables.md#built-in-torrent-client)).
 
 Two changes ask you to confirm first: turning the client off while downloads
@@ -70,9 +70,9 @@ applies to new grabs; torrents already running finish where they started.
   (it is in the Docker image) and no download client of any kind is
   configured yet. Once on, it stays on after restarts and after you add
   clients of your own, until you turn it off (in the UI or with
-  `MYDIA_TORRENT_ENABLED=false`). An existing install that already has a
+  `TORRENT_ENABLED=false`). An existing install that already has a
   client, Usenet included, keeps it off until you choose On in the UI or set
-  `MYDIA_TORRENT_ENABLED=true`.
+  `TORRENT_ENABLED=true`.
 - **Reserved name.** The client is listed as "Built-in", and no other client
   may use that name. If an existing client already has it (a database row from
   before the name was reserved, or a `DOWNLOAD_CLIENT_<N>_NAME` of `Built-in`),
@@ -80,13 +80,13 @@ applies to new grabs; torrents already running finish where they started.
   Rename that client, then save the built-in client's settings again or restart.
 - **Download path.** `/media/downloads` by default, so an import can hardlink
   the file when your libraries are in the same `/media` volume. To use another
-  folder, set `MYDIA_TORRENT_DOWNLOAD_PATH`. In a container without a volume
+  folder, set `TORRENT_DOWNLOAD_PATH`. In a container without a volume
   for `/media`, downloads end up in an unnamed Docker volume. Torrent state
   lives in `/config/rqbit`.
 
   Up to 1.0.0 the default was `/data/downloads`. An install that never set a
   path and has that folder keeps using it. To move to the new default, set
-  `MYDIA_TORRENT_DOWNLOAD_PATH=/media/downloads`: torrents you already have stay
+  `TORRENT_DOWNLOAD_PATH=/media/downloads`: torrents you already have stay
   in the old folder, and new ones go to the new one.
 - **Remove After Import.** Under **Seeding** in the client's settings. When it
   is on, an imported torrent is deleted with its files when its seeding limit
@@ -128,7 +128,7 @@ applies to new grabs; torrents already running finish where they started.
   **Admin > System > Settings** and runs without the built-in client. To keep
   torrents on the direct connection while the VPN stays up, turn off **Route
   torrent traffic through the VPN** in the client's settings
-  (`MYDIA_TORRENT_THROUGH_VPN=false`). With torrents through the VPN, the
+  (`TORRENT_THROUGH_VPN=false`). With torrents through the VPN, the
   engine starts once the VPN is up and a leak check passes, and stops when it
   drops; changing any VPN setting runs the same checks again before the engine
   resumes. With torrents on the direct connection, the engine starts without
@@ -179,7 +179,7 @@ pauses when free space drops below the reserve, and an alert on the Downloads
 page and the Clients page says so. It resumes once space frees up.
 
 Set the reserve in gigabytes under Configure in the built-in client's panel, or
-with `MYDIA_TORRENT_MIN_FREE_SPACE_GB`. `0` turns the check off. It applies to
+with `TORRENT_MIN_FREE_SPACE_GB`. `0` turns the check off. It applies to
 the built-in client only, not to other download clients.
 
 ### Set it up with environment variables
@@ -211,11 +211,11 @@ services:
     devices:
       - /dev/net/tun:/dev/net/tun
     environment:
-      MYDIA_VPN_SERVICE_PROVIDER: protonvpn
-      MYDIA_VPN_VPN_TYPE: wireguard
-      MYDIA_VPN_WIREGUARD_PRIVATE_KEY: ${PROTON_WIREGUARD_KEY}
-      MYDIA_VPN_VPN_PORT_FORWARDING: "on"
-      MYDIA_VPN_SERVER_COUNTRIES: Netherlands
+      VPN_SERVICE_PROVIDER: protonvpn
+      VPN_TYPE: wireguard
+      VPN_WIREGUARD_PRIVATE_KEY: ${PROTON_WIREGUARD_KEY}
+      VPN_PORT_FORWARDING: "on"
+      VPN_SERVER_COUNTRIES: Netherlands
 ```
 
 Private Internet Access with OpenVPN:
@@ -232,10 +232,10 @@ services:
     devices:
       - /dev/net/tun:/dev/net/tun
     environment:
-      MYDIA_VPN_SERVICE_PROVIDER: pia
-      MYDIA_VPN_OPENVPN_USER: ${PIA_USER}
-      MYDIA_VPN_OPENVPN_PASSWORD: ${PIA_PASSWORD}
-      MYDIA_VPN_SERVER_REGIONS: Netherlands
+      VPN_SERVICE_PROVIDER: pia
+      VPN_OPENVPN_USER: ${PIA_USER}
+      VPN_OPENVPN_PASSWORD: ${PIA_PASSWORD}
+      VPN_SERVER_REGIONS: Netherlands
 ```
 
 `pia` is short for gluetun's `private internet access`. Either value works.

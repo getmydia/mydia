@@ -1,6 +1,6 @@
 //! Prometheus scrape endpoint (`Mydia.Metrics` and `MydiaWeb.MetricsController`).
 //!
-//! Off unless `MYDIA_METRICS_ENABLED` is exactly `true`, `1`, `yes` or `on`
+//! Off unless `METRICS_ENABLED` is exactly `true`, `1`, `yes` or `on`
 //! (untrimmed and case-sensitive, as `config/runtime.exs`) and
 //! `MYDIA_CLI_MODE` is not exactly `"true"`.
 
@@ -46,8 +46,8 @@ pub fn is_enabled(config: &Config) -> bool {
         return false;
     }
     config
-        .env_with_prefix("MYDIA_METRICS_ENABLED")
-        .get("MYDIA_METRICS_ENABLED")
+        .env_with_prefix("METRICS_ENABLED")
+        .get("METRICS_ENABLED")
         .is_some_and(|v| matches!(v.as_str(), "true" | "1" | "yes" | "on"))
 }
 

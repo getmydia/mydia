@@ -199,13 +199,10 @@ async fn metrics_disabled_returns_404() {
         .unwrap();
     assert_eq!(res.status(), StatusCode::NOT_FOUND);
 
-    // CLI mode disables metrics even when MYDIA_METRICS_ENABLED=true.
+    // CLI mode disables metrics even when METRICS_ENABLED=true.
     let (router_cli, _) = make_router(
         &test_db,
-        &[
-            ("MYDIA_METRICS_ENABLED", "true"),
-            ("MYDIA_CLI_MODE", "true"),
-        ],
+        &[("METRICS_ENABLED", "true"), ("MYDIA_CLI_MODE", "true")],
     )
     .await;
     let res_cli = router_cli
@@ -228,11 +225,11 @@ async fn metrics_status(test_db: &TestDb, env: &[(&str, &str)]) -> StatusCode {
 async fn metrics_enabled_matches_elixir_exact_env_strings() {
     let test_db = TestDb::migrated(mydia_db::Backend::Sqlite).await;
 
-    // Elixir's `System.get_env("MYDIA_METRICS_ENABLED") in ~w(true 1 yes on)`:
+    // Elixir's `System.get_env("METRICS_ENABLED") in ~w(true 1 yes on)`:
     // exact, untrimmed and case-sensitive.
     for value in ["true", "1", "yes", "on"] {
         assert_eq!(
-            metrics_status(&test_db, &[("MYDIA_METRICS_ENABLED", value)]).await,
+            metrics_status(&test_db, &[("METRICS_ENABLED", value)]).await,
             StatusCode::OK,
             "{value:?}"
         );
@@ -242,7 +239,7 @@ async fn metrics_enabled_matches_elixir_exact_env_strings() {
         "off", "yes!",
     ] {
         assert_eq!(
-            metrics_status(&test_db, &[("MYDIA_METRICS_ENABLED", value)]).await,
+            metrics_status(&test_db, &[("METRICS_ENABLED", value)]).await,
             StatusCode::NOT_FOUND,
             "{value:?}"
         );
@@ -253,7 +250,7 @@ async fn metrics_enabled_matches_elixir_exact_env_strings() {
         assert_eq!(
             metrics_status(
                 &test_db,
-                &[("MYDIA_METRICS_ENABLED", "true"), ("MYDIA_CLI_MODE", cli)]
+                &[("METRICS_ENABLED", "true"), ("MYDIA_CLI_MODE", cli)]
             )
             .await,
             StatusCode::OK,
@@ -263,10 +260,7 @@ async fn metrics_enabled_matches_elixir_exact_env_strings() {
     assert_eq!(
         metrics_status(
             &test_db,
-            &[
-                ("MYDIA_METRICS_ENABLED", "true"),
-                ("MYDIA_CLI_MODE", "true")
-            ]
+            &[("METRICS_ENABLED", "true"), ("MYDIA_CLI_MODE", "true")]
         )
         .await,
         StatusCode::NOT_FOUND
@@ -277,7 +271,7 @@ async fn metrics_enabled_matches_elixir_exact_env_strings() {
 async fn metrics_enabled_exports_prometheus_text_on_both_backends() {
     for backend in backends() {
         let test_db = TestDb::migrated(backend).await;
-        let (router, jobs) = make_router(&test_db, &[("MYDIA_METRICS_ENABLED", "true")]).await;
+        let (router, jobs) = make_router(&test_db, &[("METRICS_ENABLED", "true")]).await;
 
         let def = WorkerDef::new("Mydia.Jobs.EventCleanup").queue("maintenance");
         jobs.insert(def.new_job(json!({}))).await.unwrap();
@@ -322,7 +316,7 @@ async fn metrics_enabled_exports_prometheus_text_on_both_backends() {
 async fn metrics_exports_oban_job_duration_and_failures_like_elixir() {
     for backend in backends() {
         let test_db = TestDb::migrated(backend).await;
-        let (router, jobs, events) = make_app(&test_db, &[("MYDIA_METRICS_ENABLED", "true")]).await;
+        let (router, jobs, events) = make_app(&test_db, &[("METRICS_ENABLED", "true")]).await;
 
         let ok_def = WorkerDef::new("Mydia.Jobs.MetricsOk")
             .queue("default")

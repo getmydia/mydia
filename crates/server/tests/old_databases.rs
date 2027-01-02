@@ -390,9 +390,9 @@ async fn serves(release: &'static str, backend: Backend) {
     let data = tempfile::tempdir().unwrap();
     let (proxy, asked) = refusing_proxy().await;
     let env = [
-        ("MYDIA_DATA_DIR", data.path().to_str().unwrap()),
+        ("DATA_DIR", data.path().to_str().unwrap()),
         ("METADATA_RELAY_URL", &fake_relay().await),
-        ("MYDIA_PROXY_URL", &proxy),
+        ("PROXY_URL", &proxy),
     ];
     let (server, stop) = start_with(&db, &env).await;
     let admin = Admin::sign_in(&server, release).await;
@@ -462,7 +462,7 @@ async fn lists_the_subtitles_elixir_stored_with_the_player_off() {
         )
         .await;
         let data = tempfile::tempdir().unwrap();
-        let env = [("MYDIA_DATA_DIR", data.path().to_str().unwrap())];
+        let env = [("DATA_DIR", data.path().to_str().unwrap())];
         let (server, stop) = start_with(&db, &env).await;
         let admin = Admin::sign_in(&server, "0.20.0").await;
         for player in [true, false] {
@@ -522,7 +522,7 @@ async fn keeps_the_torrents_elixir_imported() {
         );
         execute(&db, &imported).await;
         let data = tempfile::tempdir().unwrap();
-        let env = [("MYDIA_DATA_DIR", data.path().to_str().unwrap())];
+        let env = [("DATA_DIR", data.path().to_str().unwrap())];
         let (server, stop) = start_with(&db, &env).await;
         let (port, removed) = fake_transmission().await;
         let admin = Admin::sign_in(&server, "0.20.0").await;

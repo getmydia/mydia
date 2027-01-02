@@ -5,7 +5,7 @@
 //! seen by the next scan as new and restored. By default the trash is a
 //! `.mydia-trash` directory beside the library root when that is on the same
 //! filesystem (an atomic rename), else inside the library root (the scanner
-//! skips it). `MYDIA_TRASH_DIR` collects every local library's trash in one
+//! skips it). `TRASH_DIR` collects every local library's trash in one
 //! directory. An S3 library trashes inside its own bucket at
 //! `<library prefix>.mydia-trash/<media_file_id>/<basename>`. Each file gets
 //! its own container `<root>/<media_file_id>/<basename>`.

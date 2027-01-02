@@ -334,7 +334,7 @@ mod tests {
     async fn a_field_an_environment_variable_sets_is_not_blamed() {
         // The type is locked by the environment to something the provider
         // does not offer: saving the provider is not refused for it.
-        let env = [("MYDIA_VPN_VPN_TYPE", "wireguard")];
+        let env = [("VPN_TYPE", "wireguard")];
         assert_eq!(check(&env, &[], "vpn.provider", "expressvpn").await, Ok(()));
     }
 

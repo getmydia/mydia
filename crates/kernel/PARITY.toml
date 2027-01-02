@@ -39,7 +39,7 @@ evidence = [
     "mydia-server::logging::tests::log_filter_follows_log_level_and_rust_log",
     "mydia-server::logging::tests::mydia_debug_turns_on_debug_logging",
 ]
-notes = "Select debug/info/warning/error, default info, LOG_LEVEL env. The portable binary's tracing filter follows LOG_LEVEL at boot like runtime.exs maps it to Logger (warning becomes tracing warn; RUST_LOG, when set, keeps precedence), and MYDIA_DEBUG=true turns on debug logging as in config/dev.exs and Mydia.Logger.debug_mode?."
+notes = "Select debug/info/warning/error, default info, LOG_LEVEL env. The portable binary's tracing filter follows LOG_LEVEL at boot like runtime.exs maps it to Logger (warning becomes tracing warn; RUST_LOG, when set, keeps precedence), and without a LOG_LEVEL the deprecated MYDIA_DEBUG=true turns on debug logging as in config/dev.exs and Mydia.Logger.debug_mode? (deliberate deviation: there it beat LOG_LEVEL)."
 
 [[entry]]
 id = "config:oban.max_age_days"
@@ -69,7 +69,7 @@ evidence = [
     "mydia-net::integration::client::proxy_rules_bypass_and_category_switch",
     "mydia-server::features::tests::registers_every_phase_1_setting",
 ]
-notes = "proxy.bypass (MYDIA_PROXY_BYPASS) wins over NO_PROXY/no_proxy; comma-separated domain/IP/CIDR entries use Mydia.Net.Proxy.Bypass and loopback/private/single-label hosts always go direct."
+notes = "proxy.bypass (PROXY_BYPASS) wins over NO_PROXY/no_proxy; comma-separated domain/IP/CIDR entries use Mydia.Net.Proxy.Bypass and loopback/private/single-label hosts always go direct."
 
 [[entry]]
 id = "config:proxy.indexers"
@@ -80,7 +80,7 @@ evidence = [
     "mydia-net::integration::client::proxy_categories_route_independently",
     "mydia-server::features::tests::registers_every_phase_1_setting",
 ]
-notes = "Boolean proxy.indexers (MYDIA_PROXY_INDEXERS, default true; yes/on/no/off env forms like ProxyEnv). Indexer adapters, definitions and search use the indexers egress category; TorrentHash URL fetches also use the indexer client attached to download adapters (`AdapterConfig::indexer_client`)."
+notes = "Boolean proxy.indexers (PROXY_INDEXERS, default true; yes/on/no/off env forms like ProxyEnv). Indexer adapters, definitions and search use the indexers egress category; TorrentHash URL fetches also use the indexer client attached to download adapters (`AdapterConfig::indexer_client`)."
 
 [[entry]]
 id = "config:proxy.metadata"
@@ -91,7 +91,7 @@ evidence = [
     "mydia-net::integration::client::proxy_categories_route_independently",
     "mydia-server::features::tests::registers_every_phase_1_setting",
 ]
-notes = "Boolean proxy.metadata (MYDIA_PROXY_METADATA, default true). The metadata service and subtitle provider clients select the metadata egress category."
+notes = "Boolean proxy.metadata (PROXY_METADATA, default true). The metadata service and subtitle provider clients select the metadata egress category."
 
 [[entry]]
 id = "config:proxy.other"
@@ -105,7 +105,7 @@ evidence = [
     "mydia-plugins::integration::net_gate::plugin_request_refuses_when_the_vpn_proxy_is_down",
     "mydia-server::features::tests::registers_every_phase_1_setting",
 ]
-notes = "Boolean proxy.other (MYDIA_PROXY_OTHER, default true) switches the generic/untagged egress category off. Plugin egress (the SSRF gate's allowlisted and approved requests) uses the `other` category: the configured proxy carries them, a pinned private approved endpoint goes direct, and a `proxy.target = vpn` request refuses with `ProxyUnavailable` while the VPN gate is down."
+notes = "Boolean proxy.other (PROXY_OTHER, default true) switches the generic/untagged egress category off. Plugin egress (the SSRF gate's allowlisted and approved requests) uses the `other` category: the configured proxy carries them, a pinned private approved endpoint goes direct, and a `proxy.target = vpn` request refuses with `ProxyUnavailable` while the VPN gate is down."
 
 [[entry]]
 id = "config:proxy.target"
@@ -116,7 +116,7 @@ evidence = [
     "mydia-net::integration::client::proxy_target_vpn_follows_gate_readiness_and_credentials",
     "mydia-server::features::tests::registers_every_phase_1_setting",
 ]
-notes = "Select url/vpn, default url, MYDIA_PROXY_TARGET (trimmed and lowercased like ProxyEnv). target=vpn routes through gluetun's loopback proxy while the VPN gate marks it ready with credentials, with the proxy credentials read at request time; without a configured VPN, while connecting/down/leaking, or without credentials it fails closed with ProxyUnavailable rather than going direct."
+notes = "Select url/vpn, default url, PROXY_TARGET (trimmed and lowercased like ProxyEnv). target=vpn routes through gluetun's loopback proxy while the VPN gate marks it ready with credentials, with the proxy credentials read at request time; without a configured VPN, while connecting/down/leaking, or without credentials it fails closed with ProxyUnavailable rather than going direct."
 
 [[entry]]
 id = "config:proxy.url"
@@ -127,7 +127,7 @@ evidence = [
     "mydia-net::integration::client::proxy_rules_bypass_and_category_switch",
     "mydia-server::features::tests::registers_every_phase_1_setting",
 ]
-notes = "proxy.url (MYDIA_PROXY_URL) wins over HTTPS_PROXY/HTTP_PROXY; http/https URL parsing, basic-auth credentials and per-request proxy routing follow Mydia.Net.Proxy. Deviation: a declared (environment or YAML) URL that is unusable refuses to start, where Elixir logs it and connects directly; an unusable stored one is still logged and ignored."
+notes = "proxy.url (PROXY_URL) wins over HTTPS_PROXY/HTTP_PROXY; http/https URL parsing, basic-auth credentials and per-request proxy routing follow Mydia.Net.Proxy. Deviation: a declared (environment or YAML) URL that is unusable refuses to start, where Elixir logs it and connects directly; an unusable stored one is still logged and ignored."
 
 [[entry]]
 id = "config:server.guardian_secret_key"

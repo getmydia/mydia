@@ -1,7 +1,7 @@
 //! The per-OS data root: the one directory the server keeps its runtime
 //! state under, resolved from the environment map before any database exists.
 //!
-//! `MYDIA_DATA_DIR` wins when non-empty. Otherwise the default is
+//! `DATA_DIR` wins when non-empty. Otherwise the default is
 //! `$HOME/Library/Application Support/mydia` on macOS and
 //! `%ProgramData%\mydia` on Windows; Linux (and any platform whose variable
 //! is missing or empty) falls back to `priv/data`, the Elixir value Docker
@@ -14,7 +14,7 @@ use std::sync::OnceLock;
 
 /// The data root for `env`:
 ///
-/// 1. `MYDIA_DATA_DIR`, when non-empty;
+/// 1. `DATA_DIR`, when non-empty;
 /// 2. macOS: `$HOME/Library/Application Support/mydia`;
 /// 3. Windows: `%ProgramData%\mydia`;
 /// 4. `priv/data` (Linux, and when a platform variable is missing or empty).
@@ -22,7 +22,7 @@ use std::sync::OnceLock;
 /// Windows environment lookups are case-insensitive; elsewhere only the exact
 /// variable names are read.
 pub fn data_root<S: BuildHasher>(env: &HashMap<String, String, S>) -> PathBuf {
-    if let Some(dir) = var(env, "MYDIA_DATA_DIR").filter(|v| !v.is_empty()) {
+    if let Some(dir) = var(env, "DATA_DIR").filter(|v| !v.is_empty()) {
         return PathBuf::from(dir);
     }
     platform_data_root(env)
@@ -48,23 +48,24 @@ pub fn set_boot_data_root(root: &Path) {
 }
 
 /// The generated-media base (`GeneratedMedia.base_path/0`), holding covers,
-/// sprites, hosted posters and avatars: `MYDIA_GENERATED_DIR` when non-empty;
+/// sprites, hosted posters and avatars: `GENERATED_DIR` when non-empty;
 /// otherwise Elixir's development default, `priv/generated`, in debug builds
 /// and its production value, `/data/generated`, in release builds on Linux
 /// where `/data` exists, as it does in the container. An install outside it
 /// (the downloadable binaries) cannot create `/data` and uses
 /// `<data root>/generated`.
 pub fn generated_media_base() -> PathBuf {
-    if let Some(dir) = std::env::var_os("MYDIA_GENERATED_DIR").filter(|dir| !dir.is_empty()) {
+    if let Some(dir) = crate::env_names::process_var("GENERATED_DIR") {
         return PathBuf::from(dir);
     }
     if cfg!(debug_assertions) {
         return PathBuf::from("priv/generated");
     }
     let root = BOOT_ROOT.get().cloned().unwrap_or_else(|| {
-        let env: HashMap<String, String> = std::env::vars_os()
+        let mut env: HashMap<String, String> = std::env::vars_os()
             .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)))
             .collect();
+        crate::add_current_names(&mut env);
         data_root(&env)
     });
     release_media_base(CONTAINER_DATA.map(Path::new), &root)
@@ -145,7 +146,7 @@ mod tests {
     #[test]
     fn mydia_data_dir_wins() {
         let e = env(&[
-            ("MYDIA_DATA_DIR", "/srv/mydia"),
+            ("DATA_DIR", "/srv/mydia"),
             ("HOME", "/Users/me"),
             ("ProgramData", r"C:\ProgramData"),
         ]);
@@ -180,7 +181,7 @@ mod tests {
     #[test]
     fn empty_override_is_ignored() {
         let with_empty = env(&[
-            ("MYDIA_DATA_DIR", ""),
+            ("DATA_DIR", ""),
             ("HOME", "/Users/me"),
             ("ProgramData", r"C:\ProgramData"),
         ]);
@@ -208,8 +209,8 @@ mod tests {
                 "{key}"
             );
         }
-        // `MYDIA_DATA_DIR` is case-insensitive on Windows too.
-        for key in ["MYDIA_DATA_DIR", "mydia_data_dir", "Mydia_Data_Dir"] {
+        // `DATA_DIR` is case-insensitive on Windows too.
+        for key in ["DATA_DIR", "data_dir", "Data_Dir"] {
             assert_eq!(
                 data_root(&env(&[(key, r"D:\mydia")])),
                 PathBuf::from(r"D:\mydia"),
@@ -227,7 +228,7 @@ mod tests {
         );
         // Only the exact override name is read off Windows.
         assert_eq!(
-            data_root(&env(&[("mydia_data_dir", "/srv/mydia")])),
+            data_root(&env(&[("data_dir", "/srv/mydia")])),
             PathBuf::from("priv/data")
         );
     }

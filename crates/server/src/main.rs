@@ -22,7 +22,7 @@ struct Cli {
     /// Path to the YAML config file.
     #[arg(long, global = true)]
     config: Option<PathBuf>,
-    /// Data root for this invocation (sets `MYDIA_DATA_DIR`).
+    /// Data root for this invocation (sets `DATA_DIR`).
     #[arg(long = "data-dir", value_name = "PATH", global = true)]
     data_dir: Option<PathBuf>,
     /// Run as a Windows service (used by the Service Control Manager).
@@ -84,13 +84,13 @@ fn load_options(config: Option<PathBuf>, data_dir: Option<PathBuf>) -> LoadOptio
     if let Some(path) = config {
         opts.config_file = path;
     }
-    // `--data-dir` is the command-line form of `MYDIA_DATA_DIR`; an empty
+    // `--data-dir` is the command-line form of `DATA_DIR`; an empty
     // path is treated as unset, as an empty environment variable is.
     if let Some(path) = data_dir
         && !path.as_os_str().is_empty()
     {
         let value = path.into_os_string().to_string_lossy().into_owned();
-        opts.env.insert("MYDIA_DATA_DIR".to_owned(), value);
+        opts.env.insert("DATA_DIR".to_owned(), value);
     }
     opts
 }
@@ -352,7 +352,7 @@ mod tests {
         assert_eq!(cli.data_dir, Some(PathBuf::from("/srv/mydia")));
         let opts = load_options(cli.config, cli.data_dir);
         assert_eq!(
-            opts.env.get("MYDIA_DATA_DIR").map(String::as_str),
+            opts.env.get("DATA_DIR").map(String::as_str),
             Some("/srv/mydia")
         );
 
@@ -374,15 +374,15 @@ mod tests {
         let opts = load_options(cli.config, cli.data_dir);
         assert_eq!(opts.config_file, PathBuf::from("/etc/mydia.yml"));
         assert_eq!(
-            opts.env.get("MYDIA_DATA_DIR").map(String::as_str),
+            opts.env.get("DATA_DIR").map(String::as_str),
             Some("/srv/mydia")
         );
 
-        // An empty path is ignored, exactly like an empty MYDIA_DATA_DIR.
+        // An empty path is ignored, exactly like an empty DATA_DIR.
         let opts = load_options(None, Some(PathBuf::new()));
         assert_eq!(
-            opts.env.get("MYDIA_DATA_DIR").cloned(),
-            std::env::var("MYDIA_DATA_DIR").ok()
+            opts.env.get("DATA_DIR").cloned(),
+            LoadOptions::default().env.get("DATA_DIR").cloned()
         );
     }
 

@@ -42,6 +42,7 @@ on:
       - 'crates/features/vpn/src/settings_file.rs'
       - 'crates/kernel/config/src/database.rs'
       - 'crates/kernel/config/src/data_root.rs'
+      - 'crates/kernel/config/src/env_names.rs'
       - 'crates/kernel/core/src/paths.rs'
       - 'crates/kernel/media/src/tools.rs'
       - 'crates/server/Cargo.toml'

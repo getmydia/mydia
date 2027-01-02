@@ -131,9 +131,9 @@ async fn vpn_client(port: u16, env: &[(&str, &str)]) -> Client {
     let db = TestDb::migrated(Backend::Sqlite).await;
     let port = port.to_string();
     let env: HashMap<_, _> = [
-        ("MYDIA_PROXY_TARGET", "vpn"),
-        ("MYDIA_VPN_SERVICE_PROVIDER", "mullvad"),
-        ("MYDIA_VPN_PROXY_PORT", &port),
+        ("PROXY_TARGET", "vpn"),
+        ("VPN_SERVICE_PROVIDER", "mullvad"),
+        ("VPN_PROXY_PORT", &port),
     ]
     .iter()
     .chain(env)
@@ -274,13 +274,9 @@ async fn a_request_that_skips_the_vpn_keeps_the_system_resolver() {
     let url = format!("http://127.0.0.1:{port}");
     for client in [
         Client::direct(),
-        vpn_client(port, &[("MYDIA_PROXY_INDEXERS", "false")]).await,
-        vpn_client(port, &[("MYDIA_PROXY_BYPASS", "lantern.invalid")]).await,
-        vpn_client(
-            port,
-            &[("MYDIA_PROXY_TARGET", "url"), ("MYDIA_PROXY_URL", &url)],
-        )
-        .await,
+        vpn_client(port, &[("PROXY_INDEXERS", "false")]).await,
+        vpn_client(port, &[("PROXY_BYPASS", "lantern.invalid")]).await,
+        vpn_client(port, &[("PROXY_TARGET", "url"), ("PROXY_URL", &url)]).await,
     ] {
         let result = resolve(&client, "http://lantern.invalid/").await;
         let Err(GateError::Unresolvable(message)) = &result else {

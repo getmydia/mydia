@@ -75,7 +75,7 @@ pub fn listen_ip<S: BuildHasher>(
 }
 
 /// Variables that kept the Elixir server's names, each with the name that
-/// replaced it. The old names are deprecated, but they are read as before and
+/// replaced it. The ones that only lost a prefix are in `env_names`. The old names are deprecated, but they are read as before and
 /// there is no plan to remove them. The new name wins when both are set.
 const DEPRECATED_ENV: &[(&str, &str)] = &[
     ("SECRET_KEY_BASE", "SECRET_KEY"),
@@ -84,6 +84,7 @@ const DEPRECATED_ENV: &[(&str, &str)] = &[
     ("PHX_IP", "LISTEN_ADDRESS"),
     ("OBAN_POLL_INTERVAL", "JOBS_POLL_INTERVAL"),
     ("OBAN_MAX_AGE_DAYS", "JOBS_MAX_AGE_DAYS"),
+    ("MYDIA_DEBUG", "LOG_LEVEL"),
 ];
 
 /// The deprecated variables that supply a value, each with the name that
@@ -91,11 +92,19 @@ const DEPRECATED_ENV: &[(&str, &str)] = &[
 pub fn deprecated_env_in_use<S: BuildHasher>(
     env: &std::collections::HashMap<String, String, S>,
 ) -> Vec<(&'static str, &'static str)> {
-    let set = |name: &str| env.get(name).is_some_and(|value| !value.is_empty());
+    // Each pair counts a value as set when its reader does: the logging setup
+    // trims, the section loader takes any value that is not empty.
+    let set = |name: &str, trims: bool| {
+        env.get(name)
+            .is_some_and(|value| !(if trims { value.trim() } else { value }).is_empty())
+    };
     DEPRECATED_ENV
         .iter()
         .copied()
-        .filter(|(old, new)| set(old) && !set(new))
+        .filter(|&(old, new)| {
+            let trims = new == "LOG_LEVEL";
+            set(old, trims) && !set(new, trims)
+        })
         .collect()
 }
 
@@ -266,6 +275,16 @@ mod tests {
                 ("URL_HOST", ""),
             ])),
             [("SECRET_KEY_BASE", "SECRET_KEY"), ("PHX_HOST", "URL_HOST")]
+        );
+        // Spaces alone are a value to the section loader, but not to the
+        // logging setup.
+        assert!(
+            deprecated_env_in_use(&env(&[("URL_HOST", " "), ("PHX_HOST", "mydia.example")]))
+                .is_empty()
+        );
+        assert_eq!(
+            deprecated_env_in_use(&env(&[("LOG_LEVEL", " "), ("MYDIA_DEBUG", "true")])),
+            [("MYDIA_DEBUG", "LOG_LEVEL")]
         );
     }
 }

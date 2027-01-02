@@ -16,7 +16,7 @@ use mydia_db::Backend;
 use mydia_downloads::built_in::config::{
     BuiltInConfig, OtherClients, Probe, Section, SeedGoalAction, SeedingTarget, secret_name,
 };
-use mydia_downloads::built_in::status::Warning;
+use mydia_downloads::built_in::status::{SetVariable, Warning};
 use mydia_vpn::VpnConfig;
 use mydia_vpn::config::ConfigOptions;
 
@@ -166,37 +166,33 @@ fn a_taken_name_keeps_a_wanted_client_off_with_a_warning() {
 
 #[tokio::test]
 async fn a_tunneled_client_needs_unprivileged_ports() {
-    let vpn = ("MYDIA_VPN_SERVICE_PROVIDER", "mullvad");
-    let on = ("MYDIA_TORRENT_ENABLED", "true");
+    let vpn = ("VPN_SERVICE_PROVIDER", "mullvad");
+    let on = ("TORRENT_ENABLED", "true");
     let low = |port, api_port| Warning::TunneledLowPort { port, api_port };
 
-    let config = with_env(&[vpn, on, ("MYDIA_TORRENT_PORT", "443")]).await;
+    let config = with_env(&[vpn, on, ("TORRENT_PORT", "443")]).await;
     assert!(!config.enabled);
     assert_eq!(config.warnings, [low(443, 3030)]);
-    let config = with_env(&[vpn, on, ("MYDIA_TORRENT_API_PORT", "80")]).await;
+    let config = with_env(&[vpn, on, ("TORRENT_API_PORT", "80")]).await;
     assert_eq!(config.warnings, [low(51413, 80)]);
 
     let edge = [
         vpn,
         on,
-        ("MYDIA_TORRENT_PORT", "1024"),
-        ("MYDIA_TORRENT_API_PORT", "1024"),
+        ("TORRENT_PORT", "1024"),
+        ("TORRENT_API_PORT", "1024"),
     ];
     assert!(with_env(&edge).await.enabled);
     let direct = [
         vpn,
         on,
-        ("MYDIA_TORRENT_PORT", "443"),
-        ("MYDIA_TORRENT_THROUGH_VPN", "false"),
+        ("TORRENT_PORT", "443"),
+        ("TORRENT_THROUGH_VPN", "false"),
     ];
     let config = with_env(&direct).await;
     assert!(config.enabled && config.warnings.is_empty());
     assert_eq!((config.port, config.tunnel), (443, None));
-    let off = [
-        vpn,
-        ("MYDIA_TORRENT_ENABLED", "false"),
-        ("MYDIA_TORRENT_PORT", "443"),
-    ];
+    let off = [vpn, ("TORRENT_ENABLED", "false"), ("TORRENT_PORT", "443")];
     assert!(with_env(&off).await.warnings.is_empty());
 }
 
@@ -219,42 +215,58 @@ async fn defaults_match_elixir_so_an_install_carries_over() {
 
 #[tokio::test]
 async fn torrents_go_through_an_enabled_vpn_unless_turned_off() {
-    let vpn = ("MYDIA_VPN_SERVICE_PROVIDER", "mullvad");
+    let vpn = ("VPN_SERVICE_PROVIDER", "mullvad");
     assert_eq!(with_env(&[vpn]).await.tunnel.as_deref(), Some("tun0"));
-    let wireguard = [vpn, ("MYDIA_VPN_VPN_TYPE", "wireguard")];
+    let wireguard = [vpn, ("VPN_TYPE", "wireguard")];
     assert_eq!(with_env(&wireguard).await.tunnel.as_deref(), Some("wg0"));
-    let named = [vpn, ("MYDIA_VPN_VPN_INTERFACE", "tun5")];
+    let named = [vpn, ("VPN_INTERFACE", "tun5")];
     assert_eq!(with_env(&named).await.tunnel.as_deref(), Some("tun5"));
     // A value that is not a boolean must not turn the tunnel off.
-    let junk = [vpn, ("MYDIA_TORRENT_THROUGH_VPN", "maybe")];
+    let junk = [vpn, ("TORRENT_THROUGH_VPN", "maybe")];
     assert_eq!(with_env(&junk).await.tunnel.as_deref(), Some("tun0"));
-    let off = [vpn, ("MYDIA_TORRENT_THROUGH_VPN", "false")];
+    let off = [vpn, ("TORRENT_THROUGH_VPN", "false")];
     assert_eq!(with_env(&off).await.tunnel, None);
+}
+
+fn given(name: &str, value: &str) -> SetVariable {
+    SetVariable {
+        name: name.to_owned(),
+        value: value.to_owned(),
+    }
+}
+
+#[tokio::test]
+async fn a_warning_names_the_deprecated_variable_that_is_set() {
+    let config = with_env(&[("MYDIA_TORRENT_PORT", "nope"), ("TORRENT_PORT", "nope")]).await;
+    assert_eq!(
+        config.warnings,
+        [Warning::InvalidPort(given("MYDIA_TORRENT_PORT", "nope"))]
+    );
 }
 
 #[tokio::test]
 async fn unusable_variables_warn_and_fall_through() {
     let config = with_env(&[
-        ("MYDIA_TORRENT_ENABLED", "maybe"),
-        ("MYDIA_TORRENT_PORT", "nope"),
-        ("MYDIA_TORRENT_API_PORT", "70000"),
-        ("MYDIA_TORRENT_MIN_FREE_SPACE_GB", "-1"),
-        ("MYDIA_TORRENT_PRIORITY", "0"),
-        ("MYDIA_TORRENT_DOWNLOAD_LIMIT", "fast"),
-        ("MYDIA_TORRENT_UPLOAD_LIMIT", "15"),
+        ("TORRENT_ENABLED", "maybe"),
+        ("TORRENT_PORT", "nope"),
+        ("TORRENT_API_PORT", "70000"),
+        ("TORRENT_MIN_FREE_SPACE_GB", "-1"),
+        ("TORRENT_PRIORITY", "0"),
+        ("TORRENT_DOWNLOAD_LIMIT", "fast"),
+        ("TORRENT_UPLOAD_LIMIT", "15"),
     ])
     .await;
     assert!(config.enabled, "decided automatically");
     assert_eq!(
         config.warnings,
         [
-            Warning::InvalidEnabled("maybe".to_owned()),
-            Warning::InvalidPort("nope".to_owned()),
-            Warning::InvalidApiPort("70000".to_owned()),
-            Warning::InvalidMinFreeSpace("-1".to_owned()),
-            Warning::InvalidPriority("0".to_owned()),
-            Warning::InvalidDownloadLimit("fast".to_owned()),
-            Warning::InvalidUploadLimit("15".to_owned()),
+            Warning::InvalidEnabled(given("TORRENT_ENABLED", "maybe")),
+            Warning::InvalidPort(given("TORRENT_PORT", "nope")),
+            Warning::InvalidApiPort(given("TORRENT_API_PORT", "70000")),
+            Warning::InvalidMinFreeSpace(given("TORRENT_MIN_FREE_SPACE_GB", "-1")),
+            Warning::InvalidPriority(given("TORRENT_PRIORITY", "0")),
+            Warning::InvalidDownloadLimit(given("TORRENT_DOWNLOAD_LIMIT", "fast")),
+            Warning::InvalidUploadLimit(given("TORRENT_UPLOAD_LIMIT", "15")),
         ]
     );
     assert_eq!((config.port, config.api_port), (51413, 3030));
@@ -263,13 +275,13 @@ async fn unusable_variables_warn_and_fall_through() {
     assert_eq!(config.download_limit_bps, None);
 
     let good = with_env(&[
-        ("MYDIA_TORRENT_ENABLED", " OFF "),
-        ("MYDIA_TORRENT_PORT", " 6881 "),
-        ("MYDIA_TORRENT_API_PORT", "65535"),
-        ("MYDIA_TORRENT_MIN_FREE_SPACE_GB", "0"),
-        ("MYDIA_TORRENT_PRIORITY", " 7 "),
-        ("MYDIA_TORRENT_DOWNLOAD_LIMIT", " 2048 "),
-        ("MYDIA_TORRENT_UPLOAD_LIMIT", "4194303"),
+        ("TORRENT_ENABLED", " OFF "),
+        ("TORRENT_PORT", " 6881 "),
+        ("TORRENT_API_PORT", "65535"),
+        ("TORRENT_MIN_FREE_SPACE_GB", "0"),
+        ("TORRENT_PRIORITY", " 7 "),
+        ("TORRENT_DOWNLOAD_LIMIT", " 2048 "),
+        ("TORRENT_UPLOAD_LIMIT", "4194303"),
     ])
     .await;
     assert!(good.warnings.is_empty());
@@ -283,7 +295,7 @@ async fn unusable_variables_warn_and_fall_through() {
 #[tokio::test]
 async fn an_unusable_value_falls_through_to_the_yaml_file() {
     let yaml = "built_in_torrent:\n  listen_port: 6999\n  priority: 3\n  seed_ratio: 1.5\n";
-    let env = [("MYDIA_TORRENT_PORT", "nope")];
+    let env = [("TORRENT_PORT", "nope")];
     let ctx = ctx_with_yaml_env(Backend::Sqlite, Some(yaml), &env).await;
     let section = Section::from_config(&ctx.config.current());
     assert_eq!(section.listen_port, Some(6999));
@@ -325,7 +337,9 @@ fn only_what_rqbit_depends_on_changes_the_restart_key() {
 
     // Warnings are not part of it, the tunnel is.
     let mut config = load(&set(None), clients(0), &NEW);
-    config.warnings.push(Warning::InvalidPort("x".to_owned()));
+    config
+        .warnings
+        .push(Warning::InvalidPort(given("TORRENT_PORT", "x")));
     assert_eq!(config.restart_key(), base);
     config.tunnel = Some("tun0".to_owned());
     assert_ne!(config.restart_key(), base);
@@ -335,14 +349,14 @@ fn only_what_rqbit_depends_on_changes_the_restart_key() {
 async fn vpn_settings_restart_rqbit_only_through_the_tunnel() {
     let key = async |env: &[(&str, &str)]| with_env(env).await.restart_key();
     let off = key(&[]).await;
-    assert_eq!(key(&[("MYDIA_VPN_VPN_TYPE", "wireguard")]).await, off);
-    let mullvad = key(&[("MYDIA_VPN_SERVICE_PROVIDER", "mullvad")]).await;
+    assert_eq!(key(&[("VPN_TYPE", "wireguard")]).await, off);
+    let mullvad = key(&[("VPN_SERVICE_PROVIDER", "mullvad")]).await;
     assert_ne!(mullvad, off);
-    let pia = [("MYDIA_VPN_SERVICE_PROVIDER", "private internet access")];
+    let pia = [("VPN_SERVICE_PROVIDER", "private internet access")];
     assert_eq!(key(&pia).await, mullvad);
     let untunneled = [
-        ("MYDIA_VPN_SERVICE_PROVIDER", "mullvad"),
-        ("MYDIA_TORRENT_THROUGH_VPN", "false"),
+        ("VPN_SERVICE_PROVIDER", "mullvad"),
+        ("TORRENT_THROUGH_VPN", "false"),
     ];
     assert_eq!(key(&untunneled).await, off);
 }
@@ -385,8 +399,8 @@ fn a_seeding_target_needs_a_ratio_or_a_time_and_zero_counts() {
 #[test]
 fn secrets_are_recognised_by_name() {
     for name in [
-        "MYDIA_VPN_WIREGUARD_PRIVATE_KEY",
-        "MYDIA_VPN_SERVER_REGIONS",
+        "VPN_WIREGUARD_PRIVATE_KEY",
+        "VPN_SERVER_REGIONS",
         "SECRET_KEY",
         "JWT_SECRET_KEY",
         "SECRET_KEY_BASE",
@@ -398,7 +412,7 @@ fn secrets_are_recognised_by_name() {
     ] {
         assert!(secret_name(name), "{name}");
     }
-    for name in ["PATH", "HOME", "MYDIA_TORRENT_PORT"] {
+    for name in ["PATH", "HOME", "TORRENT_PORT"] {
         assert!(!secret_name(name), "{name}");
     }
 }

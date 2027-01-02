@@ -171,7 +171,7 @@ async fn make_state_with(
 ) -> (AppState, Jobs, Engine) {
     let mut env = HashMap::new();
     if let Some(dir) = trash_dir {
-        env.insert("MYDIA_TRASH_DIR".to_owned(), dir.to_owned());
+        env.insert("TRASH_DIR".to_owned(), dir.to_owned());
     }
     let opts = LoadOptions {
         config_file: PathBuf::from("/nonexistent/mydia-config.yml"),

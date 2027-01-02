@@ -54,15 +54,12 @@ fn options_with(db: &TestDb, extra: &[(&str, &str)]) -> LoadOptions {
             "METADATA_RELAY_URL".to_owned(),
             "http://127.0.0.1:9".to_owned(),
         ),
-        ("MYDIA_TOOLS_AUTO_PROVISION".to_owned(), "false".to_owned()),
+        ("TOOLS_AUTO_PROVISION".to_owned(), "false".to_owned()),
         ("DATABASE_URL".to_owned(), db.url().to_owned()),
         ("PORT".to_owned(), "0".to_owned()),
         ("LISTEN_ADDRESS".to_owned(), "127.0.0.1".to_owned()),
         ("HTTPS_PORT".to_owned(), "0".to_owned()),
-        (
-            "MYDIA_DATA_DIR".to_owned(),
-            data_dir().display().to_string(),
-        ),
+        ("DATA_DIR".to_owned(), data_dir().display().to_string()),
         ("JWT_SECRET_KEY".to_owned(), GUARDIAN_SECRET.to_owned()),
         ("SECRET_KEY".to_owned(), "k".repeat(64)),
     ]);
@@ -160,11 +157,11 @@ fn fresh_install_options(data_root: &Path, database_path: Option<&Path>) -> Load
             "METADATA_RELAY_URL".to_owned(),
             "http://127.0.0.1:9".to_owned(),
         ),
-        ("MYDIA_TOOLS_AUTO_PROVISION".to_owned(), "false".to_owned()),
+        ("TOOLS_AUTO_PROVISION".to_owned(), "false".to_owned()),
         ("PORT".to_owned(), "0".to_owned()),
         ("LISTEN_ADDRESS".to_owned(), "127.0.0.1".to_owned()),
         ("HTTPS_PORT".to_owned(), "0".to_owned()),
-        ("MYDIA_DATA_DIR".to_owned(), data_root.display().to_string()),
+        ("DATA_DIR".to_owned(), data_root.display().to_string()),
         ("JWT_SECRET_KEY".to_owned(), GUARDIAN_SECRET.to_owned()),
         ("SECRET_KEY".to_owned(), "k".repeat(64)),
     ]);
@@ -612,7 +609,7 @@ async fn boots_on_the_databases_of_old_releases() {
         for release in old_releases(backend) {
             let db = elixir_release(release, backend).await;
             let data = tempfile::tempdir().unwrap();
-            let env = [("MYDIA_DATA_DIR", data.path().to_str().unwrap())];
+            let env = [("DATA_DIR", data.path().to_str().unwrap())];
             let (server, stop) = start_with(&db, &env).await;
             assert_eq!(status_of(server.addr, "/api/v1/health").await, 200);
             assert_eq!(ledger(&db).await, every_migration(), "{backend:?}");
@@ -991,11 +988,11 @@ async fn boot_refuses_unusable_declarations() {
     let db = TestDb::empty(Backend::Sqlite).await;
     for (env, expected) in [
         (
-            vec![("MYDIA_PROXY_URL", "socks5://u:hunter2@proxy.example:1080")],
-            "MYDIA_PROXY_URL",
+            vec![("PROXY_URL", "socks5://u:hunter2@proxy.example:1080")],
+            "PROXY_URL",
         ),
         (
-            vec![("MYDIA_PROXY_URL", "http://proxy.example:99999")],
+            vec![("PROXY_URL", "http://proxy.example:99999")],
             "proxy.url",
         ),
         (
@@ -1023,8 +1020,8 @@ async fn boot_ignores_an_unusable_system_proxy() {
     let db = TestDb::empty(Backend::Sqlite).await;
     // Nor does a proxy URL matter that the VPN route leaves unused.
     let unused = [
-        ("MYDIA_PROXY_TARGET", "vpn"),
-        ("MYDIA_PROXY_URL", "socks5://proxy.example:1080"),
+        ("PROXY_TARGET", "vpn"),
+        ("PROXY_URL", "socks5://proxy.example:1080"),
     ];
     for env in [
         &[("HTTPS_PROXY", "socks5://proxy.example:1080")][..],
@@ -1121,7 +1118,7 @@ async fn boot_refuses_invalid_declared_storage_backend() {
 async fn metrics_carry_every_slices_series() {
     for backend in backends() {
         let db = TestDb::empty(backend).await;
-        let (server, stop) = start_with(&db, &[("MYDIA_METRICS_ENABLED", "true")]).await;
+        let (server, stop) = start_with(&db, &[("METRICS_ENABLED", "true")]).await;
         let id = "00000000-0000-0000-0000-000000000001";
         for path in [
             &format!("/api/v1/stream/file/{id}"),
@@ -1698,7 +1695,7 @@ async fn boot_refuses_declarations_of_the_wrong_type() {
 /// Options without either secret key, on their own data root.
 fn keyless_options(db: &TestDb, data_root: &Path) -> LoadOptions {
     let root = data_root.display().to_string();
-    let mut opts = options_with(db, &[("MYDIA_DATA_DIR", &root)]);
+    let mut opts = options_with(db, &[("DATA_DIR", &root)]);
     opts.env.remove("SECRET_KEY");
     opts.env.remove("JWT_SECRET_KEY");
     opts
@@ -1801,7 +1798,7 @@ async fn a_database_with_users_needs_its_keys() {
             let mut opts = options(&db);
             opts.env.remove(unset);
             let root_path = root.path().display().to_string();
-            opts.env.insert("MYDIA_DATA_DIR".to_owned(), root_path);
+            opts.env.insert("DATA_DIR".to_owned(), root_path);
             let err = refused_with(&db, opts).await;
             assert!(matches!(err, BootError::SecretKeys(_)), "{err:?}");
             assert!(

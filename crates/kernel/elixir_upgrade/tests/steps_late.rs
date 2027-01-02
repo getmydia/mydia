@@ -386,7 +386,7 @@ async fn an_unwritable_archive_keeps_the_tables() {
 
         let error = db.try_run(&dirs).await.unwrap_err().to_string();
 
-        for part in ["20260815221245", "MYDIA_DATA_DIR", "blocked"] {
+        for part in ["20260815221245", "DATA_DIR", "blocked"] {
             assert!(error.contains(part), "{backend:?}: {error}");
         }
         assert!(db.rows().await == before, "{backend:?}: the rows changed");

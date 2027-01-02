@@ -11439,7 +11439,7 @@ msgid "Off: rqbit is not installed on this system, so the built-in client cannot
 msgstr ""
 
 #: web/src/features/downloads/BuiltInPanel.tsx
-msgid "Off: turned off by MYDIA_TORRENT_ENABLED."
+msgid "Off: turned off by %{variable}."
 msgstr ""
 
 #: web/src/features/downloads/BuiltInPanel.tsx

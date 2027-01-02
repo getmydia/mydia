@@ -71,7 +71,7 @@ async fn lists_files_maps_paths_and_reads_record_fields() {
         std::fs::create_dir_all(root.join("release")).unwrap();
         std::fs::write(root.join("release/movie.2030.1080p.mkv"), b"12345").unwrap();
         let root_str = root.display().to_string();
-        let ctx = ctx_with_env(backend, &[("MYDIA_PATH_MAPPING_ROOTS", &root_str)]).await;
+        let ctx = ctx_with_env(backend, &[("PATH_MAPPING_ROOTS", &root_str)]).await;
         let completed = test_root.path().join("completed");
         std::fs::create_dir_all(&completed).unwrap();
         let client_name = blackhole(
@@ -439,7 +439,7 @@ async fn records_success_failure_and_metadata_updates() {
         let root = test_root.path();
         std::fs::create_dir_all(test_root.path().join("Fictional.Salt.Meridian.S01E01")).unwrap();
         let root_str = root.display().to_string();
-        let ctx = ctx_with_env(backend, &[("MYDIA_PATH_MAPPING_ROOTS", &root_str)]).await;
+        let ctx = ctx_with_env(backend, &[("PATH_MAPPING_ROOTS", &root_str)]).await;
         let service = &ctx.service;
         let row = service
             .create_download(mydia_downloads::history::NewDownload {

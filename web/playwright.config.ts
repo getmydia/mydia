@@ -81,11 +81,11 @@ export default defineConfig({
         SECRET_KEY: "e2e-secret-key-base-that-is-sixty-four-characters-long-012345678",
         // Server state (the p2p keypair, the relay cache) goes to the temp dir,
         // never `priv/data` under the repo, and no p2p node reaches the network.
-        MYDIA_DATA_DIR: dirname(process.env.MYDIA_E2E_DB ?? tmpdir()),
+        DATA_DIR: dirname(process.env.MYDIA_E2E_DB ?? tmpdir()),
         ENABLE_REMOTE_ACCESS: "false",
         METADATA_RELAY_URL: `http://127.0.0.1:${relayPort}`,
         // On a machine without fpcalc the server would download it from GitHub.
-        MYDIA_TOOLS_AUTO_PROVISION: "false",
+        TOOLS_AUTO_PROVISION: "false",
       },
     },
   ],

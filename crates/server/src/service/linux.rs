@@ -62,7 +62,7 @@ impl Layout {
                 (None, None) => Err(failed("HOME is not set")),
             }
         };
-        let data = match set("MYDIA_DATA_DIR") {
+        let data = match set("DATA_DIR") {
             Some(dir) => absolute_path(Path::new(dir)),
             None if system => PathBuf::from(SYSTEM_DATA),
             None => home_dir("XDG_DATA_HOME", ".local/share")?.join("mydia"),
@@ -135,6 +135,8 @@ impl Layout {
             }
         }
         let _ = writeln!(unit, "WorkingDirectory={}", plain(&self.data));
+        // Under the deprecated names, so that either name in the environment
+        // file changes them: a current name here would beat an old one there.
         let mut variables = vec![
             ("MYDIA_DATA_DIR", self.data.clone()),
             ("MYDIA_GENERATED_DIR", self.data.join("generated")),
@@ -544,7 +546,7 @@ mod tests {
     /// writes where the server looks.
     #[test]
     fn the_update_units_match_what_the_server_is_told() {
-        let layout = layout(&[("MYDIA_DATA_DIR", "/srv/mydia")], DEFAULT_CONFIG, true);
+        let layout = layout(&[("DATA_DIR", "/srv/mydia")], DEFAULT_CONFIG, true);
         let service = layout.service_unit();
         assert!(!service.contains("StateDirectory"), "{service}");
         assert!(
@@ -588,10 +590,7 @@ mod tests {
     #[test]
     fn named_places_win_and_special_characters_are_escaped() {
         let layout = layout(
-            &[
-                ("HOME", "/home/me"),
-                ("MYDIA_DATA_DIR", "/srv/100% \"my\" $data"),
-            ],
+            &[("HOME", "/home/me"), ("DATA_DIR", "/srv/100% \"my\" $data")],
             "/etc/$other.yml",
             false,
         );

@@ -15724,7 +15724,7 @@ export interface components {
         /** @description The row and its form. */
         VpnSettingsView: {
             enabled: boolean;
-            /** @description Other `MYDIA_VPN_*` variables passed to the VPN. */
+            /** @description Other `VPN_*` variables passed to the VPN. */
             env_names: string[];
             fields: components["schemas"]["VpnField"][];
             /**

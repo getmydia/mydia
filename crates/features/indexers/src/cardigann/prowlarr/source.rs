@@ -180,10 +180,7 @@ mod tests {
 
     /// The source of a server with this value of `CARDIGANN_ENGINE_PATH`.
     async fn source(test_db: &TestDb, root: &Path, own: Option<&str>) -> ProwlarrSource {
-        let mut env = HashMap::from([(
-            "MYDIA_DATA_DIR".to_owned(),
-            root.to_str().unwrap().to_owned(),
-        )]);
+        let mut env = HashMap::from([("DATA_DIR".to_owned(), root.to_str().unwrap().to_owned())]);
         env.extend(own.map(|path| (ENGINE_PATH_VAR.to_owned(), path.to_owned())));
         let opts = LoadOptions {
             config_file: root.join("config.yml"),

@@ -60,7 +60,7 @@ library instead of copying it.
           - TZ=America/New_York
           - MOVIES_PATH=/media/library/movies
           - TV_PATH=/media/library/tv
-          - MYDIA_GENERATED_DIR=/config/generated
+          - GENERATED_DIR=/config/generated
         volumes:
           - /volume1/docker/mydia:/config
           - /volume1/media:/media

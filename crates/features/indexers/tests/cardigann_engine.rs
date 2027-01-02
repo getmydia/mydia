@@ -576,7 +576,7 @@ async fn the_default_downloads_nothing() {
 #[tokio::test]
 async fn the_default_leaves_the_network_and_the_disk_alone() {
     let root = tempfile::tempdir().unwrap();
-    let vars = [("MYDIA_DATA_DIR", root.path().to_str().unwrap())];
+    let vars = [("DATA_DIR", root.path().to_str().unwrap())];
     let server = tracker(404).await;
     let bench = Bench::new(Backend::Sqlite, &vars).await;
     let bench = bench.with_artifact(artifact(&server.base, "0".repeat(64)));
@@ -978,7 +978,7 @@ async fn a_load_that_fails_blames_the_operators_own_file() {
     let root = tempfile::tempdir().unwrap();
     let file = root.path().join("by-hand.cwasm");
     let vars = [
-        ("MYDIA_DATA_DIR", root.path().to_str().unwrap()),
+        ("DATA_DIR", root.path().to_str().unwrap()),
         ("CARDIGANN_ENGINE_PATH", file.to_str().unwrap()),
     ];
     let env = test_env(Backend::Sqlite, &vars, "").await;
@@ -1012,7 +1012,7 @@ async fn dropped_steps_still_report_the_cache_they_leave() {
     }
     let Some(file) = guest_file() else { return };
     let root = tempfile::tempdir().unwrap();
-    let vars = [("MYDIA_DATA_DIR", root.path().to_str().unwrap())];
+    let vars = [("DATA_DIR", root.path().to_str().unwrap())];
     let env = test_env(Backend::Sqlite, &vars, "").await;
     let source = |artifact| {
         let db = env.db.db().clone();
@@ -1075,7 +1075,7 @@ async fn dropped_steps_still_report_the_cache_they_leave() {
 #[tokio::test]
 async fn an_unreadable_cache_keeps_its_last_size() {
     let root = tempfile::tempdir().unwrap();
-    let vars = [("MYDIA_DATA_DIR", root.path().to_str().unwrap())];
+    let vars = [("DATA_DIR", root.path().to_str().unwrap())];
     let bench = Bench::new(Backend::Sqlite, &vars).await;
     let bench = bench.with_artifact(artifact("http://127.0.0.1:9", "0".repeat(64)));
     let dir = root.path().join("cardigann");
@@ -1198,10 +1198,7 @@ async fn an_upgrade_offline_keeps_the_old_file() {
     let old = dir.join("cardigann-old-linux-x86_64.cwasm");
     std::fs::write(&old, b"the previous version").unwrap();
     let data_dir = root.path().to_str().unwrap();
-    let vars = [
-        ("CARDIGANN_ENGINE", "prowlarr"),
-        ("MYDIA_DATA_DIR", data_dir),
-    ];
+    let vars = [("CARDIGANN_ENGINE", "prowlarr"), ("DATA_DIR", data_dir)];
     let bench = Bench::new(Backend::Sqlite, &vars).await;
     let base = format!("http://{}", mydia_core::test_support::refused_addr());
     let bench = bench.with_artifact(artifact(&base, "0".repeat(64)));
@@ -1236,7 +1233,7 @@ async fn an_offline_file_is_loaded_and_searches() {
     let vars = [
         ("CARDIGANN_ENGINE", "prowlarr"),
         ("CARDIGANN_ENGINE_PATH", file.to_str().unwrap()),
-        ("MYDIA_DATA_DIR", root.path().to_str().unwrap()),
+        ("DATA_DIR", root.path().to_str().unwrap()),
     ];
     let bench = Bench::new(Backend::Sqlite, &vars).await;
     let bench = bench.with_artifact(artifact("http://127.0.0.1:9", sha256_of(&file)));

@@ -178,7 +178,7 @@ pub(super) async fn rename(from: &Path, to: &Path) -> Result<(), StorageError> {
                 to = %to.display(),
                 "The destination is on a different filesystem, so the file is copied instead of \
                  renamed: slow for large media, and it takes the space twice while it runs. If \
-                 this is the trash, point MYDIA_TRASH_DIR at a folder on the library's filesystem"
+                 this is the trash, point TRASH_DIR at a folder on the library's filesystem"
             );
             copy_file(from, to).await?;
             if let Err(e) = tokio::fs::remove_file(from).await {

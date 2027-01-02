@@ -153,7 +153,7 @@ async fn gluetun_client_reads_status_ip_and_forwarded_port() {
         ..MockState::default()
     })
     .await;
-    let (cfg, _db) = config_handle(&[("MYDIA_VPN_SERVICE_PROVIDER", "mullvad")]).await;
+    let (cfg, _db) = config_handle(&[("VPN_SERVICE_PROVIDER", "mullvad")]).await;
     let svc = VpnService::with_control_url_and_key(cfg, &url, "test-api-key");
 
     assert_eq!(svc.gluetun_status().await.unwrap(), "running");
@@ -193,11 +193,11 @@ async fn service_status_and_proxy_url_reflect_config_and_gluetun() {
 
     let (url, _shared) = spawn_gluetun(MockState::default()).await;
     let (cfg_on, _db2) = config_handle(&[
-        ("MYDIA_VPN_SERVICE_PROVIDER", "ProtonVPN"),
-        ("MYDIA_VPN_VPN_TYPE", "WireGuard"),
-        ("MYDIA_VPN_VPN_PORT_FORWARDING", "true"),
-        ("MYDIA_VPN_PROXY_PORT", "49001"),
-        ("MYDIA_VPN_CONTROL_PORT", "49000"),
+        ("VPN_SERVICE_PROVIDER", "ProtonVPN"),
+        ("VPN_TYPE", "WireGuard"),
+        ("VPN_PORT_FORWARDING", "true"),
+        ("VPN_PROXY_PORT", "49001"),
+        ("VPN_CONTROL_PORT", "49000"),
     ])
     .await;
     let svc = VpnService::with_control_url_and_key(cfg_on, &url, "test-api-key");
@@ -236,8 +236,8 @@ async fn service_status_and_proxy_url_reflect_config_and_gluetun() {
 async fn service_restart_and_connectivity_test_cycle_gluetun() {
     let (url, shared) = spawn_gluetun(MockState::default()).await;
     let (cfg, _db) = config_handle(&[
-        ("MYDIA_VPN_SERVICE_PROVIDER", "private internet access"),
-        ("MYDIA_VPN_VPN_PORT_FORWARDING", "true"),
+        ("VPN_SERVICE_PROVIDER", "private internet access"),
+        ("VPN_PORT_FORWARDING", "true"),
     ])
     .await;
     let svc = VpnService::with_control_url_and_key(cfg, &url, "test-api-key");
@@ -298,7 +298,7 @@ async fn an_unusable_through_vpn_value_falls_through_to_the_next_layer() {
         let opts = LoadOptions {
             config_file: PathBuf::from("/nonexistent/mydia-config.yml"),
             env: env
-                .map(|value| ("MYDIA_TORRENT_THROUGH_VPN".to_owned(), value.to_owned()))
+                .map(|value| ("TORRENT_THROUGH_VPN".to_owned(), value.to_owned()))
                 .into_iter()
                 .collect(),
         };

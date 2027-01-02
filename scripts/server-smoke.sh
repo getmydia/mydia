@@ -54,11 +54,11 @@ secret() { head -c 48 /dev/urandom | base64 | tr -d '\n'; }
 
 # From another directory, so nothing can come from the checkout.
 cd "$work"
-env -u MYDIA_PLAYER_WEB_DIR -u MYDIA_GENERATED_DIR -u DATABASE_URL -u DATABASE_TYPE \
+env -u MYDIA_PLAYER_WEB_DIR -u GENERATED_DIR -u MYDIA_GENERATED_DIR -u DATABASE_URL -u DATABASE_TYPE \
   ${machine[@]+"${machine[@]}"} \
   PORT="$port" HTTPS_PORT="$((port + 1))" DATABASE_PATH="$data/mydia.db" \
   ENABLE_REMOTE_ACCESS=false \
-  METADATA_RELAY_URL="http://127.0.0.1:9" MYDIA_PROXY_URL="http://127.0.0.1:9" \
+  METADATA_RELAY_URL="http://127.0.0.1:9" PROXY_URL="http://127.0.0.1:9" \
   SECRET_KEY="$(secret)" \
   JWT_SECRET_KEY="$(secret)" \
   "$server" --data-dir "$data" serve >"$work/server.log" 2>&1 &

@@ -469,7 +469,7 @@ here is softened; the same list is in the user docs.
     unverified). A wasmtime upgrade fetches the matching published file, or compiles
     once when there is none.
 12. **Docker defaults.** The image's data directory is `/config` (next to the
-    database) unless `MYDIA_DATA_DIR` is set. Both are volumes in the image
+    database) unless `DATA_DIR` is set. Both are volumes in the image
     contract; a container without a volume there repeats the download and the
     compile on every recreate.
 

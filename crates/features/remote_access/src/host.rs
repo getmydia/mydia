@@ -4,7 +4,7 @@
 //!
 //! Identity: the secret key is the raw 32 bytes of the keypair file
 //! (`P2P_KEYPAIR_PATH`, else `<data root>/p2p_keypair.bin`, where the data
-//! root is `MYDIA_DATA_DIR`, else the per-OS default from
+//! root is `DATA_DIR`, else the per-OS default from
 //! `mydia_config::data_root`), created only when absent. Paired players
 //! store the node address, so the same file must always give the same node
 //! id; a file of the wrong size is refused rather than replaced.

@@ -649,11 +649,7 @@ async fn tailscale_is_an_opt_in_admin_setting() {
         assert_eq!(view["enabled_source"], "database");
     }
 
-    let app = App::new(
-        mydia_db::Backend::Sqlite,
-        &[("MYDIA_TAILSCALE_ENABLED", "false")],
-    )
-    .await;
+    let app = App::new(mydia_db::Backend::Sqlite, &[("TAILSCALE_ENABLED", "false")]).await;
     let (_, admin) = app.session("boss", Role::Admin).await;
     let locked = app
         .call("PUT", PATH, Some(json!({"enabled": true})), &admin)

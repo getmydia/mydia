@@ -12,19 +12,19 @@ const click = (id: string) => fireEvent.click(el(id)!);
 
 const FIELDS: BuiltInPanelData["fields"] = (
   [
-    ["enabled", "automatic", "MYDIA_TORRENT_ENABLED"],
-    ["download_path", "/media/downloads", "MYDIA_TORRENT_DOWNLOAD_PATH"],
-    ["min_free_space_gb", "5", "MYDIA_TORRENT_MIN_FREE_SPACE_GB"],
-    ["priority", "10", "MYDIA_TORRENT_PRIORITY"],
-    ["listen_port", "51413", "MYDIA_TORRENT_PORT"],
-    ["through_vpn", "", "MYDIA_TORRENT_THROUGH_VPN"],
-    ["download_limit_kib", "", "MYDIA_TORRENT_DOWNLOAD_LIMIT"],
-    ["upload_limit_kib", "", "MYDIA_TORRENT_UPLOAD_LIMIT"],
-    ["seed_ratio", "", "MYDIA_TORRENT_SEED_RATIO"],
-    ["seed_time", "", "MYDIA_TORRENT_SEED_TIME"],
-    ["seed_goal_action", "pause", "MYDIA_TORRENT_SEED_GOAL_ACTION"],
-    ["state_path", "/data/rqbit", "MYDIA_TORRENT_STATE_PATH"],
-    ["api_port", "3030", "MYDIA_TORRENT_API_PORT"],
+    ["enabled", "automatic", "TORRENT_ENABLED"],
+    ["download_path", "/media/downloads", "TORRENT_DOWNLOAD_PATH"],
+    ["min_free_space_gb", "5", "TORRENT_MIN_FREE_SPACE_GB"],
+    ["priority", "10", "TORRENT_PRIORITY"],
+    ["listen_port", "51413", "TORRENT_PORT"],
+    ["through_vpn", "", "TORRENT_THROUGH_VPN"],
+    ["download_limit_kib", "", "TORRENT_DOWNLOAD_LIMIT"],
+    ["upload_limit_kib", "", "TORRENT_UPLOAD_LIMIT"],
+    ["seed_ratio", "", "TORRENT_SEED_RATIO"],
+    ["seed_time", "", "TORRENT_SEED_TIME"],
+    ["seed_goal_action", "pause", "TORRENT_SEED_GOAL_ACTION"],
+    ["state_path", "/data/rqbit", "TORRENT_STATE_PATH"],
+    ["api_port", "3030", "TORRENT_API_PORT"],
   ] as const
 ).map(([name, value, env_var]) => ({ name, value, env_var, source: "default" }));
 
@@ -63,6 +63,18 @@ const saves = (calls: Call[]) =>
   calls
     .filter((call) => call.method === "PUT" && call.path === "/api/v1/downloads/built-in")
     .map((call) => call.body);
+
+test("the_off_reason_names_the_variable_that_is_set", async () => {
+  clientsPage({
+    ...OFF,
+    off_reason: "env",
+    enable_locked: true,
+    fields: FIELDS.map((field) =>
+      field.name === "enabled" ? { ...field, env_var: "MYDIA_TORRENT_ENABLED" } : field,
+    ),
+  });
+  expect(await screen.findByText("Off: turned off by MYDIA_TORRENT_ENABLED.")).toBeVisible();
+});
 
 test("built_in_panel_turns_the_client_on", async () => {
   const calls = clientsPage(OFF, {
@@ -106,7 +118,7 @@ test("built_in_panel_shows_the_engine_the_vpn_the_port_and_the_disk", async () =
       ...RUNNING.status,
       port: { kind: "forwarded", port: 41000, since: "2026-12-16T16:00:00Z" },
       low_disk: "The download volume is low on space.",
-      warnings: ["MYDIA_TORRENT_PORT is ignored."],
+      warnings: ["TORRENT_PORT is ignored."],
     },
   });
   await waitFor(() => expect(el("built-in-status")).not.toBeNull());
@@ -117,7 +129,7 @@ test("built_in_panel_shows_the_engine_the_vpn_the_port_and_the_disk", async () =
   expect(el("built-in-vpn-state")).toHaveTextContent("Connectedvia Mullvad, public IP 203.0.113.5");
   expect(el("built-in-port-state")).toHaveTextContent("41000Forwarded since 4:00 PM");
   expect(el("built-in-low-disk")).toHaveTextContent("low on space");
-  expect(el("built-in-warnings")).toHaveTextContent("MYDIA_TORRENT_PORT is ignored.");
+  expect(el("built-in-warnings")).toHaveTextContent("TORRENT_PORT is ignored.");
   expect(el("built-in-restart")).toBeNull();
 });
 
@@ -170,7 +182,7 @@ test("built_in_form_sends_only_changes_and_shows_the_refused_fields", async () =
   expect(await screen.findByLabelText("Listen port")).toBeDisabled();
   expect(el("built-in-source-listen_port")).toHaveAttribute(
     "title",
-    "Set by MYDIA_TORRENT_PORT; change it in the container environment.",
+    "Set by TORRENT_PORT; change it in the container environment.",
   );
   // Without a VPN there is nothing to route through.
   expect(el("built-in-through-vpn")).toBeNull();

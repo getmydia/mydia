@@ -5,7 +5,7 @@
 //! program that is depends on the machine: the `LibreSSL` that macOS ships
 //! writes an X.509 v1 certificate, which rustls refuses. The file layout is
 //! Elixir's: the certificate and key live in the server data root
-//! (`mydia_config::data_root`: `MYDIA_DATA_DIR`, else the per-OS default) as
+//! (`mydia_config::data_root`: `DATA_DIR`, else the per-OS default) as
 //! `mydia-self-signed.pem` and `mydia-self-signed-key.pem`. The fingerprint is
 //! the SHA-256 of the DER certificate, uppercase hex with colons.
 
@@ -55,7 +55,7 @@ impl std::error::Error for CertificateError {}
 
 /// The certificates' data directory (`:direct_urls` `data_dir` in
 /// `config/runtime.exs`), resolved by [`mydia_config::data_root`]:
-/// `MYDIA_DATA_DIR` when non-empty, else the per-OS default (`priv/data` on
+/// `DATA_DIR` when non-empty, else the per-OS default (`priv/data` on
 /// Linux).
 pub fn data_dir(config: &Config) -> PathBuf {
     config.data_root()

@@ -315,7 +315,7 @@ printf '%s\n' \
     'OPENVPN_PASSWORD=x' > "$snapshot"
 custom_config=$run/custom.ovpn
 printf '%s\n' client 'dev tun' 'proto udp' 'remote 192.0.2.1 1194' nobind > "$custom_config"
-export MYDIA_VPN_OPENVPN_CUSTOM_CONFIG="$custom_config"
+export VPN_OPENVPN_CUSTOM_CONFIG="$custom_config"
 su-exec mydia touch "$log"
 engine_start
 

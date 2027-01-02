@@ -123,7 +123,7 @@ pub fn render<S: BuildHasher>(
         out.push_str(&config.proxy_port.to_string());
         out.push('\n');
     }
-    // The loop does not read MYDIA_TORRENT_API_PORT, so this is always written.
+    // The loop does not read TORRENT_API_PORT, so this is always written.
     out.push_str("API_PORT=");
     out.push_str(&config.api_port.to_string());
     out.push('\n');
@@ -257,7 +257,7 @@ mod tests {
             .collect();
         if enabled {
             full_env
-                .entry("MYDIA_VPN_SERVICE_PROVIDER".to_owned())
+                .entry("VPN_SERVICE_PROVIDER".to_owned())
                 .or_insert_with(|| "mullvad".to_owned());
         }
         let opts = LoadOptions {
@@ -276,8 +276,8 @@ mod tests {
 
     fn mullvad_extra() -> Vec<(&'static str, &'static str)> {
         vec![
-            ("MYDIA_VPN_VPN_TYPE", "wireguard"),
-            ("MYDIA_VPN_WIREGUARD_PRIVATE_KEY", KEY),
+            ("VPN_TYPE", "wireguard"),
+            ("VPN_WIREGUARD_PRIVATE_KEY", KEY),
         ]
     }
 
@@ -331,24 +331,21 @@ mod tests {
         assert_eq!(render(&off, &env).unwrap(), "VPN_ENABLED=false\n");
 
         let mut ports = HashMap::new();
-        ports.insert("MYDIA_VPN_CONTROL_PORT".to_owned(), "50000".to_owned());
-        ports.insert("MYDIA_VPN_PROXY_PORT".to_owned(), "50001".to_owned());
+        ports.insert("VPN_CONTROL_PORT".to_owned(), "50000".to_owned());
+        ports.insert("VPN_PROXY_PORT".to_owned(), "50001".to_owned());
         let out = render(&cfg, &ports).unwrap();
         assert!(!out.contains("CONTROL_PORT"));
         assert!(!out.contains("PROXY_PORT"));
         assert!(out.contains("API_PORT=3030\n"));
 
         let mut key_env = HashMap::new();
-        key_env.insert("MYDIA_VPN_WIREGUARD_PRIVATE_KEY".to_owned(), "x".to_owned());
+        key_env.insert("VPN_WIREGUARD_PRIVATE_KEY".to_owned(), "x".to_owned());
         assert!(
             !render(&cfg, &key_env)
                 .unwrap()
                 .contains("WIREGUARD_PRIVATE_KEY")
         );
-        key_env.insert(
-            "MYDIA_VPN_WIREGUARD_PRIVATE_KEY".to_owned(),
-            "  ".to_owned(),
-        );
+        key_env.insert("VPN_WIREGUARD_PRIVATE_KEY".to_owned(), "  ".to_owned());
         assert!(
             render(&cfg, &key_env)
                 .unwrap()
@@ -477,8 +474,8 @@ mod tests {
     #[tokio::test]
     async fn from_config_render_includes_built_torrent_values() {
         let mut env = mullvad_extra();
-        env.push(("MYDIA_TORRENT_API_PORT", "4000"));
-        env.push(("MYDIA_TORRENT_THROUGH_VPN", "false"));
+        env.push(("TORRENT_API_PORT", "4000"));
+        env.push(("TORRENT_THROUGH_VPN", "false"));
         let cfg = vpn_config(&env, None, true).await;
         let out = render(&cfg, &HashMap::new()).unwrap();
         assert!(out.contains("API_PORT=4000\n"), "{out}");

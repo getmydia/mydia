@@ -35,7 +35,7 @@ async fn health(State(state): State<AppState>) -> Json<Value> {
 }
 
 /// Prometheus text exposition (`GET /metrics`), off unless
-/// `MYDIA_METRICS_ENABLED` is exactly `true`, `1`, `yes` or `on` (and
+/// `METRICS_ENABLED` is exactly `true`, `1`, `yes` or `on` (and
 /// `MYDIA_CLI_MODE` is not exactly `true`).
 async fn prometheus_metrics(State(state): State<AppState>) -> Response {
     match metrics::export(&state).await {

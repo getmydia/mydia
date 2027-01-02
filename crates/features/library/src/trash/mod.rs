@@ -367,7 +367,7 @@ fn reason_condition(filter: ReasonFilter) -> Condition {
 }
 
 impl Library {
-    /// The trash directory override (`MYDIA_TRASH_DIR`).
+    /// The trash directory override (`TRASH_DIR`).
     fn trash_dir(&self) -> Option<&std::path::Path> {
         self.trash_dir.as_deref()
     }
@@ -896,7 +896,7 @@ impl Library {
     }
 
     /// Every distinct local trash root (`TrashStore.roots/0`): the
-    /// `MYDIA_TRASH_DIR` override when set, else one default root per local
+    /// `TRASH_DIR` override when set, else one default root per local
     /// library path; S3 roots are skipped.
     async fn trash_roots(&self) -> Result<Vec<String>, LibraryError> {
         match self.trash_dir() {

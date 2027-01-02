@@ -139,7 +139,7 @@ mod tests {
                     old: "provider".to_owned(),
                     new: "provider".to_owned(),
                 },
-                VpnWarning::ReservedVariable("DNS_ADDRESS".to_owned()),
+                VpnWarning::ReservedVariable("VPN_DNS_ADDRESS".to_owned()),
                 VpnWarning::MovedConfigKey {
                     old: "type".to_owned(),
                     new: "type".to_owned(),
@@ -156,7 +156,7 @@ mod tests {
         );
         assert!(!moved.immediate);
         let only_reserved = StatusSnapshot {
-            warnings: vec![VpnWarning::ReservedVariable("DNS_ADDRESS".to_owned())],
+            warnings: vec![VpnWarning::ReservedVariable("VPN_DNS_ADDRESS".to_owned())],
             ..StatusSnapshot::default()
         };
         assert!(observations_for(&only_reserved).config_moved.is_none());

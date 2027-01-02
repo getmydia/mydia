@@ -488,7 +488,7 @@ async fn a_dead_proxy_is_named() {
     let proxy = closed_port();
     let server = Server::start(|_| respond(200, &[], "ok")).await;
     let host = GuestHost::new(HostOptions {
-        net: proxied_client(&[("MYDIA_PROXY_URL", &format!("http://user:hush@{proxy}"))]).await,
+        net: proxied_client(&[("PROXY_URL", &format!("http://user:hush@{proxy}"))]).await,
         ..options("lantern-proxy")
     });
     // A public address, so the request belongs to the proxy, which is local.
@@ -517,7 +517,7 @@ async fn a_live_proxy_carries_the_request_and_can_refuse_it() {
     })
     .await;
     let host = GuestHost::new(HostOptions {
-        net: proxied_client(&[("MYDIA_PROXY_URL", &proxy.base)]).await,
+        net: proxied_client(&[("PROXY_URL", &proxy.base)]).await,
         ..options("lantern-live-proxy")
     });
     let response = host
@@ -557,7 +557,7 @@ async fn credentials_do_not_travel_over_plain_http() {
     let proxy = Server::start(|_| respond(200, &[], "rows")).await;
     let site = "http://8.8.8.8:8080";
     let solver = flaresolverr("earned", "rendered").await;
-    let net = proxied_client(&[("MYDIA_PROXY_URL", &proxy.base)]).await;
+    let net = proxied_client(&[("PROXY_URL", &proxy.base)]).await;
     let host = |has_login| {
         GuestHost::new(HostOptions {
             net: net.clone(),
@@ -615,7 +615,7 @@ async fn a_request_over_https_clears_what_http_was_not_sent() {
     let closed = format!("http://{}", closed_port());
     let site = "http://8.8.8.8:8080";
     let host = GuestHost::new(HostOptions {
-        net: proxied_client(&[("MYDIA_PROXY_URL", &proxy.base)]).await,
+        net: proxied_client(&[("PROXY_URL", &proxy.base)]).await,
         trusted_origins: trusting(&[site, &safe.base, &closed]),
         login_urls: vec![Url::parse(&format!("{site}/login.php")).unwrap()],
         has_login: true,
@@ -650,7 +650,7 @@ async fn a_get_login_is_not_asked_for_over_plain_http() {
     // When the login shares its page with a search, either could be one.
     for (login_urls, asked) in [(vec![login], 1), (Vec::new(), 0)] {
         let host = GuestHost::new(HostOptions {
-            net: proxied_client(&[("MYDIA_PROXY_URL", &proxy.base)]).await,
+            net: proxied_client(&[("PROXY_URL", &proxy.base)]).await,
             trusted_origins: trusting(&[site]),
             login_urls,
             login_by_get: true,
@@ -675,7 +675,7 @@ async fn a_clearance_is_neither_used_nor_kept_over_plain_http() {
     let proxy = Server::start(|_| respond(403, &[], CHALLENGE)).await;
     let solver = flaresolverr("earned", "rendered").await;
     let host = GuestHost::new(HostOptions {
-        net: proxied_client(&[("MYDIA_PROXY_URL", &proxy.base)]).await,
+        net: proxied_client(&[("PROXY_URL", &proxy.base)]).await,
         flaresolverr: solving(&solver),
         ..options("lantern-plain-clearance")
     });
@@ -697,11 +697,7 @@ async fn a_request_the_vpn_cannot_carry_is_refused_before_dns() {
     let _alone = common::alone().await;
     vpn::reset();
     let host = GuestHost::new(HostOptions {
-        net: proxied_client(&[
-            ("MYDIA_PROXY_TARGET", "vpn"),
-            ("MYDIA_VPN_SERVICE_PROVIDER", "mullvad"),
-        ])
-        .await,
+        net: proxied_client(&[("PROXY_TARGET", "vpn"), ("VPN_SERVICE_PROVIDER", "mullvad")]).await,
         ..options("lantern-vpn")
     });
     // The name does not resolve, which would be the error if it was looked up.
@@ -727,9 +723,9 @@ async fn a_request_the_vpn_carries_has_its_name_looked_up_there() {
     vpn::put_state(true, headers, None);
     let host = GuestHost::new(HostOptions {
         net: proxied_client(&[
-            ("MYDIA_PROXY_TARGET", "vpn"),
-            ("MYDIA_VPN_SERVICE_PROVIDER", "mullvad"),
-            ("MYDIA_VPN_PROXY_PORT", &port.to_string()),
+            ("PROXY_TARGET", "vpn"),
+            ("VPN_SERVICE_PROVIDER", "mullvad"),
+            ("VPN_PROXY_PORT", &port.to_string()),
         ])
         .await,
         policy: AddressPolicy::PublicOnly,

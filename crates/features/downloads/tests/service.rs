@@ -840,7 +840,7 @@ async fn path_mapping_suggestions_and_backfill_job() {
         let root = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(root.path().join("downloads/complete/Release")).unwrap();
         let root_str = root.path().to_string_lossy().into_owned();
-        let ctx = ctx_with_env(backend, &[("MYDIA_PATH_MAPPING_ROOTS", &root_str)]).await;
+        let ctx = ctx_with_env(backend, &[("PATH_MAPPING_ROOTS", &root_str)]).await;
         let service = &ctx.service;
 
         let row = service

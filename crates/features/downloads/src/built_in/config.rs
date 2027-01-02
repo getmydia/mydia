@@ -14,7 +14,7 @@ use mydia_config::{Config, SettingDef};
 use mydia_vpn::VpnConfig;
 use serde_json::Value;
 
-use super::status::Warning;
+use super::status::{SetVariable, Warning};
 use crate::settings::{
     BUILT_IN_API_PORT, BUILT_IN_DOWNLOAD_LIMIT_KIB, BUILT_IN_DOWNLOAD_PATH, BUILT_IN_ENABLED,
     BUILT_IN_LISTEN_PORT, BUILT_IN_MIN_FREE_SPACE_GB, BUILT_IN_PRIORITY, BUILT_IN_SEED_GOAL_ACTION,
@@ -462,43 +462,50 @@ fn kib_to_bps(kib: Option<i64>) -> Option<u64> {
         .map(|kib| kib * 1024)
 }
 
+fn set_variable(env: &HashMap<String, String>, name: &str, value: &str) -> SetVariable {
+    SetVariable {
+        name: mydia_config::supplied_name(env, name).to_owned(),
+        value: value.to_owned(),
+    }
+}
+
 fn enabled_warning(env: &HashMap<String, String>) -> Option<Warning> {
-    let value = env.get("MYDIA_TORRENT_ENABLED")?;
+    let value = env.get("TORRENT_ENABLED")?;
     (!value.trim().is_empty() && parse_bool(value).is_none())
-        .then(|| Warning::InvalidEnabled(value.clone()))
+        .then(|| Warning::InvalidEnabled(set_variable(env, "TORRENT_ENABLED", value)))
 }
 
 fn value_warnings(env: &HashMap<String, String>) -> Vec<Warning> {
-    let check = |name: &str, min: i64, max: i64, warning: fn(String) -> Warning| {
+    let check = |name: &str, min: i64, max: i64, warning: fn(SetVariable) -> Warning| {
         let value = env.get(name).filter(|value| !value.trim().is_empty())?;
         parse_int(value, min, max)
             .is_none()
-            .then(|| warning(value.clone()))
+            .then(|| warning(set_variable(env, name, value)))
     };
     let (low, high) = (MIN_RATE_LIMIT_KIB, MAX_RATE_LIMIT_KIB);
     [
-        check("MYDIA_TORRENT_PORT", 1, 65_535, Warning::InvalidPort),
-        check("MYDIA_TORRENT_API_PORT", 1, 65_535, Warning::InvalidApiPort),
+        check("TORRENT_PORT", 1, 65_535, Warning::InvalidPort),
+        check("TORRENT_API_PORT", 1, 65_535, Warning::InvalidApiPort),
         check(
-            "MYDIA_TORRENT_MIN_FREE_SPACE_GB",
+            "TORRENT_MIN_FREE_SPACE_GB",
             0,
             i64::MAX,
             Warning::InvalidMinFreeSpace,
         ),
         check(
-            "MYDIA_TORRENT_PRIORITY",
+            "TORRENT_PRIORITY",
             1,
             i64::from(i32::MAX),
             Warning::InvalidPriority,
         ),
         check(
-            "MYDIA_TORRENT_DOWNLOAD_LIMIT",
+            "TORRENT_DOWNLOAD_LIMIT",
             low,
             high,
             Warning::InvalidDownloadLimit,
         ),
         check(
-            "MYDIA_TORRENT_UPLOAD_LIMIT",
+            "TORRENT_UPLOAD_LIMIT",
             low,
             high,
             Warning::InvalidUploadLimit,
@@ -514,7 +521,8 @@ fn value_warnings(env: &HashMap<String, String>) -> Vec<Warning> {
 /// covered too (`Config.child_env_unset/1`).
 #[must_use]
 pub fn secret_name(name: &str) -> bool {
-    name.starts_with("MYDIA_VPN_")
+    name.starts_with("VPN_")
+        || name.starts_with("MYDIA_VPN_")
         || SECRET_NAMES.contains(&name)
         || name.ends_with("_KEY")
         || SECRET_FRAGMENTS
@@ -527,6 +535,13 @@ mod tests {
     #![allow(clippy::unwrap_used, reason = "test code")]
 
     use super::*;
+
+    #[test]
+    fn vpn_credentials_are_secret_under_both_names() {
+        for name in ["VPN_OPENVPN_USER", "MYDIA_VPN_OPENVPN_USER"] {
+            assert!(secret_name(name), "{name}");
+        }
+    }
 
     #[test]
     fn an_existing_former_download_folder_is_kept() {

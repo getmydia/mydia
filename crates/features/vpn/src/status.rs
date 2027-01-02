@@ -285,7 +285,7 @@ pub fn describe_reason(code: &str, detail: Option<&str>) -> Option<String> {
         }
         "mydia_is_root" => "Mydia runs as root (PUID=0)".to_owned(),
         "unsupported_platform" => "the built-in VPN needs the Linux container image".to_owned(),
-        "reserved_variable" => format!("MYDIA_VPN_{detail_text} is set by Mydia itself"),
+        "reserved_variable" => format!("{detail_text} is set by Mydia itself"),
         "vpn_auth_failed" => format!("the VPN provider rejected the login ({detail_text})"),
         "vpn_settings_write_failed" => {
             format!("could not write the VPN settings file ({detail_text})")
@@ -331,8 +331,8 @@ pub fn describe_known(reason: &Reason) -> Option<String> {
         "vpn_exec_unusable" => "The VPN helper cannot enter the VPN namespace. Remove `no-new-privileges` from the container's security options, and if you drop all capabilities and set PUID or PGID, also add `SETFCAP`. Then recreate the container. Torrents that go through the VPN are stopped until then.".to_owned(),
         "unsupported_platform" => "The built-in VPN needs the Linux container image. It is not available on this operating system.".to_owned(),
         "mydia_is_root" => "The built-in VPN cannot run while Mydia runs as root (PUID=0). Set PUID to a non-root user and recreate the container. Torrents that go through the VPN are stopped until then.".to_owned(),
-        "reserved_variable" => format!("MYDIA_VPN_{detail} is set by Mydia itself. Remove it from the container environment."),
-        "vpn_auth_failed" => format!("The VPN provider rejected the login: {detail}. Check the MYDIA_VPN_ credentials."),
+        "reserved_variable" => format!("{detail} is set by Mydia itself. Remove it from the container environment."),
+        "vpn_auth_failed" => format!("The VPN provider rejected the login: {detail}. Check the VPN_ credentials."),
         "vpn_exec_not_found" => "The VPN helper vpn-exec is missing from the image. Recreate the container from the official image.".to_owned(),
         "vpn_down" => reason.detail.as_ref().map_or_else(
             || "The VPN tunnel is down. Torrents are stopped until it returns.".to_owned(),

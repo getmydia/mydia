@@ -562,7 +562,7 @@ mod tests {
                 env: std::collections::HashMap::from([
                     ("ACME_DOMAIN".to_owned(), "mydia.example.com".to_owned()),
                     ("ACME_DIRECTORY_URL".to_owned(), url),
-                    ("MYDIA_DATA_DIR".to_owned(), root.display().to_string()),
+                    ("DATA_DIR".to_owned(), root.display().to_string()),
                 ]),
                 ..mydia_config::LoadOptions::default()
             },

@@ -273,7 +273,7 @@ async fn missing_files_and_occupied_restores() {
         );
         assert_eq!(e.library.trashed_summary().await.unwrap().count, 0);
 
-        // MYDIA_TRASH_DIR wins over the default root.
+        // TRASH_DIR wins over the default root.
         let id = movie_file(db.db(), lib_id, 3).await;
         let file = write(&root, id, b"old");
         e.library.trash_media_file(id, None, true).await.unwrap();

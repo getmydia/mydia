@@ -184,7 +184,7 @@ in two common setups:
 You do not need to do anything for either case. If you see a `.mydia-trash`
 folder appear inside a library, that is why.
 
-You can point all of it somewhere else with the `MYDIA_TRASH_DIR`
+You can point all of it somewhere else with the `TRASH_DIR`
 environment variable. Two rules if you do, because the automatic handling
 above does not apply to a path you chose yourself:
 

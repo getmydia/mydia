@@ -65,7 +65,7 @@ async fn proxy_url_applies_to_other_category() {
     let proxy = serve(echo("proxy")).await;
     let origin = serve(echo("origin")).await;
     let proxy_url = format!("http://us%40er:secret@127.0.0.1:{proxy}");
-    let client = Client::new(&config(&db, &[("MYDIA_PROXY_URL", &proxy_url)]).await);
+    let client = Client::new(&config(&db, &[("PROXY_URL", &proxy_url)]).await);
 
     // A public name goes through the proxy, in absolute form, with the
     // decoded credentials as basic auth and the generic user agent.
@@ -106,8 +106,8 @@ async fn proxy_rules_bypass_and_category_switch() {
         &config(
             &db,
             &[
-                ("MYDIA_PROXY_URL", proxied),
-                ("MYDIA_PROXY_BYPASS", "internal.example, 203.0.113.0/24"),
+                ("PROXY_URL", proxied),
+                ("PROXY_BYPASS", "internal.example, 203.0.113.0/24"),
             ],
         )
         .await,
@@ -129,22 +129,14 @@ async fn proxy_rules_bypass_and_category_switch() {
 
     // NO_PROXY applies when `proxy.bypass` is unset.
     let rule = ProxyRule::from_config(
-        &config(
-            &db,
-            &[("MYDIA_PROXY_URL", proxied), ("NO_PROXY", ".mydia.dev")],
-        )
-        .await,
+        &config(&db, &[("PROXY_URL", proxied), ("NO_PROXY", ".mydia.dev")]).await,
     )
     .unwrap();
     assert!(rule.direct(&url("https://relay.mydia.dev/")));
 
     // `proxy.other` off: the rule exists but sends the other category direct.
     let rule = ProxyRule::from_config(
-        &config(
-            &db,
-            &[("MYDIA_PROXY_URL", proxied), ("MYDIA_PROXY_OTHER", "off")],
-        )
-        .await,
+        &config(&db, &[("PROXY_URL", proxied), ("PROXY_OTHER", "off")]).await,
     )
     .unwrap();
     assert!(!rule.category_enabled(Egress::Other));
@@ -154,10 +146,7 @@ async fn proxy_rules_bypass_and_category_switch() {
     assert!(rule.proxies(Egress::Indexers, &public));
 
     // No proxy at all, or an unusable URL: no rule (direct).
-    for env in [
-        &[][..],
-        &[("MYDIA_PROXY_URL", "socks5://127.0.0.1:1080")][..],
-    ] {
+    for env in [&[][..], &[("PROXY_URL", "socks5://127.0.0.1:1080")][..]] {
         assert!(
             ProxyRule::from_config(&config(&db, env).await).is_none(),
             "{env:?}"
@@ -165,7 +154,7 @@ async fn proxy_rules_bypass_and_category_switch() {
     }
 
     // The VPN target without a VPN refuses rather than going direct.
-    let client = Client::new(&config(&db, &[("MYDIA_PROXY_TARGET", "vpn")]).await);
+    let client = Client::new(&config(&db, &[("PROXY_TARGET", "vpn")]).await);
     let refused = client
         .get_json("https://relay.mydia.dev/client-config", TIMEOUT)
         .await;
@@ -183,22 +172,22 @@ fn proxy_settings_match_elixir_schema() {
     let url = find("proxy.url");
     assert_eq!(url.category, "proxy");
     assert_eq!(url.kind, SettingKind::String);
-    assert_eq!(url.env, &["MYDIA_PROXY_URL"]);
+    assert_eq!(url.env, &["PROXY_URL"]);
     assert_eq!(url.default, None);
 
     let bypass = find("proxy.bypass");
-    assert_eq!(bypass.env, &["MYDIA_PROXY_BYPASS"]);
+    assert_eq!(bypass.env, &["PROXY_BYPASS"]);
     assert_eq!(bypass.default, None);
 
     let target = find("proxy.target");
     assert_eq!(target.kind, SettingKind::Select(&["url", "vpn"]));
-    assert_eq!(target.env, &["MYDIA_PROXY_TARGET"]);
+    assert_eq!(target.env, &["PROXY_TARGET"]);
     assert_eq!(target.default, Some("url"));
 
     for (key, env) in [
-        ("proxy.indexers", "MYDIA_PROXY_INDEXERS"),
-        ("proxy.metadata", "MYDIA_PROXY_METADATA"),
-        ("proxy.other", "MYDIA_PROXY_OTHER"),
+        ("proxy.indexers", "PROXY_INDEXERS"),
+        ("proxy.metadata", "PROXY_METADATA"),
+        ("proxy.other", "PROXY_OTHER"),
     ] {
         let def = find(key);
         assert_eq!(def.category, "proxy");
@@ -216,10 +205,10 @@ async fn proxy_categories_route_independently() {
     let cfg = config(
         &db,
         &[
-            ("MYDIA_PROXY_URL", proxy_url.as_str()),
-            ("MYDIA_PROXY_INDEXERS", "off"),
-            ("MYDIA_PROXY_METADATA", "no"),
-            ("MYDIA_PROXY_OTHER", "on"),
+            ("PROXY_URL", proxy_url.as_str()),
+            ("PROXY_INDEXERS", "off"),
+            ("PROXY_METADATA", "no"),
+            ("PROXY_OTHER", "on"),
         ],
     )
     .await;
@@ -242,10 +231,7 @@ async fn proxy_categories_route_independently() {
 
     let metadata_cfg = config(
         &db,
-        &[
-            ("MYDIA_PROXY_URL", proxy_url.as_str()),
-            ("MYDIA_PROXY_OTHER", "off"),
-        ],
+        &[("PROXY_URL", proxy_url.as_str()), ("PROXY_OTHER", "off")],
     )
     .await;
     let metadata = Client::for_category(Egress::Metadata, &metadata_cfg);
@@ -266,9 +252,9 @@ async fn proxy_target_vpn_follows_gate_readiness_and_credentials() {
     let cfg = config(
         &db,
         &[
-            ("MYDIA_PROXY_TARGET", "vpn"),
-            ("MYDIA_VPN_SERVICE_PROVIDER", "mullvad"),
-            ("MYDIA_VPN_PROXY_PORT", port.as_str()),
+            ("PROXY_TARGET", "vpn"),
+            ("VPN_SERVICE_PROVIDER", "mullvad"),
+            ("VPN_PROXY_PORT", port.as_str()),
         ],
     )
     .await;
@@ -310,7 +296,7 @@ async fn proxy_target_vpn_follows_gate_readiness_and_credentials() {
 
     // A VPN target without a configured VPN refuses even if stale state says
     // ready.
-    let unconfigured = config(&db, &[("MYDIA_PROXY_TARGET", "vpn")]).await;
+    let unconfigured = config(&db, &[("PROXY_TARGET", "vpn")]).await;
     let refused = Client::new(&unconfigured)
         .get_json("http://media.example.test/vpn", TIMEOUT)
         .await;
@@ -353,7 +339,7 @@ async fn the_overview_masks_the_password_and_names_what_is_unusable() {
         ))
     );
 
-    let vpn = proxy_overview(&set(&[("MYDIA_PROXY_TARGET", "vpn")]).await);
+    let vpn = proxy_overview(&set(&[("PROXY_TARGET", "vpn")]).await);
     assert!(vpn.configured && vpn.vpn_target && !vpn.vpn_enabled);
     assert_eq!(
         vpn.config_error,
@@ -369,7 +355,7 @@ async fn a_masked_url_gets_the_stored_password_back_for_the_same_user_only() {
     let db = TestDb::migrated(Backend::Sqlite).await;
     let config = config(
         &db,
-        &[("MYDIA_PROXY_URL", "http://user:p%23ss@proxy.example:3128")],
+        &[("PROXY_URL", "http://user:p%23ss@proxy.example:3128")],
     )
     .await;
     let unmask = |url| unmask_proxy_url(&config, url);
@@ -403,7 +389,7 @@ async fn raw_proxy(reply: &'static str) -> u16 {
 async fn the_proxy_test_forces_the_proxy_and_names_it_without_credentials() {
     let db = TestDb::migrated(Backend::Sqlite).await;
     let test = async |proxy: &str, url: &str| {
-        test_proxy(&config(&db, &[("MYDIA_PROXY_URL", proxy)]).await, url).await
+        test_proxy(&config(&db, &[("PROXY_URL", proxy)]).await, url).await
     };
     let none = test_proxy(&config(&db, &[]).await, "http://relay.example.test/health").await;
     assert_eq!(none, Err("No proxy is configured".to_owned()));
@@ -488,7 +474,7 @@ async fn a_failure_of_the_proxy_names_it() {
     ] {
         let port = refusing_proxy(status).await;
         let proxy = format!("http://user:hush@127.0.0.1:{port}");
-        let client = Client::new(&config(&db, &[("MYDIA_PROXY_URL", &proxy)]).await);
+        let client = Client::new(&config(&db, &[("PROXY_URL", &proxy)]).await);
         let error = client.get_text(site.as_str(), TIMEOUT).await.unwrap_err();
         assert_eq!(
             client.describe_proxy_error(&site, &error),

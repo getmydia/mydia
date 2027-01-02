@@ -4,7 +4,7 @@ Mydia can expose metrics for Prometheus at `/metrics`. It is off by default.
 
 ## Turn it on
 
-Set `MYDIA_METRICS_ENABLED=true` and restart Mydia.
+Set `METRICS_ENABLED=true` and restart Mydia.
 
 The endpoint has **no authentication**. Anyone who can reach it can read your
 library size, download counts and which queues are busy. Scrape it over your
