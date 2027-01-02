@@ -1163,7 +1163,7 @@
   <span class="md-ellipsis">
     
   
-    Quality Profiles
+    Choose Your Quality
   
 
     
@@ -3770,7 +3770,7 @@ assigns it a score or marks it as rejecting, so the same format can be worth
 <h2 id="where-things-live">Where things live</h2>
 <ul>
 <li><strong>Admin &gt; Configuration &gt; Custom Formats</strong> defines formats: their name and their patterns.</li>
-<li><strong>Admin &gt; Configuration &gt; Quality &gt; (a profile)</strong> assigns each format a score or a
+<li><strong>Admin &gt; Configuration &gt; Quality &gt; Advanced: quality profiles &gt; (a profile)</strong> assigns each format a score or a
   reject flag for that profile only.</li>
 </ul>
 <h2 id="scoring">Scoring</h2>
@@ -3789,8 +3789,11 @@ candidate, in automatic or manual search. When an automatic search rejects every
 result, Activity lists each release with its reason, such as
 <code>custom_format: VFQ</code>.</p>
 <h2 id="built-in-formats">Built-in formats</h2>
-<p>Mydia ships formats for the common French audio tags. They start unassigned, so
-they do nothing until you give them a score.</p>
+<p>Mydia ships formats for the common French audio tags and for releases that many
+people want to avoid. They start unassigned, so they do nothing until you give
+them a score. The <a href="../../using/how-to/quality-profiles/">quality questions</a> always
+refuse full discs, 3D and upscaled releases in the profile they make. They
+refuse or lower the formats listed after those depending on the answers.</p>
 <table>
 <thead>
 <tr>
@@ -3829,6 +3832,41 @@ they do nothing until you give them a score.</p>
 <td>VOSTFR</td>
 <td><code>VOSTFR</code></td>
 <td>Original audio with French subtitles, not a dub</td>
+</tr>
+<tr>
+<td>Full disc</td>
+<td><code>COMPLETE.BLURAY</code>, <code>BD50</code>, other untouched disc video</td>
+<td>A whole disc with its menus, which most players cannot open</td>
+</tr>
+<tr>
+<td>3D</td>
+<td><code>3D</code> after the year, <code>Half-SBS</code>, <code>HOU</code></td>
+<td>Made for 3D screens</td>
+</tr>
+<tr>
+<td>Upscaled</td>
+<td><code>UPSCALED</code>, AI upscales</td>
+<td>A lower resolution enlarged afterwards</td>
+</tr>
+<tr>
+<td>Dolby Vision without HDR10</td>
+<td>Web releases with <code>DV</code> and no HDR10 in the name</td>
+<td>Wrong colors on screens without Dolby Vision</td>
+</tr>
+<tr>
+<td>x265 below 4K</td>
+<td><code>x265</code>, <code>HEVC</code> without <code>2160p</code></td>
+<td>For players that cannot play x265</td>
+</tr>
+<tr>
+<td>AV1</td>
+<td><code>AV1</code></td>
+<td>For players that cannot play AV1</td>
+</tr>
+<tr>
+<td>Low quality groups</td>
+<td><code>YIFY</code>, <code>YTS</code> and others</td>
+<td>Very small files with visible losses</td>
 </tr>
 </tbody>
 </table>
