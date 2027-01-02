@@ -120,7 +120,7 @@ docker build -f Dockerfile.relay -t mydia-relay:local .
 The server also builds and runs natively on macOS (arm64) and Windows (x64). devenv is Linux only, so install the tools directly:
 
 - Rust through [rustup](https://rustup.rs) (it reads `rust-toolchain.toml`), Node 24 and `pnpm` for the SPA.
-- Optional `ffmpeg` and `ffprobe` on `PATH` (`brew install ffmpeg` on macOS, `choco install ffmpeg` on Windows). When they or `fpcalc` are missing, the server downloads pinned builds into `<data root>/tools/` automatically at boot (verify checksums first). Set `tools.auto_provision=false` (or `MYDIA_TOOLS_AUTO_PROVISION=false`) to opt out; `/admin/status` shows each tool and offers Retry.
+- Optional `ffmpeg` and `ffprobe` on `PATH` (`brew install ffmpeg` on macOS, `choco install ffmpeg` on Windows). When they or `fpcalc` are missing, the server downloads pinned builds into `<data root>/tools/` automatically at boot (verify checksums first). Set `tools.auto_provision=false` (or `TOOLS_AUTO_PROVISION=false`) to opt out; `/admin/status` shows each tool and offers Retry.
 
 ```bash
 pnpm -C web install && pnpm -C web build
