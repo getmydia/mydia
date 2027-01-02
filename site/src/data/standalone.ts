@@ -102,9 +102,10 @@ Invoke-WebRequest -UseBasicParsing ${DOWNLOAD}/SHA256SUMS -OutFile SHA256SUMS
       },
       {
         title: 'Install the service',
-        body: 'Mydia starts now and with the computer. The icacls line keeps its data and secret keys from other users of the computer. The program is not signed yet, so Windows may warn you.',
+        body: 'Mydia starts now and with the computer. The icacls lines keep its data and secret keys from other users of the computer. The program is not signed yet, so Windows may warn you.',
         commands: `Expand-Archive $zip -DestinationPath $env:ProgramFiles
 mkdir -Force "$env:ProgramData\\mydia"
+icacls "$env:ProgramData\\mydia" /reset
 icacls "$env:ProgramData\\mydia" /inheritance:r /grant:r "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F"
 cd "$env:ProgramFiles\\mydia-server-windows-x64"
 .\\mydia.exe service install`,

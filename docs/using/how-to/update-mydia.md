@@ -11,6 +11,12 @@ This guide covers updating an existing Mydia installation, tracking pre-release 
 
 Without Docker, Mydia can update itself: see [Install without Docker](install-binary.md#update).
 
+!!! warning "Coming from 0.21 or older?"
+    `:latest` is the Rust server since 1.0. Its first start upgrades the database
+    and can take a few minutes on a large library. Read
+    [Upgrade to the Rust server](upgrade-to-rust.md) first: to go back you need a
+    backup from before the switch.
+
 ## Via Docker Compose
 
 ```bash
@@ -31,12 +37,6 @@ Migrations run automatically on startup, after Mydia snapshots the SQLite
 database (see [Backing Up and Restoring](backup-restore.md)). Your data in
 `/config` is preserved.
 
-!!! warning "Coming from 0.21 or older?"
-    `:latest` is the Rust server since 1.0. Its first start upgrades the database
-    and can take a few minutes on a large library. Read
-    [Upgrade to the Rust server](upgrade-to-rust.md) first: to go back you need a
-    backup from before the switch.
-
 ## Testing Pre-release Builds
 
 Mydia publishes three rolling tags: `:latest` (stable releases), `:beta` (prereleases) and `:master` (rebuilds on every merge to the main branch). Track `:beta` or `:master` to try changes before they reach a stable release:
@@ -46,6 +46,9 @@ services:
   mydia:
     image: ghcr.io/getmydia/mydia:master
 ```
+
+Back up before you switch. From 0.21 or older, also read
+[Upgrade to the Rust server](upgrade-to-rust.md) first.
 
 With PostgreSQL, use the `-pg` variant, exactly as with the stable tags. It is the
 same image with `DATABASE_TYPE=postgres` as the default:
