@@ -241,9 +241,14 @@ impl Weighted {
         }
     }
 
-    /// `usual`, or the next size up when many files are larger than it allows:
+    /// `usual`, or the first size above it that few files exceed:
     /// the middle title says nothing about how far the others spread.
     fn fitting_size(&self, usual: GuideSize, resolution: GuideResolution) -> GuideSize {
+        let larger = match usual {
+            GuideSize::Small => GuideSize::Balanced,
+            GuideSize::Balanced => GuideSize::High,
+            GuideSize::High | GuideSize::Remux => return usual,
+        };
         let (_, movie_max, _, episode_max) = size_limits(resolution, usual);
         let too_large = self.percent(
             |attrs| attrs.file_size_mb.is_some_and(|size| size > 0),
@@ -255,10 +260,10 @@ impl Weighted {
                 attrs.file_size_mb > max && max.is_some()
             },
         );
-        match usual {
-            GuideSize::Small if too_large > TOO_LARGE => GuideSize::Balanced,
-            GuideSize::Balanced if too_large > TOO_LARGE => GuideSize::High,
-            _ => usual,
+        if too_large > TOO_LARGE {
+            self.fitting_size(larger, resolution)
+        } else {
+            usual
         }
     }
 

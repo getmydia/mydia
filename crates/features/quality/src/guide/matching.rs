@@ -171,12 +171,20 @@ pub fn compare(
         }
         let attrs = from_media_file(&file.input, file.media_type);
         let score = score_media_file(Some(&rules.quality_standards), &attrs).score;
-        // Every file outside a limit scores 0: of those, the one with the least wrong.
-        let better = entry.as_ref().is_none_or(|(_, other, other_score)| {
-            score > *other_score
-                || (score >= *other_score
-                    && issues(answers, rules, &attrs).len() < issues(answers, rules, other).len())
-        });
+        // Every file outside a limit scores 0. Of those, one that upgrades leave
+        // alone, as the sweep picks it too, and then the one with the least wrong.
+        let wrong = |file: &LibraryFile, attrs: &CanonicalAttrs| {
+            (
+                is_below_cutoff(&file.input, &profile, file.media_type),
+                issues(answers, rules, attrs).len(),
+            )
+        };
+        let better = entry
+            .as_ref()
+            .is_none_or(|(other, other_attrs, other_score)| {
+                score > *other_score
+                    || (score >= *other_score && wrong(file, &attrs) < wrong(other, other_attrs))
+            });
         if better {
             *entry = Some((file, attrs, score));
         }

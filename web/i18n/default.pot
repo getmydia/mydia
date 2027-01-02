@@ -1479,7 +1479,7 @@ msgid "A daisyUI theme, pasted or as a .css file"
 msgstr ""
 
 #: web/src/features/quality/GuideViews.tsx
-msgid "A file is not replaced only for its video format or HDR."
+msgid "A file is rarely replaced for its video format or HDR alone."
 msgstr ""
 
 #: web/src/features/settings/LibraryPathsPage.tsx

@@ -423,7 +423,7 @@ fn of_copies_outside_the_limits_the_one_with_the_least_wrong_counts() {
     cinema.input.source_metadata = Some("CAM".to_owned());
     for files in [[clean.clone(), cinema.clone()], [cinema, clean]] {
         let report = compare(answers(), &answers().build(), &files, None);
-        assert_eq!(report.issues.len(), 1);
+        assert_eq!((report.issues.len(), report.upgradable), (1, 0));
         assert_eq!(report.issues.first().unwrap().issue, GuideIssue::TooLarge);
     }
 }
@@ -458,6 +458,13 @@ fn a_size_many_files_exceed_is_not_suggested() {
     let size = |large| suggest(&library(large)).unwrap().answers.size;
     assert_eq!(size(2), GuideSize::Small);
     assert_eq!(size(4), GuideSize::Balanced);
+
+    let far_larger: Vec<_> = (0..10)
+        .map(|n| if n < 4 { 25 * GB } else { 2 * GB })
+        .map(|size| file("Movie", "1080p", "H.264", "AAC 2.0", size))
+        .collect();
+    let suggestion = suggest(&far_larger).unwrap();
+    assert_eq!(suggestion.answers.size, GuideSize::High);
 }
 
 #[test]
@@ -650,6 +657,20 @@ fn an_oversized_file_only_gives_way_to_a_higher_resolution() {
         &profile,
         MediaType::Movie
     ));
+}
+
+#[test]
+fn unknown_sound_does_not_make_upgrades_go_in_circles() {
+    let lossless = GuideAnswers {
+        audio: GuideAudio::Lossless,
+        ..answers()
+    };
+    let profile = comparator(&lossless.build());
+    let flac = file("M", "1080p", "H.264", "FLAC 5.1", 8 * GB).input;
+    let pcm = file("M", "1080p", "HEVC", "PCM 5.1", 8 * GB).input;
+    let better = |current, new| is_better_file(current, new, 7.0, &profile, MediaType::Movie);
+    assert!(better(&pcm, &flac));
+    assert!(!better(&flac, &pcm));
 }
 
 #[test]

@@ -539,7 +539,9 @@ pub fn has_target_audio(standards: &QualityStandards, attrs: &CanonicalAttrs) ->
 
 /// How `new` compares with `current` in what the profile works towards:
 /// resolution up to the target first, then sound. `Equal` for a profile without
-/// targets, for unknown values, and when a hard limit is broken.
+/// targets, for an unknown resolution, and when a hard limit is broken. Unknown
+/// sound counts as not the wanted one: a tie with both kinds would let the
+/// score margin lead from one to the other and back.
 pub fn compare_targets(
     standards: &QualityStandards,
     current: &CanonicalAttrs,
@@ -551,9 +553,8 @@ pub fn compare_targets(
     {
         return Ordering::Equal;
     }
-    let audio = |attrs: &CanonicalAttrs| has_target_audio(standards, attrs);
-    compare_resolutions(standards, current, new)
-        .then_with(|| compare_known(audio(current), audio(new)))
+    let audio = |attrs: &CanonicalAttrs| has_target_audio(standards, attrs) == Some(true);
+    compare_resolutions(standards, current, new).then_with(|| audio(new).cmp(&audio(current)))
 }
 
 /// How much closer `new` is to the target resolution than `current`.

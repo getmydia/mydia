@@ -265,7 +265,12 @@ fn best_file<'a>(
         let Some(score) = score_file(&input, &comparator, media_type) else {
             continue;
         };
-        if best.is_none_or(|(_, best_score)| score > best_score) {
+        // Files outside a limit all score 0, but one that is only too big needs
+        // no replacement, whatever is wrong with its copies.
+        let below = |file| is_below_cutoff(&media_file_input(file), &comparator, media_type);
+        if best.is_none_or(|(best, best_score)| {
+            score > best_score || (score >= best_score && below(best) && !below(file))
+        }) {
             best = Some((file, score));
         }
     }
