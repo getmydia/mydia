@@ -283,6 +283,13 @@ msgstr[0] "%{count} фајл у директоријуму корпе за от�
 msgstr[1] "%{count} фајла у директоријуму корпе за отпатке који ништа неће трајно испразнити"
 msgstr[2] "%{count} фајлова у директоријуму корпе за отпатке који ништа неће трајно испразнити"
 
+#: web/src/features/quality/GuideViews.tsx
+msgid "%{count} file is not analyzed yet and not counted."
+msgid_plural "%{count} files are not analyzed yet and not counted."
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
 #: web/src/features/library/deleteUi.tsx
 msgid "%{count} file is skipped because it also holds episodes from another season"
 msgid_plural "%{count} files are skipped because they also hold episodes from another season"
@@ -762,6 +769,13 @@ msgstr[2] "%{count} у застоју"
 msgid "%{count} the week before"
 msgstr "%{count} недељу раније"
 
+#: web/src/features/quality/QualityGuide.tsx
+msgid "%{count} title has a quality profile of its own and keeps it unless you check this."
+msgid_plural "%{count} titles have a quality profile of their own and keep it unless you check this."
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
 #: web/src/features/library/AdminDuplicatesPage.tsx
 msgid "%{count} to Review"
 msgid_plural "%{count} to Review"
@@ -1009,6 +1023,13 @@ msgstr "%{languages} (претпостављено)"
 msgid "%{list} and %{last}"
 msgstr "%{list} и %{last}"
 
+#: web/src/features/quality/GuideViews.tsx
+msgid "%{matching} of %{count} file"
+msgid_plural "%{matching} of %{count} files"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
 #: web/src/features/library/detail/fileMenu.tsx
 msgid "%{mbps} Mbps"
 msgstr "%{mbps} Мбпс"
@@ -1173,6 +1194,46 @@ msgstr "%{on_disk}/%{total} епизода на диску"
 #: web/src/features/library/detail/RelatedTitles.tsx
 msgid "%{owned} of %{total}"
 msgstr "%{owned} од %{total}"
+
+#: web/src/features/quality/guideText.ts
+msgid "%{percent}% are untouched copies of a disc"
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "%{percent}% have lossless sound"
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "%{percent}% have surround sound"
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "%{percent}% of what is not 4K is x265 or AV1"
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "%{percent}% of your 4K titles have Dolby Vision"
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "%{percent}% of your 4K titles have HDR"
+msgstr ""
+
+#: web/src/features/quality/GuideViews.tsx
+msgid "%{percent}% of your library matches"
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "%{percent}% of your titles are in 1080p"
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "%{percent}% of your titles are in 4K"
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "%{percent}% of your titles are in 720p or less"
+msgstr ""
 
 #: web/src/features/library/detail/RenameModal.tsx
 msgid "%{picked} of %{total} selected"
@@ -1444,6 +1505,10 @@ msgstr "-- Прилагођене листе --"
 msgid "-- TMDB Preset Lists --"
 msgstr "-- Унапред подешене TMDB листе --"
 
+#: web/src/features/quality/guideText.ts
+msgid "1080p"
+msgstr ""
+
 #: web/src/features/accounts/ProfilePage.tsx
 msgid "12-hour"
 msgstr "12-сати"
@@ -1484,6 +1549,18 @@ msgstr "30 дана"
 msgid "429s"
 msgstr "429s"
 
+#: web/src/features/quality/guideText.ts
+msgid "4K"
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "4K releases are x265 even though you avoid it below 4K."
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "4K when available"
+msgstr ""
+
 #: web/src/features/accounts/ProfileTwoFactor.tsx
 msgid "6-digit code"
 msgstr "6-цифрени код"
@@ -1491,6 +1568,10 @@ msgstr "6-цифрени код"
 #: web/src/features/system/ActivityPage.tsx
 msgid "7 Days"
 msgstr "7 дана"
+
+#: web/src/features/quality/guideText.ts
+msgid "720p"
+msgstr ""
 
 #: web/src/features/indexers/AdminParts.tsx
 msgid "7d"
@@ -1508,6 +1589,10 @@ msgstr "Боље издање је заменило овај фајл"
 #: web/src/features/settings/ThemesSection.tsx
 msgid "A daisyUI theme, pasted or as a .css file"
 msgstr "DaisyUI тема, налепљена или као .css фајл"
+
+#: web/src/features/quality/GuideViews.tsx
+msgid "A file is rarely replaced for its video format or HDR alone."
+msgstr ""
 
 #: web/src/features/settings/LibraryPathsPage.tsx
 msgid "A folder on this server, or s3://<storage backend>/<prefix>."
@@ -1572,6 +1657,10 @@ msgstr "Безбедна насумична лозинка биће генери
 #: web/src/features/settings/ThemesSection.tsx
 msgid "A theme called %{label} already exists. Replace it with this one?"
 msgstr "Тема под називом %{label} већ постоји. Желиш ли да је замениш овом?"
+
+#: web/src/features/quality/guideText.ts
+msgid "A title without a 4K release will never be downloaded."
+msgstr ""
 
 #: web/src/features/media_servers/presentation.ts
 msgid "A user mapping does not name an account on this server. Press Accounts to fix it."
@@ -2188,6 +2277,10 @@ msgstr "Напредно"
 msgid "Advanced: Priority profile"
 msgstr "Напредно: Профил приоритета"
 
+#: web/src/features/quality/QualityPage.tsx
+msgid "Advanced: quality profiles"
+msgstr ""
+
 #: web/src/features/quality/QualityProfilesPage.tsx
 msgid "Affected media items:"
 msgstr "Погођене медијске ставке:"
@@ -2434,6 +2527,14 @@ msgstr "Увек"
 msgid "Always allow"
 msgstr "Увек дозволи"
 
+#: web/src/features/quality/guideText.ts
+msgid "Always look for better"
+msgstr ""
+
+#: web/src/features/quality/QualityProfileModal.tsx
+msgid "Always upgrade to preferred sound"
+msgstr ""
+
 #: web/src/features/library/AdminStorageBackendsPage.tsx
 msgid "An S3-compatible bucket a library can live in"
 msgstr "С3-компатибилни bucket у којем се библиотека може налазити"
@@ -2487,6 +2588,7 @@ msgstr "Администратор је повезао ове налоге са 
 #: web/src/features/plugins/usePluginInstall.ts
 #: web/src/features/quality/CustomFormatsPage.tsx
 #: web/src/features/quality/ProfileImport.tsx
+#: web/src/features/quality/QualityPage.tsx
 #: web/src/features/quality/QualityProfileModal.tsx
 #: web/src/features/quality/QualityProfilesPage.tsx
 #: web/src/features/remote_access/AdminRemoteAccessPage.tsx
@@ -2563,6 +2665,18 @@ msgstr "Најављено"
 msgid "Another release is still being added. Try again when it finishes."
 msgstr "Друго издање се још увек додаје. Покушајте поново када се заврши."
 
+#: web/src/features/quality/QualityPage.tsx
+msgid "Answer a few questions about your screens, sound and disk space. Mydia picks the right releases from that, and shows how well your library matches."
+msgstr ""
+
+#: web/src/features/quality/QualityGuide.tsx
+msgid "Answer the questions myself"
+msgstr ""
+
+#: web/src/features/quality/QualityPage.tsx
+msgid "Answers that would suit it better"
+msgstr ""
+
 #: web/src/features/metadata/DiscoverPage.tsx
 msgid "Any Rating"
 msgstr "Било која оцена"
@@ -2570,6 +2684,10 @@ msgstr "Било која оцена"
 #: web/src/features/settings/SmartSpaceCard.tsx
 msgid "Any one person"
 msgstr "Било ко"
+
+#: web/src/features/quality/guideText.ts
+msgid "Any sound is fine, stereo included."
+msgstr ""
 
 #: web/src/features/library/CalendarPage.tsx
 msgid "Anyone with this link can see your calendar. Regenerate it if it leaks."
@@ -2775,6 +2893,10 @@ msgstr "Најмање један назив фајла не припада ов
 #: web/src/features/library/AdminDuplicatesPage.tsx
 msgid "At least one filename names a different episode than the one it is attached to."
 msgstr "Најмање један назив фајла означава другу епизоду од оне са којом је повезан."
+
+#: web/src/features/quality/guideText.ts
+msgid "At most %{movie} GB for a movie and %{episode} GB for an episode."
+msgstr ""
 
 #: web/src/features/library/detail/FindFileModal.tsx
 msgid "Attach"
@@ -3064,6 +3186,10 @@ msgstr "Назад"
 msgid "Back home"
 msgstr ""
 
+#: web/src/features/quality/QualityProfilesPage.tsx
+msgid "Back to Quality"
+msgstr ""
+
 #: web/src/features/accounts/TotpPage.tsx
 msgid "Back to sign in"
 msgstr "Назад на пријаву"
@@ -3087,6 +3213,10 @@ msgstr "Позадински задаци"
 #: web/src/features/streaming/AdminDashboardPage.tsx
 msgid "Background transcodes"
 msgstr "Позадинска транскодовања"
+
+#: web/src/features/quality/guideText.ts
+msgid "Balanced"
+msgstr ""
 
 #: web/src/features/indexers/IndexerModal.tsx
 msgid "Base URL"
@@ -3135,6 +3265,14 @@ msgstr "Најбоље за откривање новог садржаја со�
 #: web/src/features/media_servers/ServerFormModal.tsx
 msgid "Bidirectional"
 msgstr "Двосмерно"
+
+#: web/src/features/quality/guideText.ts
+msgid "Bigger files look better, mostly in dark and fast scenes, and fill your disks sooner."
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "Bigger than asked for"
+msgstr ""
 
 #: web/src/features/library/detail/fileMenu.tsx
 msgid "Bitrate"
@@ -3332,6 +3470,10 @@ msgstr "Може контактирати: %{hosts}"
 #: web/src/features/plugins/presentation.ts
 msgid "Can see"
 msgstr "Може видети"
+
+#: web/src/features/quality/guideText.ts
+msgid "Can your screens show HDR?"
+msgstr ""
 
 #: web/src/features/downloads/MatchFilesModal.tsx
 msgid "Can't match yet"
@@ -3658,6 +3800,7 @@ msgid "Ceiling in pixels on the output height of any transcode, for example 720.
 msgstr "Горња граница у пикселима за излазну висину сваког транскодовања, на пример 720. Празно поље значи да нема ограничења и транскодовање задржава изворну резолуцију, што слабији сервер можда неће моћи да издржи у реалном времену за 4К фајл. Никада не повећава резолуцију (упсцале) и никада се не примењује када се фајл стримује без поновног кодирања."
 
 #: web/src/features/indexers/EngineSection.tsx
+#: web/src/features/quality/GuideViews.tsx
 msgid "Change"
 msgstr "Промени"
 
@@ -3680,6 +3823,10 @@ msgstr "Промени лозинку"
 msgid "Change match"
 msgstr "Промени поклапање"
 
+#: web/src/features/quality/QualityPage.tsx
+msgid "Change my answers"
+msgstr ""
+
 #: web/src/features/library/detail/HeroColumn.tsx
 #: web/src/features/library/detail/PosterPicker.tsx
 msgid "Change poster"
@@ -3692,6 +3839,10 @@ msgstr "Промени улогу за %{user}"
 #: web/src/features/accounts/ProfilePage.tsx
 msgid "Change your password to keep your account secure."
 msgstr "Промените лозинку да би ваш налог остао безбедан."
+
+#: web/src/features/quality/GuideViews.tsx
+msgid "Change: %{question}"
+msgstr ""
 
 #: web/src/features/plugins/presentation.ts
 msgid "Changed since"
@@ -4195,6 +4346,10 @@ msgstr "Уобичајене колекције, спремне за додав�
 msgid "Compact"
 msgstr "Компактно"
 
+#: web/src/features/quality/QualityGuide.tsx
+msgid "Comparing with your library…"
+msgstr ""
+
 #: web/src/features/downloads/format.ts
 msgid "Complete Series"
 msgstr "Комплетна серија"
@@ -4279,6 +4434,10 @@ msgstr "Подешавања — Мапирања путања"
 #: web/src/app/title.ts
 #: web/src/features/remote_access/AdminRemoteAccessPage.tsx
 msgid "Configuration - Player Access"
+msgstr ""
+
+#: web/src/app/title.ts web/src/features/quality/QualityPage.tsx
+msgid "Configuration - Quality"
 msgstr ""
 
 #: web/src/app/title.ts web/src/features/quality/QualityProfilesPage.tsx
@@ -4556,6 +4715,7 @@ msgstr "Контакт (опционално)"
 #: web/src/features/library/PosterCard.tsx
 #: web/src/features/onboarding/StepFrame.tsx
 #: web/src/features/plugins/PluginSetupModal.tsx
+#: web/src/features/quality/QualityGuide.tsx
 msgid "Continue"
 msgstr "Настави"
 
@@ -4657,6 +4817,10 @@ msgstr ""
 
 #: web/src/features/remote_access/DevicesPage.tsx
 msgid "Could not check whether pairing is available. Try again in a moment."
+msgstr ""
+
+#: web/src/features/quality/QualityGuide.tsx
+msgid "Could not compare this with your library. You can still save it."
 msgstr ""
 
 #: web/src/features/remote_access/PairingPanel.tsx
@@ -5634,9 +5798,17 @@ msgstr "Приступ уређају је опозван."
 msgid "Devices"
 msgstr "Уређаји"
 
+#: web/src/features/quality/guideText.ts
+msgid "Different HDR"
+msgstr ""
+
 #: web/src/features/library/AdminDuplicatesPage.tsx
 msgid "Different lengths"
 msgstr "Различите дужине трајања"
+
+#: web/src/features/quality/guideText.ts
+msgid "Different video format"
+msgstr ""
 
 #: web/src/features/streaming/PlayerControls.tsx
 msgid "Direct"
@@ -5801,6 +5973,10 @@ msgstr "Документарни"
 #: web/src/features/library/AdminDuplicatesPage.tsx
 msgid "Doesn't match"
 msgstr "Не поклапа се"
+
+#: web/src/features/quality/guideText.ts
+msgid "Dolby Vision"
+msgstr ""
 
 #: web/src/features/metadata/libraryApi.ts
 msgid "Don't Monitor Any Seasons"
@@ -6241,6 +6417,10 @@ msgstr "Уреди корисничку улогу"
 #: web/src/features/plugins/presentation.ts
 msgid "Edit collections"
 msgstr "Уреди колекције"
+
+#: web/src/features/quality/QualityPage.tsx
+msgid "Edit every rule yourself, or keep separate profiles for some titles."
+msgstr ""
 
 #: web/src/features/media_servers/LinksModal.tsx
 msgid "Edit link"
@@ -7313,6 +7493,10 @@ msgstr "Фајл је уклоњен са ове ставке и послат н
 msgid "File rename failed unexpectedly"
 msgstr "Неочекивана грешка при преименовању фајла"
 
+#: web/src/features/quality/guideText.ts
+msgid "File size"
+msgstr ""
+
 #: web/src/features/system/presentation.ts
 msgid "File upgraded"
 msgstr "Фајл је надограђен"
@@ -7340,6 +7524,10 @@ msgstr[2] "Фајлови се трајно бришу након %{count} да�
 msgid "Files attached to an item while their own name and folder point to a different title or episode."
 msgstr "Фајлови који су повезани са ставком док њихов сопствени назив и фасцикла указују на други наслов или епизоду."
 
+#: web/src/features/quality/QualityProfileModal.tsx
+msgid "Files below this resolution always count as upgradable, and any release at it outranks them."
+msgstr ""
+
 #: web/src/features/library/detail/FindFileModal.tsx
 msgid "Files in your libraries that no item owns yet, best matches first."
 msgstr "Фајлови у вашим библиотекама који још нису додељени ниједној ставци, прво најбоља поклапања."
@@ -7359,6 +7547,10 @@ msgstr "Фајлови остају на диску и могу се касни�
 #: web/src/features/library/AdminDuplicatesPage.tsx
 msgid "Files whose names don't match their item start on %{review}."
 msgstr "Фајлови чији се називи не поклапају са њиховом ставком почињу у секцији %{review}."
+
+#: web/src/features/quality/QualityProfileModal.tsx
+msgid "Files without a preferred audio codec, or preferred channels when no codec is chosen, always count as upgradable."
+msgstr ""
 
 #: web/src/features/library/detail/model.ts
 msgid "Files:"
@@ -7551,6 +7743,14 @@ msgstr "Подешавања фасцикле"
 msgid "Follow your browser's prompt to create the passkey."
 msgstr "Пратите упутство у свом претраживачу да бисте креирали пасскеy."
 
+#: web/src/features/quality/guideText.ts
+msgid "For older TVs, Chromecasts and browsers."
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "For small screens, slow connections and little space."
+msgstr ""
+
 #: web/src/features/library/SmartSpaceCard.tsx
 msgid "For this show"
 msgstr "За ову серију"
@@ -7710,6 +7910,10 @@ msgstr "Жанрови"
 msgid "Get notified when someone requests a title"
 msgstr ""
 
+#: web/src/features/quality/QualityPage.tsx
+msgid "Get started"
+msgstr ""
+
 #: web/src/features/library/SeasonList.tsx
 msgid "Get subtitles for this season"
 msgstr "Преузми титлове за ову сезону"
@@ -7726,6 +7930,10 @@ msgstr ""
 #: web/src/features/remote_access/DevicesPage.tsx
 msgid "Get the app"
 msgstr "Преузми апликацију"
+
+#: web/src/features/quality/guideText.ts
+msgid "Gets 1080p when there is no 4K release yet, and replaces it once there is one."
+msgstr ""
 
 #: web/src/features/library/HomePage.tsx
 msgid "Getting Started"
@@ -7746,6 +7954,10 @@ msgstr "Иди на серију"
 #: web/src/features/plugins/IntegrationsPage.tsx
 msgid "Go to the following URL and enter the code below:"
 msgstr "Идите на следећу URL адресу и унесите код испод:"
+
+#: web/src/features/quality/guideText.ts
+msgid "Good for saving space when all your devices are recent."
+msgstr ""
 
 #: web/src/features/import_lists/AdminImportListsPage.tsx
 msgid "Good if you trust this list's selections."
@@ -7822,9 +8034,26 @@ msgstr "Претпостављено из назива издања"
 msgid "Guest"
 msgstr "Гост"
 
+#: web/src/features/quality/GuideViews.tsx
+#: web/src/features/quality/guideText.ts
+msgid "HDR"
+msgstr ""
+
 #: web/src/features/library/detail/fileMenu.tsx
 msgid "HDR Format"
 msgstr "HDR формат"
+
+#: web/src/features/quality/guideText.ts
+msgid "HDR has brighter highlights and richer colors. Choose what your main TV supports."
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "HDR releases still count, because most players convert them."
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "HDR10"
+msgstr ""
 
 #: web/src/features/subtitles/SubtitleManager.tsx
 msgctxt "hearing impaired abbreviation"
@@ -7877,6 +8106,10 @@ msgstr "Исправан"
 msgid "Hearing impaired"
 msgstr "За особе са оштећеним слухом"
 
+#: web/src/features/quality/QualityGuide.tsx
+msgid "Here is what Mydia will do"
+msgstr ""
+
 #: web/src/features/library/HomePage.tsx
 msgid "Hidden"
 msgstr "Скривено"
@@ -7892,6 +8125,10 @@ msgstr "Сакриј плејер"
 #: web/src/features/downloads/AdminClientsPage.tsx
 msgid "High"
 msgstr "Високо"
+
+#: web/src/features/quality/guideText.ts
+msgid "High quality"
+msgstr ""
 
 #: web/src/features/metadata/DiscoverPage.tsx
 msgid "Highest Rated"
@@ -7924,6 +8161,10 @@ msgstr "Почетна"
 msgid "Home automation"
 msgstr "Кућна аутоматизација"
 
+#: web/src/features/quality/guideText.ts
+msgid "Home theater with a receiver"
+msgstr ""
+
 #: web/src/features/collections/labels.ts
 msgid "Horror"
 msgstr "Хорор"
@@ -7949,6 +8190,10 @@ msgstr "Колико дуго завршена сезона или епизод�
 msgid "How much higher a candidate release's score must be than the current file's before it counts as a real upgrade. Keeps a sweep from swapping files for a negligible gain."
 msgstr "Колико виша оцена кандидатског издања мора бити од оцене тренутног фајла да би се сматрала стварном надоградњом. Спречава да провера мења фајлове због занемарљиве разлике."
 
+#: web/src/features/quality/guideText.ts
+msgid "How much space may a movie take?"
+msgstr ""
+
 #: web/src/features/settings/LibraryPathsPage.tsx
 msgid "How often Mydia rescans this folder for files added outside of downloads."
 msgstr "Колико често Mydia поново скенира ову фасциклу за фајлове додате мимо преузимања."
@@ -7957,6 +8202,10 @@ msgstr "Колико често Mydia поново скенира ову фас�
 msgid "How round cards, buttons and inputs are. Theme keeps each theme's own corners."
 msgstr "Колико су заобљене картице, дугмад и поља за унос. Опција „Тема“ задржава оригиналне углове сваке теме."
 
+#: web/src/features/quality/guideText.ts
+msgid "How sharp should the picture be?"
+msgstr ""
+
 #: web/src/features/indexers/EngineSection.tsx
 msgid "How they compare"
 msgstr "Како се пореде"
@@ -7964,6 +8213,10 @@ msgstr "Како се пореде"
 #: web/src/features/import_lists/AdminImportListsPage.tsx
 msgid "How would you like to handle new items from this list?"
 msgstr "Како желите да обрадите нове ставке са ове листе?"
+
+#: web/src/features/quality/guideText.ts
+msgid "I don't mind"
+msgstr ""
 
 #: web/src/features/accounts/ProfileTwoFactor.tsx
 msgid "I saved these"
@@ -8417,6 +8670,10 @@ msgstr "Неважећа паметна правила: %{errors}"
 msgid "Invalid username or password"
 msgstr "Неважеће корисничко име или лозинка"
 
+#: web/src/features/quality/guideText.ts
+msgid "Is x265 okay?"
+msgstr ""
+
 #: web/src/features/downloads/DownloadsPage.tsx
 msgid "Issue dismissed"
 msgstr ""
@@ -8614,6 +8871,10 @@ msgstr "Задржавање свега"
 msgid "Keeps %{path}: it also holds other media (%{blockers}). Only this item's files are removed there."
 msgstr "Задржава %{path}: садржи и друге медије (%{blockers}). Тамо се уклањају само фајлови ове ставке."
 
+#: web/src/features/quality/guideText.ts
+msgid "Keeps replacing files until about the best there is. Downloads the most."
+msgstr ""
+
 #: web/src/features/collections/SmartSpacePage.tsx
 msgid "Kept"
 msgstr "Задржано"
@@ -8772,6 +9033,10 @@ msgstr "Преузимачи (леецхерс)"
 msgid "Less"
 msgstr "Мање"
 
+#: web/src/features/quality/guideText.ts
+msgid "Lesser sound"
+msgstr ""
+
 #: web/src/features/settings/LibraryPathsPage.tsx
 msgid "Let background scans import confident matches"
 msgstr "Дозволи позадинским скенирањима да увозе поуздана поклапања"
@@ -8905,6 +9170,10 @@ msgstr "Светла"
 #: web/src/features/onboarding/LookStep.tsx
 msgid "Light theme"
 msgstr "Светла тема"
+
+#: web/src/features/quality/QualityGuide.tsx
+msgid "Like your library"
+msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Link SSO Accounts by Email"
@@ -9103,6 +9372,14 @@ msgstr "Евиденције (логови)"
 msgid "Logs in to private trackers with Prowlarr's own code"
 msgstr "Пријављује се на приватне трекере помоћу Prowlarr-овог сопственог кода"
 
+#: web/src/features/quality/guideText.ts
+msgid "Lossless"
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "Lossless sound mostly comes with files bigger than you allow. Choose high quality or untouched files to get it often."
+msgstr ""
+
 #: web/src/features/accounts/TotpPage.tsx
 msgid "Lost your authenticator? Use a recovery code or ask an admin to reset two-factor authentication."
 msgstr "Изгубили сте апликацију за аутентификацију? Користите резервни код или затражите од администратора да ресетује двофакторску аутентификацију."
@@ -9182,6 +9459,10 @@ msgstr "Ручна поновна скенирања увек раде без о
 #: web/src/features/library/SeasonList.tsx
 msgid "Manual search"
 msgstr "Ручна претрага"
+
+#: web/src/features/quality/guideText.ts
+msgid "Many of your files are large"
+msgstr ""
 
 #: web/src/features/downloads/AdminClientsPage.tsx
 msgid "Map each abstract priority tier to the value this client understands. Leave blank to use the adapter's built-in default (shown as placeholder)."
@@ -9712,6 +9993,10 @@ msgstr "Више језика"
 msgid "More like this"
 msgstr "Слично овоме"
 
+#: web/src/features/quality/guideText.ts
+msgid "Most 4K TVs."
+msgstr ""
+
 #: web/src/features/metadata/DiscoverPage.tsx
 msgid "Most Popular"
 msgstr "Најпопуларније"
@@ -9719,6 +10004,10 @@ msgstr "Најпопуларније"
 #: web/src/features/indexers/manualSearch/FilterControls.tsx
 msgid "Most Seeds"
 msgstr "Највише сеедера"
+
+#: web/src/features/quality/guideText.ts
+msgid "Most of your files are of medium size or smaller"
+msgstr ""
 
 #: web/src/features/library/detail/MoveDialog.tsx
 msgid "Move"
@@ -9876,6 +10165,10 @@ msgstr "Моји захтеви"
 msgid "Mydia %{version} is available"
 msgstr ""
 
+#: web/src/features/quality/guideText.ts
+msgid "Mydia can keep looking for a better version of what you already have. The old file goes to the trash once the new one is in place."
+msgstr ""
+
 #: web/src/features/downloads/DetailDrawer.tsx
 msgid "Mydia can't see the download client's path. This usually means its volume isn't mounted into the Mydia container at the same path."
 msgstr "Mydia не види путању клијента за преузимање. То обично значи да његов диск (волуме) није монтиран у Mydia контејнер на истој путањи."
@@ -9904,8 +10197,23 @@ msgstr "Mydia није додала овај торент. Већ се нала�
 msgid "Mydia is removing the download and will search again."
 msgstr "Mydia уклања преузимање и поново ће покренути претрагу."
 
+#: web/src/features/quality/GuideViews.tsx
+msgid "Mydia is still reading your files. Come back later to see how well they match."
+msgstr ""
+
+#: web/src/features/quality/GuideViews.tsx
+msgid "Mydia looks for a better version of %{count} file, a few searches a day. Files that are sharper or bigger than you asked for stay."
+msgid_plural "Mydia looks for better versions of %{count} files, a few searches a day. Files that are sharper or bigger than you asked for stay."
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
 #: web/src/features/downloads/DownloadsPage.tsx
 msgid "Mydia looks for unmatched torrents every 2 minutes."
+msgstr ""
+
+#: web/src/features/quality/QualityGuide.tsx
+msgid "Mydia never downloads full discs, 3D versions, enlarged pictures or cinema recordings on its own."
 msgstr ""
 
 #: web/src/features/indexers/manualSearch/FileChoiceDialog.tsx
@@ -9919,6 +10227,10 @@ msgstr[2] "Mydia је изабрала %{count} од %{total} фајлова"
 #: web/src/features/plugins/SourcesCard.tsx
 msgid "Mydia plugin index"
 msgstr "Индекс Mydia додатака"
+
+#: web/src/features/quality/QualityGuide.tsx
+msgid "Mydia read the files you already have. Use this as it is, or go through the questions one by one."
+msgstr ""
 
 #: web/src/features/settings/VpnSection.tsx
 msgid "Mydia runs as root (PUID=0): set PUID to a non-root user"
@@ -10149,6 +10461,14 @@ msgstr "Нове сезоне ће бити праћене"
 msgid "New seasons will not be monitored"
 msgstr "Нове сезоне неће бити праћене"
 
+#: web/src/features/quality/QualityPage.tsx
+msgid "New titles have no quality profile, so these answers are not used."
+msgstr ""
+
+#: web/src/features/quality/QualityPage.tsx
+msgid "New titles use the profile “%{name}” instead of these answers."
+msgstr ""
+
 #: web/src/features/indexers/manualSearch/FilterControls.tsx
 msgid "Newest"
 msgstr "Најновије"
@@ -10234,6 +10554,10 @@ msgstr "Нема фајлова за преименовање"
 #: web/src/features/indexers/AdminIndexersPage.tsx
 msgid "No FlareSolverr URL configured. Click Edit to set one."
 msgstr "Није подешен FlareSolverr URL. Кликните на Уреди да га подесите."
+
+#: web/src/features/quality/guideText.ts
+msgid "No HDR"
+msgstr ""
 
 #: web/src/features/settings/TailscaleSection.tsx
 msgid "No HTTPS certificate yet, trying again later: %{reason}"
@@ -10507,6 +10831,10 @@ msgstr "Нису пронађени одговарајући фајлови. П�
 msgid "No limit"
 msgstr "Без ограничења"
 
+#: web/src/features/quality/guideText.ts
+msgid "No limit. A movie can take %{size} GB."
+msgstr ""
+
 #: web/src/features/media_servers/LinksModal.tsx
 msgid "No links yet"
 msgstr ""
@@ -10748,6 +11076,10 @@ msgstr "Још увек нема записа титлова за овај фа�
 msgid "No subtitles found"
 msgstr "Нису пронађени титлови"
 
+#: web/src/features/quality/QualityProfileModal.tsx
+msgid "No target"
+msgstr ""
+
 #: web/src/features/system/AdminErrorsPage.tsx
 msgid "No tracked errors"
 msgstr ""
@@ -10779,6 +11111,18 @@ msgstr "Нема надзиране фасцикле"
 #: web/src/features/import_lists/AdminImportListsPage.tsx
 msgid "No, I'll review first"
 msgstr "Не, прво ћу прегледати"
+
+#: web/src/features/quality/guideText.ts
+msgid "No, avoid it"
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "No, keep what I have"
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "No, or not sure"
+msgstr ""
 
 #: web/src/features/streaming/AdminDashboardPage.tsx
 msgid "Nobody is watching."
@@ -10813,6 +11157,10 @@ msgstr "Ништа"
 #: web/src/features/quality/QualityProfilesPage.tsx
 msgid "None (no default)"
 msgstr "Ниједно (нема подразумеваног)"
+
+#: web/src/features/quality/GuideViews.tsx
+msgid "None of them needs replacing."
+msgstr ""
 
 #: web/src/features/library/AdminDuplicatesPage.tsx
 msgid "None of this item's files match its title, so nothing says which one is right."
@@ -10877,6 +11225,10 @@ msgstr "Није за мене"
 msgctxt "segment detection"
 msgid "Not found"
 msgstr "Није пронађено"
+
+#: web/src/features/quality/guideText.ts
+msgid "Not in 4K yet"
+msgstr ""
 
 #: web/src/features/downloads/RematchDialog.tsx
 msgid "Not in your library"
@@ -11256,13 +11608,25 @@ msgstr "Само %{percent}% преузимања се рачуна у ваш о
 msgid "Only .css files can be imported."
 msgstr "Могу се увести само .css фајлови."
 
+#: web/src/features/quality/guideText.ts
+msgid "Only 4K"
+msgstr ""
+
 #: web/src/features/indexers/CardigannLibrary.tsx
 msgid "Only a limited number of indexers have been tested. Prowlarr and Jackett integrations are stable and recommended."
 msgstr "Тестиран је само ограничен број индексера. Интеграције са Prowlarr-ом и Jackett-ом су стабилне и препоручују се."
 
+#: web/src/features/quality/guideText.ts
+msgid "Only below 4K. Practically every 4K release is x265."
+msgstr ""
+
 #: web/src/features/settings/ThemesSection.tsx
 msgid "Only daisyUI theme variables are imported. These were ignored: %{names}"
 msgstr "Увозе се само променљиве daisyUI тема. Следеће су занемарене: %{names}"
+
+#: web/src/features/quality/guideText.ts
+msgid "Only if every screen you use has it. Others can show green and purple colors."
+msgstr ""
 
 #: web/src/features/library/ImportPage.tsx
 msgid "Only movie, TV and mixed libraries can be imported."
@@ -11419,6 +11783,7 @@ msgid "Original Title"
 msgstr "Оригинални наслов"
 
 #: web/src/features/library/detail/Pickers.tsx
+#: web/src/features/quality/QualityGuide.tsx
 #: web/src/features/settings/LanguageSection.tsx
 msgid "Original language"
 msgstr "Оригинални језик"
@@ -11760,6 +12125,10 @@ msgstr "Изаберите своје стриминг сервисе"
 msgid "Picked for you"
 msgstr "Одабрано за вас"
 
+#: web/src/features/quality/guideText.ts
+msgid "Picture"
+msgstr ""
+
 #: web/src/features/collections/CollectionPage.tsx
 msgid "Pin to sidebar"
 msgstr "Закачи за бочну траку"
@@ -12028,6 +12397,10 @@ msgid "Pre-transcode started for %{resolution}"
 msgstr "Претходно транскодовање је започето за %{resolution}"
 
 #: web/src/features/quality/QualityProfileModal.tsx
+msgid "Prefer SDR"
+msgstr ""
+
+#: web/src/features/quality/QualityProfileModal.tsx
 msgid "Prefer freeleech"
 msgstr "Дај предност фреелеецх-у"
 
@@ -12059,6 +12432,14 @@ msgstr "Преферирани извори"
 #: web/src/features/quality/QualityProfileModal.tsx
 msgid "Preferred Video Codecs"
 msgstr "Преферирани видео кодеци"
+
+#: web/src/features/quality/guideText.ts
+msgid "Prefers 5.1 and 7.1 sound."
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "Prefers Dolby Atmos, TrueHD and DTS-HD, which come with bigger files."
+msgstr ""
 
 #: web/src/features/indexers/EngineSection.tsx
 msgid "Preparing the Prowlarr-based engine"
@@ -12178,7 +12559,6 @@ msgstr "Профил је успешно увезен са URL адресе"
 msgid "Profile updated successfully"
 msgstr "Профил је успешно ажуриран"
 
-#: web/src/app/adminNav.ts web/src/features/indexers/adminChrome.tsx
 #: web/src/features/library/adminChrome.tsx
 #: web/src/features/small_admin/AdminPage.tsx
 #: web/src/features/system/admin/AdminPage.tsx
@@ -12345,6 +12725,10 @@ msgstr "Профил квалитета је успешно сачуван"
 msgid "Quality profile updated"
 msgstr "Профил квалитета је ажуриран"
 
+#: web/src/features/quality/QualityPage.tsx
+msgid "Quality saved"
+msgstr ""
+
 #: web/src/features/system/EventDetails.tsx
 msgid "Query:"
 msgstr "Упит:"
@@ -12352,6 +12736,10 @@ msgstr "Упит:"
 #: web/src/features/system/FeedbackModal.tsx
 msgid "Question"
 msgstr "Питање"
+
+#: web/src/features/quality/QualityGuide.tsx
+msgid "Question %{n} of %{total}"
+msgstr ""
 
 #: web/src/features/downloads/DownloadsPage.tsx
 msgid "Queue is empty"
@@ -12439,6 +12827,10 @@ msgstr "Брзе радње"
 #: web/src/features/media_servers/PluginServers.tsx
 msgid "Ran"
 msgstr "Покренуто"
+
+#: web/src/features/quality/QualityProfileModal.tsx
+msgid "Ranks releases with HDR below those without. Only when no HDR format is chosen."
+msgstr ""
 
 #: web/src/features/indexers/IndexerModal.tsx
 msgid "Rate limit"
@@ -12652,6 +13044,10 @@ msgstr "Прочитај више"
 msgid "Reading the trash directory..."
 msgstr "Очитавање директоријума корпе за отпатке..."
 
+#: web/src/features/quality/QualityPage.tsx
+msgid "Reading your library…"
+msgstr ""
+
 #: web/src/features/plugins/PluginSettingsModal.tsx
 msgid "Readonly"
 msgstr "Само за читање"
@@ -12782,6 +13178,10 @@ msgstr "Препоручено за приватне трекере"
 #: web/src/features/plugins/IntegrationsPage.tsx
 msgid "Reconnect"
 msgstr "Поново повежи"
+
+#: web/src/features/quality/guideText.ts
+msgid "Recorded in a cinema or leaked early"
+msgstr ""
 
 #: web/src/features/library/deleteUi.tsx
 msgid "Recoverable from Configuration > Trash until it is purged"
@@ -12946,6 +13346,10 @@ msgstr "Издања блокирана из будућих претрага"
 #: web/src/features/downloads/AdminReleaseBlacklistPage.tsx
 msgid "Releases that failed to download are temporarily blocked so the next search avoids them."
 msgstr "Издања чије преузимање није успело привремено су блокирана како би их следећа претрага заобишла."
+
+#: web/src/features/quality/guideText.ts
+msgid "Releases that only work on Dolby Vision screens are left out."
+msgstr ""
 
 #: web/src/features/downloads/QueueParts.tsx
 msgid "Remaining"
@@ -13368,6 +13772,10 @@ msgstr ""
 msgid "Replace with v%{version} from %{source}"
 msgstr ""
 
+#: web/src/features/quality/guideText.ts
+msgid "Replaces files that fall short of your answers, then leaves them alone."
+msgstr ""
+
 #: web/src/features/library/ListingPage.tsx
 msgid "Replaces which episodes of each selected show are monitored. Future Episodes includes episodes announced later."
 msgstr ""
@@ -13510,12 +13918,17 @@ msgstr "Ресетуј двофакторску аутентификацију"
 
 #: web/src/features/indexers/manualSearch/Results.tsx
 #: web/src/features/library/detail/fileMenu.tsx
+#: web/src/features/quality/GuideViews.tsx
 msgid "Resolution"
 msgstr "Резолуција"
 
 #: web/src/features/quality/QualityProfileModal.tsx
 msgid "Resolution Settings"
 msgstr "Подешавања резолуције"
+
+#: web/src/features/quality/guideText.ts
+msgid "Resolution too low"
+msgstr ""
 
 #: web/src/features/quality/ProfileImport.tsx
 msgid "Resolution:"
@@ -13946,6 +14359,7 @@ msgstr "Субота"
 #: web/src/features/library/detail/PosterPicker.tsx
 #: web/src/features/media_servers/LinksModal.tsx
 #: web/src/features/metadata/regional.tsx
+#: web/src/features/quality/QualityGuide.tsx
 #: web/src/features/remote_access/AdminRemoteAccessPage.tsx
 #: web/src/features/settings/ProxySection.tsx
 #: web/src/features/settings/SmartSpaceCard.tsx
@@ -14929,6 +15343,10 @@ msgstr "Подешено у окружењу или конфигурационо
 msgid "Set in the environment or config file. Change it there."
 msgstr "Подешено у окружењу или конфигурационом фајлу. Промените то тамо."
 
+#: web/src/features/quality/QualityGuide.tsx
+msgid "Set in the server's environment or configuration file, so it cannot be changed here."
+msgstr ""
+
 #: web/src/features/accounts/SetupPage.tsx
 msgid "Set my own password"
 msgstr "Подеси сопствену лозинку"
@@ -14993,6 +15411,14 @@ msgstr "Дељено"
 msgid "Sharp"
 msgstr "Оштро"
 
+#: web/src/features/quality/guideText.ts
+msgid "Sharp on any TV, plays everywhere, and easy to find."
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "Sharper than asked for"
+msgstr ""
+
 #: web/src/features/library/widgetText.ts
 msgid "Shortcuts to add, import, or request media"
 msgstr "Пречице за додавање, увоз или слање захтева за медије"
@@ -15000,6 +15426,10 @@ msgstr "Пречице за додавање, увоз или слање зах�
 #: web/src/features/settings/SettingsPage.tsx
 msgid "Shortly after startup and once a week, ask the metadata relay whether a newer Mydia release exists, and show it on the System page. The check sends a random install ID, the Mydia version, the CPU architecture and the database type. That also lets the developers count active installs and decide which versions and platforms to prioritise. Nothing about your library, accounts or network is sent, and the relay does not store your address."
 msgstr "Убрзо након покретања и једном седмично, проверава код релеја метаподатака да ли постоји новије издање Mydia апликације и приказује га на страници Систем. Провера шаље насумични ID инсталације, верзију Mydia апликације, архитектуру процесора и тип базе података. То такође омогућава програмерима да преброје активне инсталације и одлуче које верзије и платформе имају приоритет. Ништа о вашој библиотеци, налозима или мрежи се не шаље, а релеј не чува вашу адресу."
+
+#: web/src/features/quality/guideText.ts
+msgid "Should Mydia replace files with better ones?"
+msgstr ""
 
 #: web/src/features/collections/SmartSpacePage.tsx
 msgid "Show"
@@ -15260,6 +15690,14 @@ msgstr "Прескочено од стране Prowlarr-а (паузирано �
 msgid "Skipped: %{reason}"
 msgstr "Прескочено: %{reason}"
 
+#: web/src/features/quality/guideText.ts
+msgid "Skips everything without a 4K release, which is a lot of older movies and shows."
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "Small"
+msgstr ""
+
 #: web/src/features/collections/CollectionDialog.tsx
 #: web/src/features/collections/CollectionsPage.tsx
 #: web/src/features/collections/labels.ts
@@ -15322,6 +15760,10 @@ msgstr "Паметни Простор: Наслеђено (искључено)"
 msgid "Smart Space: Off"
 msgstr "Паметни Простор: Искључено"
 
+#: web/src/features/quality/guideText.ts
+msgid "So small that it likely looks bad"
+msgstr ""
+
 #: web/src/features/accounts/ProfilePage.tsx
 msgid "Soft"
 msgstr "Благо"
@@ -15349,6 +15791,10 @@ msgstr "Неким епизодама ове серије недостаје ID 
 #: web/src/features/settings/SettingsPage.tsx
 msgid "Some saved settings are not being applied"
 msgstr "Нека сачувана подешавања се не примењују"
+
+#: web/src/features/quality/GuideViews.tsx
+msgid "Some titles that differ"
+msgstr ""
 
 #: web/src/features/library/AdminTrashPage.tsx
 msgid "Someone deleted this file by hand"
@@ -15386,6 +15832,15 @@ msgstr "Сортирај преузимања"
 msgid "Sort into category folders"
 msgstr "Разврстај у фасцикле категорија"
 
+#: web/src/features/quality/GuideViews.tsx
+#: web/src/features/quality/guideText.ts
+msgid "Sound"
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "Soundbar or surround speakers"
+msgstr ""
+
 #: web/src/features/indexers/SearchPage.tsx
 #: web/src/features/indexers/manualSearch/FilterControls.tsx
 #: web/src/features/system/AdminErrorsPage.tsx
@@ -15411,6 +15866,10 @@ msgstr "Извори:"
 #: web/src/features/streaming/PlayerControls.tsx
 msgid "Speed"
 msgstr "Брзина"
+
+#: web/src/features/quality/QualityGuide.tsx
+msgid "Spoken language"
+msgstr ""
 
 #: web/src/features/system/EventDetails.tsx
 msgid "Stacktrace"
@@ -15526,6 +15985,10 @@ msgstr "Статус: %{status}"
 
 #: web/src/features/onboarding/WelcomePage.tsx
 msgid "Step %{n} of %{total}"
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "Stereo"
 msgstr ""
 
 #: web/src/features/library/ImportPage.tsx
@@ -15725,6 +16188,10 @@ msgstr "Нед"
 msgctxt "weekday"
 msgid "Sunday"
 msgstr "Недеља"
+
+#: web/src/features/quality/guideText.ts
+msgid "Surround"
+msgstr ""
 
 #: web/src/features/library/AdminTrashPage.tsx
 msgid "Sweep them"
@@ -15990,6 +16457,10 @@ msgstr "Библиотека серија"
 msgid "TV shows"
 msgstr "Серије"
 
+#: web/src/features/quality/guideText.ts
+msgid "TV, phone or headphones"
+msgstr ""
+
 #: web/src/features/system/presentation.ts
 msgid "TVDB ID"
 msgstr "TVDB ID"
@@ -16028,6 +16499,10 @@ msgstr ""
 msgid "Take the tour"
 msgstr ""
 
+#: web/src/features/quality/guideText.ts
+msgid "Takes the best release in either."
+msgstr ""
+
 #: web/src/features/accounts/ProfilePage.tsx
 msgid "Takes the player shortcuts out of the sidebar, the mobile dock and the dashboard. Play buttons on movies and episodes keep working, and the player itself stays available if you open it directly."
 msgstr "Уклања пречице за плејер из бочне траке, мобилне докинг траке и контролне табле. Дугмад за пуштање филмова и епизода настављају да раде, а сам плејер остаје доступан ако га отворите директно."
@@ -16039,6 +16514,10 @@ msgstr "Комуницира са"
 #: web/src/features/import_lists/ImportListFormModal.tsx
 msgid "Target Collection (Optional)"
 msgstr "Циљна колекција (опционално)"
+
+#: web/src/features/quality/QualityProfileModal.tsx
+msgid "Target Resolution"
+msgstr ""
 
 #: web/src/features/plugins/PluginLogsModal.tsx
 msgid "Test"
@@ -16352,6 +16831,10 @@ msgstr "Листа фајлова још увек није доступна."
 msgid "The files stay in the download folder until you remove them."
 msgstr "Фајлови остају у фасциклу за преузимање док их не уклоните."
 
+#: web/src/features/quality/guideText.ts
+msgid "The first good download stays."
+msgstr ""
+
 #: web/src/features/downloads/AdminClientsPage.tsx
 msgid "The folder this client saves its downloads in, as Mydia sees it. If the client reports another path for it, such as /downloads in its own container, Mydia looks for the files here. Mydia never imports the whole folder as one download. This does not change where the client saves files."
 msgstr ""
@@ -16465,6 +16948,10 @@ msgstr "Чување постера није успело."
 #: web/src/features/settings/LibraryMaintenance.tsx
 msgid "The preview could not be generated."
 msgstr "Није могуће генерисати преглед."
+
+#: web/src/features/quality/QualityPage.tsx
+msgid "The profile “%{name}” was edited since. Changing your answers here replaces those edits."
+msgstr ""
 
 #: web/src/features/remote_access/AdminRemoteAccessPage.tsx
 msgid "The relay is set by IROH_RELAY_URL and cannot be changed here."
@@ -16589,6 +17076,10 @@ msgstr ""
 msgid "These servers still work, but they are declared through %{env} or %{yaml}, which will stop being read for Plex in a future release:"
 msgstr "Ови сервери и даље раде, али су дефинисани преко %{env} или %{yaml}, што ће престати да се очитава за Plex у будућем издању:"
 
+#: web/src/features/quality/GuideViews.tsx
+msgid "They all stay as they are, because upgrades are off."
+msgstr ""
+
 #: web/src/features/library/AdminDuplicatesPage.tsx
 msgid "They don't collide with another file, so Needs Attention can't see them. Scanning reads every file in the library and can take a while."
 msgstr "Не сукобљавају се са другим фајлом, па их секција Захтева пажњу не види. Скенирање очитава сваки фајл у библиотеци и може потрајати."
@@ -16600,6 +17091,10 @@ msgstr ""
 #: web/src/features/library/AdminDuplicatesPage.tsx
 msgid "They stay on disk and wait in Review until someone matches them. Nothing is re-attached automatically."
 msgstr "Остају на диску и чекају у секцији Преглед док их неко не упари. Ништа се не повезује поново аутоматски."
+
+#: web/src/features/quality/guideText.ts
+msgid "Think of your biggest screen. Most people cannot tell 4K from 1080p below 50 inches."
+msgstr ""
 
 #: web/src/features/plugins/PluginCard.tsx
 #: web/src/features/plugins/presentation.ts
@@ -16626,6 +17121,14 @@ msgstr "Ова радња се не може опозвати. Сви подац
 msgid "This address may be on your local network. Saving it lets the plugin reach that one host."
 msgstr ""
 
+#: web/src/features/quality/QualityGuide.tsx
+msgid "This also applies to titles you already have that use the default quality profile, so Mydia may replace their files."
+msgstr ""
+
+#: web/src/features/quality/QualityGuide.tsx
+msgid "This also applies to titles you already have that use the default quality profile."
+msgstr ""
+
 #: web/src/features/downloads/AdminClientsPage.tsx
 msgid "This client uses the legacy single category %{category} for all content types. Saving will migrate it to per-content-type categories below."
 msgstr "Овај клијент користи застарелу јединствену категорију %{category} за све типове садржаја. Чувањем ће се пребацити на категорије по типу садржаја испод."
@@ -16637,6 +17140,10 @@ msgstr "Подешавање екстерних торената овог кли
 #: web/src/features/plugins/IntegrationsPage.tsx
 msgid "This connection is managed by the third-party plugin %{name}; it will be able to read your watch history and mark items watched in Mydia on your behalf."
 msgstr "Овом везом управља додатак треће стране %{name}; моћи ће да чита вашу историју гледања и означава ставке као одгледане у Mydia апликацији у ваше име."
+
+#: web/src/features/quality/guideText.ts
+msgid "This decides which soundtracks are preferred. Nothing is skipped for its sound alone."
+msgstr ""
 
 #: web/src/features/accounts/passkey.ts
 msgid "This device already has a passkey for this account"
@@ -16726,6 +17233,10 @@ msgstr "Ово је верзија, а не додатак"
 #: web/src/features/accounts/AdminUsersPage.tsx
 msgid "This is the only admin. Promote another user to admin first."
 msgstr "Ово је једини администратор. Прво унапреди другог корисника у администратора."
+
+#: web/src/features/quality/QualityGuide.tsx
+msgid "This is what your library looks like"
+msgstr ""
 
 #: web/src/features/library/deleteUi.tsx
 msgid "This item has no files on disk."
@@ -17572,6 +18083,7 @@ msgstr "Јединица"
 #: web/src/features/library/detail/fileMenu.tsx
 #: web/src/features/library/importModel.ts
 #: web/src/features/media_servers/PluginServers.tsx
+#: web/src/features/quality/guideText.ts
 #: web/src/features/requests/requestUi.tsx web/src/features/settings/vpnApi.ts
 #: web/src/features/streaming/AdminDashboardPage.tsx
 #: web/src/features/subtitles/SubtitleManager.tsx
@@ -17686,6 +18198,18 @@ msgstr "Несачуване измене"
 
 #: web/src/features/system/StatusPage.tsx
 msgid "Unsupported"
+msgstr ""
+
+#: web/src/features/quality/QualityPage.tsx
+msgid "Until then, new titles use the profile “%{name}”."
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "Until they are what I asked for"
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "Untouched from the disc"
 msgstr ""
 
 #: web/src/features/streaming/PlayerControls.tsx
@@ -17807,6 +18331,10 @@ msgctxt "trash reason"
 msgid "Upgraded"
 msgstr "Надограђено"
 
+#: web/src/features/quality/guideText.ts
+msgid "Upgrades"
+msgstr ""
+
 #: web/src/features/library/detail/PosterPicker.tsx
 #: web/src/features/subtitles/SubtitleManager.tsx
 msgid "Upload"
@@ -17900,6 +18428,14 @@ msgstr "Користи подразумевани запис фајла"
 #: web/src/features/settings/ProxySection.tsx
 msgid "Use the proxy for"
 msgstr "Користи прокси за"
+
+#: web/src/features/quality/QualityGuide.tsx
+msgid "Use this"
+msgstr ""
+
+#: web/src/features/quality/QualityGuide.tsx
+msgid "Use this for titles with another profile too"
+msgstr ""
 
 #: web/src/features/remote_access/AdminRemoteAccessPage.tsx
 msgid "Use your own iroh relay instead of Mydia's. Separate several with commas. Leave empty for the default. iroh's public relays stay in the list, and the lowest-latency relay is used."
@@ -18082,6 +18618,10 @@ msgstr "Видео кодек"
 
 #: web/src/features/streaming/PlayPage.tsx
 msgid "Video decoding error"
+msgstr ""
+
+#: web/src/features/quality/GuideViews.tsx
+msgid "Video format"
 msgstr ""
 
 #: web/src/features/streaming/PlayPage.tsx
@@ -18304,6 +18844,14 @@ msgstr "Западна анимација, филмови и серије, ва�
 msgid "What Mydia does with torrents already in this client that it did not add. Anything Mydia does not adopt stays visible under Downloads, Unmatched, where you can match it by hand."
 msgstr ""
 
+#: web/src/app/adminNav.ts web/src/features/indexers/adminChrome.tsx
+msgid "What Mydia looks for, and when it replaces a file"
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "What do you listen on?"
+msgstr ""
+
 #: web/src/features/plugins/PluginSettingsModal.tsx
 msgid "What each role may allow without asking"
 msgstr "Шта свака улога може дозволити без питања"
@@ -18316,6 +18864,10 @@ msgstr "Шта се догодило"
 msgid "What happened, what did you expect, or what would make Mydia better?"
 msgstr "Шта се догодило, шта сте очекивали или шта би учинило Mydia апликацију бољом?"
 
+#: web/src/features/quality/QualityPage.tsx
+msgid "What quality do you want?"
+msgstr ""
+
 #: web/src/features/settings/SmartSpaceCard.tsx
 msgid "What to clean up"
 msgstr "Шта да се чисти"
@@ -18323,6 +18875,10 @@ msgstr "Шта да се чисти"
 #: web/src/features/library/AdminDuplicatesPage.tsx
 msgid "What to do with %{path}"
 msgstr "Шта урадити са %{path}"
+
+#: web/src/features/quality/QualityPage.tsx
+msgid "What your library looks like"
+msgstr ""
 
 #: web/src/features/library/widgetText.ts
 msgid "What's in cinemas and on your streaming services"
@@ -18411,6 +18967,10 @@ msgstr "Целе сезоне"
 msgid "Whole show"
 msgstr "Читава серија"
 
+#: web/src/features/quality/GuideViews.tsx
+msgid "Why this"
+msgstr ""
+
 #: web/src/features/settings/VpnSection.tsx
 msgid "WireGuard addresses"
 msgstr "WireGuard адресе"
@@ -18477,6 +19037,10 @@ msgstr "Да (праћено)"
 msgid "Yes, auto-add new items"
 msgstr "Да, аутоматски додај нове ставке"
 
+#: web/src/features/quality/guideText.ts
+msgid "Yes, prefer it"
+msgstr ""
+
 #: web/src/features/downloads/HistoryTab.tsx
 #: web/src/features/system/ActivityPage.tsx
 msgid "Yesterday"
@@ -18488,6 +19052,14 @@ msgstr "Већ имате колекцију са овим називом."
 
 #: web/src/features/plugins/PluginReadyModal.tsx
 msgid "You can also open it from the sidebar at any time."
+msgstr ""
+
+#: web/src/features/quality/QualityGuide.tsx
+msgid "You can change this at any time in the admin pages, under Quality."
+msgstr ""
+
+#: web/src/features/quality/QualityGuide.tsx
+msgid "You can choose another language for a single title on its page."
 msgstr ""
 
 #: web/src/features/system/FeedbackModal.tsx
@@ -18601,6 +19173,18 @@ msgstr "Ваше приказано име"
 msgid "Your feed is on. The link is only shown when it is created, so regenerate it to get a new one."
 msgstr "Твој фид је укључен. Линк се приказује само кад се направи, па га генериши поново да добијеш нови."
 
+#: web/src/features/quality/guideText.ts
+msgid "Your files are usually large"
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "Your files are usually small"
+msgstr ""
+
+#: web/src/features/quality/GuideViews.tsx
+msgid "Your library"
+msgstr ""
+
 #: web/src/features/library/HomePage.tsx
 msgid "Your media library is empty. Start by adding movies or TV shows."
 msgstr "Ваша библиотека медија је празна. Започните додавањем филмова или серија."
@@ -18624,6 +19208,10 @@ msgstr "Ваш лични систем за управљање медијима"
 #: web/src/features/subtitles/SubtitleManager.tsx
 msgid "Your providers answered but had nothing for this file. Try more languages."
 msgstr "Ваши провајдери су одговорили, али нису имали ништа за овај фајл. Покушајте са више језика."
+
+#: web/src/features/quality/QualityPage.tsx
+msgid "Your quality"
+msgstr ""
 
 #: web/src/features/accounts/ProfilePasskeys.tsx
 #: web/src/features/accounts/messages.ts
@@ -19699,6 +20287,14 @@ msgstr "преко %{provider}, јавна IP адреса %{ip}"
 msgctxt "severity"
 msgid "warning"
 msgstr "упозорење"
+
+#: web/src/features/quality/guideText.ts
+msgid "x265"
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "x265, also called HEVC, makes smaller files than x264. Older devices and some browsers cannot play it, and the server then has to convert it."
+msgstr ""
 
 #: web/src/features/library/AdminTrashPage.tsx
 msgid "yesterday"

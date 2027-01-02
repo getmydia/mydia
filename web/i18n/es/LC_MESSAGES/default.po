@@ -251,6 +251,12 @@ msgid_plural "%{count} files in the trash directory that nothing will purge"
 msgstr[0] "%{count} archivo en el directorio de la papelera que nada purgará"
 msgstr[1] "%{count} archivos en el directorio de la papelera que nada purgará"
 
+#: web/src/features/quality/GuideViews.tsx
+msgid "%{count} file is not analyzed yet and not counted."
+msgid_plural "%{count} files are not analyzed yet and not counted."
+msgstr[0] ""
+msgstr[1] ""
+
 #: web/src/features/library/deleteUi.tsx
 msgid "%{count} file is skipped because it also holds episodes from another season"
 msgid_plural "%{count} files are skipped because they also hold episodes from another season"
@@ -668,6 +674,12 @@ msgstr[1] "%{count} estancados"
 msgid "%{count} the week before"
 msgstr "%{count} la semana anterior"
 
+#: web/src/features/quality/QualityGuide.tsx
+msgid "%{count} title has a quality profile of its own and keeps it unless you check this."
+msgid_plural "%{count} titles have a quality profile of their own and keep it unless you check this."
+msgstr[0] ""
+msgstr[1] ""
+
 #: web/src/features/library/AdminDuplicatesPage.tsx
 msgid "%{count} to Review"
 msgid_plural "%{count} to Review"
@@ -906,6 +918,12 @@ msgstr "%{languages} (supuesto)"
 msgid "%{list} and %{last}"
 msgstr "%{list} y %{last}"
 
+#: web/src/features/quality/GuideViews.tsx
+msgid "%{matching} of %{count} file"
+msgid_plural "%{matching} of %{count} files"
+msgstr[0] ""
+msgstr[1] ""
+
 #: web/src/features/library/detail/fileMenu.tsx
 msgid "%{mbps} Mbps"
 msgstr "%{mbps} Mbps"
@@ -1070,6 +1088,46 @@ msgstr "%{on_disk}/%{total} episodios en disco"
 #: web/src/features/library/detail/RelatedTitles.tsx
 msgid "%{owned} of %{total}"
 msgstr "%{owned} de %{total}"
+
+#: web/src/features/quality/guideText.ts
+msgid "%{percent}% are untouched copies of a disc"
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "%{percent}% have lossless sound"
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "%{percent}% have surround sound"
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "%{percent}% of what is not 4K is x265 or AV1"
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "%{percent}% of your 4K titles have Dolby Vision"
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "%{percent}% of your 4K titles have HDR"
+msgstr ""
+
+#: web/src/features/quality/GuideViews.tsx
+msgid "%{percent}% of your library matches"
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "%{percent}% of your titles are in 1080p"
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "%{percent}% of your titles are in 4K"
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "%{percent}% of your titles are in 720p or less"
+msgstr ""
 
 #: web/src/features/library/detail/RenameModal.tsx
 msgid "%{picked} of %{total} selected"
@@ -1341,6 +1399,10 @@ msgstr "-- Listas personalizadas --"
 msgid "-- TMDB Preset Lists --"
 msgstr "-- Listas de preajustes de TMDB --"
 
+#: web/src/features/quality/guideText.ts
+msgid "1080p"
+msgstr ""
+
 #: web/src/features/accounts/ProfilePage.tsx
 msgid "12-hour"
 msgstr "12 horas"
@@ -1381,6 +1443,18 @@ msgstr "30 días"
 msgid "429s"
 msgstr "Errores 429"
 
+#: web/src/features/quality/guideText.ts
+msgid "4K"
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "4K releases are x265 even though you avoid it below 4K."
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "4K when available"
+msgstr ""
+
 #: web/src/features/accounts/ProfileTwoFactor.tsx
 msgid "6-digit code"
 msgstr "Código de 6 dígitos"
@@ -1388,6 +1462,10 @@ msgstr "Código de 6 dígitos"
 #: web/src/features/system/ActivityPage.tsx
 msgid "7 Days"
 msgstr "7 días"
+
+#: web/src/features/quality/guideText.ts
+msgid "720p"
+msgstr ""
 
 #: web/src/features/indexers/AdminParts.tsx
 msgid "7d"
@@ -1405,6 +1483,10 @@ msgstr "Un lanzamiento mejor reemplazó este archivo"
 #: web/src/features/settings/ThemesSection.tsx
 msgid "A daisyUI theme, pasted or as a .css file"
 msgstr "Un tema de daisyUI, pegado o como archivo .css"
+
+#: web/src/features/quality/GuideViews.tsx
+msgid "A file is rarely replaced for its video format or HDR alone."
+msgstr ""
 
 #: web/src/features/settings/LibraryPathsPage.tsx
 msgid "A folder on this server, or s3://<storage backend>/<prefix>."
@@ -1469,6 +1551,10 @@ msgstr "Se generará una contraseña aleatoria segura y se mostrará después de
 #: web/src/features/settings/ThemesSection.tsx
 msgid "A theme called %{label} already exists. Replace it with this one?"
 msgstr "Ya existe un tema llamado %{label}. ¿Reemplazarlo por este?"
+
+#: web/src/features/quality/guideText.ts
+msgid "A title without a 4K release will never be downloaded."
+msgstr ""
 
 #: web/src/features/media_servers/presentation.ts
 msgid "A user mapping does not name an account on this server. Press Accounts to fix it."
@@ -2079,6 +2165,10 @@ msgstr "Avanzado"
 msgid "Advanced: Priority profile"
 msgstr "Avanzado: perfil de prioridad"
 
+#: web/src/features/quality/QualityPage.tsx
+msgid "Advanced: quality profiles"
+msgstr ""
+
 #: web/src/features/quality/QualityProfilesPage.tsx
 msgid "Affected media items:"
 msgstr "Elementos multimedia afectados:"
@@ -2323,6 +2413,14 @@ msgstr "Siempre"
 msgid "Always allow"
 msgstr "Permitir siempre"
 
+#: web/src/features/quality/guideText.ts
+msgid "Always look for better"
+msgstr ""
+
+#: web/src/features/quality/QualityProfileModal.tsx
+msgid "Always upgrade to preferred sound"
+msgstr ""
+
 #: web/src/features/library/AdminStorageBackendsPage.tsx
 msgid "An S3-compatible bucket a library can live in"
 msgstr "Un bucket compatible con S3 donde puede vivir una biblioteca"
@@ -2376,6 +2474,7 @@ msgstr "Un administrador vinculó estas cuentas contigo. El historial de reprodu
 #: web/src/features/plugins/usePluginInstall.ts
 #: web/src/features/quality/CustomFormatsPage.tsx
 #: web/src/features/quality/ProfileImport.tsx
+#: web/src/features/quality/QualityPage.tsx
 #: web/src/features/quality/QualityProfileModal.tsx
 #: web/src/features/quality/QualityProfilesPage.tsx
 #: web/src/features/remote_access/AdminRemoteAccessPage.tsx
@@ -2452,6 +2551,18 @@ msgstr "Anunciada"
 msgid "Another release is still being added. Try again when it finishes."
 msgstr "Todavía se está añadiendo otro lanzamiento. Inténtalo de nuevo cuando termine."
 
+#: web/src/features/quality/QualityPage.tsx
+msgid "Answer a few questions about your screens, sound and disk space. Mydia picks the right releases from that, and shows how well your library matches."
+msgstr ""
+
+#: web/src/features/quality/QualityGuide.tsx
+msgid "Answer the questions myself"
+msgstr ""
+
+#: web/src/features/quality/QualityPage.tsx
+msgid "Answers that would suit it better"
+msgstr ""
+
 #: web/src/features/metadata/DiscoverPage.tsx
 msgid "Any Rating"
 msgstr "Cualquier valoración"
@@ -2459,6 +2570,10 @@ msgstr "Cualquier valoración"
 #: web/src/features/settings/SmartSpaceCard.tsx
 msgid "Any one person"
 msgstr "Cualquier persona"
+
+#: web/src/features/quality/guideText.ts
+msgid "Any sound is fine, stereo included."
+msgstr ""
 
 #: web/src/features/library/CalendarPage.tsx
 msgid "Anyone with this link can see your calendar. Regenerate it if it leaks."
@@ -2663,6 +2778,10 @@ msgstr "Al menos un nombre de archivo no pertenece a este elemento. Corrige la c
 #: web/src/features/library/AdminDuplicatesPage.tsx
 msgid "At least one filename names a different episode than the one it is attached to."
 msgstr "Al menos un nombre de archivo indica un episodio distinto del que tiene asociado."
+
+#: web/src/features/quality/guideText.ts
+msgid "At most %{movie} GB for a movie and %{episode} GB for an episode."
+msgstr ""
 
 #: web/src/features/library/detail/FindFileModal.tsx
 msgid "Attach"
@@ -2952,6 +3071,10 @@ msgstr "Atrás"
 msgid "Back home"
 msgstr "Volver al inicio"
 
+#: web/src/features/quality/QualityProfilesPage.tsx
+msgid "Back to Quality"
+msgstr ""
+
 #: web/src/features/accounts/TotpPage.tsx
 msgid "Back to sign in"
 msgstr "Volver a iniciar sesión"
@@ -2975,6 +3098,10 @@ msgstr "Tareas en segundo plano"
 #: web/src/features/streaming/AdminDashboardPage.tsx
 msgid "Background transcodes"
 msgstr "Transcodificaciones en segundo plano"
+
+#: web/src/features/quality/guideText.ts
+msgid "Balanced"
+msgstr ""
 
 #: web/src/features/indexers/IndexerModal.tsx
 msgid "Base URL"
@@ -3023,6 +3150,14 @@ msgstr "Ideal para descubrir contenido nuevo a tu ritmo."
 #: web/src/features/media_servers/ServerFormModal.tsx
 msgid "Bidirectional"
 msgstr "Bidireccional"
+
+#: web/src/features/quality/guideText.ts
+msgid "Bigger files look better, mostly in dark and fast scenes, and fill your disks sooner."
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "Bigger than asked for"
+msgstr ""
 
 #: web/src/features/library/detail/fileMenu.tsx
 msgid "Bitrate"
@@ -3220,6 +3355,10 @@ msgstr "Puede contactar con: %{hosts}"
 #: web/src/features/plugins/presentation.ts
 msgid "Can see"
 msgstr "Puede ver"
+
+#: web/src/features/quality/guideText.ts
+msgid "Can your screens show HDR?"
+msgstr ""
 
 #: web/src/features/downloads/MatchFilesModal.tsx
 msgid "Can't match yet"
@@ -3546,6 +3685,7 @@ msgid "Ceiling in pixels on the output height of any transcode, for example 720.
 msgstr "Límite en píxeles de la altura de salida de cualquier transcodificación, por ejemplo 720. Vacío significa sin límite: la transcodificación conserva la resolución original, que un servidor pequeño quizá no pueda mantener en tiempo real con un archivo 4K. Nunca aumenta la resolución y no se aplica cuando el archivo se transmite sin recodificar."
 
 #: web/src/features/indexers/EngineSection.tsx
+#: web/src/features/quality/GuideViews.tsx
 msgid "Change"
 msgstr "Cambiar"
 
@@ -3568,6 +3708,10 @@ msgstr "Cambiar la contraseña"
 msgid "Change match"
 msgstr "Cambiar coincidencia"
 
+#: web/src/features/quality/QualityPage.tsx
+msgid "Change my answers"
+msgstr ""
+
 #: web/src/features/library/detail/HeroColumn.tsx
 #: web/src/features/library/detail/PosterPicker.tsx
 msgid "Change poster"
@@ -3580,6 +3724,10 @@ msgstr "Cambiar el rol de %{user}"
 #: web/src/features/accounts/ProfilePage.tsx
 msgid "Change your password to keep your account secure."
 msgstr "Cambia tu contraseña para mantener tu cuenta segura."
+
+#: web/src/features/quality/GuideViews.tsx
+msgid "Change: %{question}"
+msgstr ""
 
 #: web/src/features/plugins/presentation.ts
 msgid "Changed since"
@@ -4079,6 +4227,10 @@ msgstr "Colecciones comunes, listas para añadir"
 msgid "Compact"
 msgstr "Compacto"
 
+#: web/src/features/quality/QualityGuide.tsx
+msgid "Comparing with your library…"
+msgstr ""
+
 #: web/src/features/downloads/format.ts
 msgid "Complete Series"
 msgstr "Serie completa"
@@ -4164,6 +4316,10 @@ msgstr "Configuración - Asignaciones de rutas"
 #: web/src/features/remote_access/AdminRemoteAccessPage.tsx
 msgid "Configuration - Player Access"
 msgstr "Configuración - Acceso del reproductor"
+
+#: web/src/app/title.ts web/src/features/quality/QualityPage.tsx
+msgid "Configuration - Quality"
+msgstr ""
 
 #: web/src/app/title.ts web/src/features/quality/QualityProfilesPage.tsx
 msgid "Configuration - Quality Profiles"
@@ -4440,6 +4596,7 @@ msgstr "Contacto (opcional)"
 #: web/src/features/library/PosterCard.tsx
 #: web/src/features/onboarding/StepFrame.tsx
 #: web/src/features/plugins/PluginSetupModal.tsx
+#: web/src/features/quality/QualityGuide.tsx
 msgid "Continue"
 msgstr "Continuar"
 
@@ -4542,6 +4699,10 @@ msgstr "No se pudo comprobar"
 #: web/src/features/remote_access/DevicesPage.tsx
 msgid "Could not check whether pairing is available. Try again in a moment."
 msgstr "No se pudo comprobar si la vinculación está disponible. Inténtalo de nuevo en un momento."
+
+#: web/src/features/quality/QualityGuide.tsx
+msgid "Could not compare this with your library. You can still save it."
+msgstr ""
 
 #: web/src/features/remote_access/PairingPanel.tsx
 msgid "Could not connect to the relay service. Check your connection and try again."
@@ -5510,9 +5671,17 @@ msgstr "Dispositivo revocado."
 msgid "Devices"
 msgstr "Dispositivos"
 
+#: web/src/features/quality/guideText.ts
+msgid "Different HDR"
+msgstr ""
+
 #: web/src/features/library/AdminDuplicatesPage.tsx
 msgid "Different lengths"
 msgstr "Duraciones distintas"
+
+#: web/src/features/quality/guideText.ts
+msgid "Different video format"
+msgstr ""
 
 #: web/src/features/streaming/PlayerControls.tsx
 msgid "Direct"
@@ -5675,6 +5844,10 @@ msgstr "Documental"
 #: web/src/features/library/AdminDuplicatesPage.tsx
 msgid "Doesn't match"
 msgstr "No coincide"
+
+#: web/src/features/quality/guideText.ts
+msgid "Dolby Vision"
+msgstr ""
 
 #: web/src/features/metadata/libraryApi.ts
 msgid "Don't Monitor Any Seasons"
@@ -6112,6 +6285,10 @@ msgstr "Editar rol de usuario"
 #: web/src/features/plugins/presentation.ts
 msgid "Edit collections"
 msgstr "Editar colecciones"
+
+#: web/src/features/quality/QualityPage.tsx
+msgid "Edit every rule yourself, or keep separate profiles for some titles."
+msgstr ""
 
 #: web/src/features/media_servers/LinksModal.tsx
 msgid "Edit link"
@@ -7180,6 +7357,10 @@ msgstr "Archivo quitado de este elemento y enviado a Revisión. El archivo no se
 msgid "File rename failed unexpectedly"
 msgstr "El cambio de nombre del archivo falló inesperadamente"
 
+#: web/src/features/quality/guideText.ts
+msgid "File size"
+msgstr ""
+
 #: web/src/features/system/presentation.ts
 msgid "File upgraded"
 msgstr "Archivo mejorado"
@@ -7206,6 +7387,10 @@ msgstr[1] "Los archivos se eliminan permanentemente después de %{count} días."
 msgid "Files attached to an item while their own name and folder point to a different title or episode."
 msgstr "Archivos asociados a un elemento cuyo nombre y carpeta apuntan a otro título o episodio."
 
+#: web/src/features/quality/QualityProfileModal.tsx
+msgid "Files below this resolution always count as upgradable, and any release at it outranks them."
+msgstr ""
+
 #: web/src/features/library/detail/FindFileModal.tsx
 msgid "Files in your libraries that no item owns yet, best matches first."
 msgstr "Archivos de tus bibliotecas que aún no pertenecen a ningún elemento, primero las mejores coincidencias."
@@ -7225,6 +7410,10 @@ msgstr "Los archivos permanecen en el disco y se pueden volver a importar más t
 #: web/src/features/library/AdminDuplicatesPage.tsx
 msgid "Files whose names don't match their item start on %{review}."
 msgstr "Los archivos cuyo nombre no coincide con su elemento empiezan en %{review}."
+
+#: web/src/features/quality/QualityProfileModal.tsx
+msgid "Files without a preferred audio codec, or preferred channels when no codec is chosen, always count as upgradable."
+msgstr ""
 
 #: web/src/features/library/detail/model.ts
 msgid "Files:"
@@ -7417,6 +7606,14 @@ msgstr "Ajustes de carpetas"
 msgid "Follow your browser's prompt to create the passkey."
 msgstr "Sigue las indicaciones de tu navegador para crear la passkey."
 
+#: web/src/features/quality/guideText.ts
+msgid "For older TVs, Chromecasts and browsers."
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "For small screens, slow connections and little space."
+msgstr ""
+
 #: web/src/features/library/SmartSpaceCard.tsx
 msgid "For this show"
 msgstr "Para esta serie"
@@ -7575,6 +7772,10 @@ msgstr "Géneros"
 msgid "Get notified when someone requests a title"
 msgstr "Recibe un aviso cuando alguien solicite un título"
 
+#: web/src/features/quality/QualityPage.tsx
+msgid "Get started"
+msgstr ""
+
 #: web/src/features/library/SeasonList.tsx
 msgid "Get subtitles for this season"
 msgstr "Obtener subtítulos de esta temporada"
@@ -7591,6 +7792,10 @@ msgstr "Consigue el reproductor de Mydia para tu teléfono, televisor u ordenado
 #: web/src/features/remote_access/DevicesPage.tsx
 msgid "Get the app"
 msgstr "Obtener la app"
+
+#: web/src/features/quality/guideText.ts
+msgid "Gets 1080p when there is no 4K release yet, and replaces it once there is one."
+msgstr ""
 
 #: web/src/features/library/HomePage.tsx
 msgid "Getting Started"
@@ -7611,6 +7816,10 @@ msgstr "Ir a la serie"
 #: web/src/features/plugins/IntegrationsPage.tsx
 msgid "Go to the following URL and enter the code below:"
 msgstr "Ve a la siguiente URL e introduce el código de abajo:"
+
+#: web/src/features/quality/guideText.ts
+msgid "Good for saving space when all your devices are recent."
+msgstr ""
 
 #: web/src/features/import_lists/AdminImportListsPage.tsx
 msgid "Good if you trust this list's selections."
@@ -7687,9 +7896,26 @@ msgstr "Deducido del título del lanzamiento"
 msgid "Guest"
 msgstr "Invitado"
 
+#: web/src/features/quality/GuideViews.tsx
+#: web/src/features/quality/guideText.ts
+msgid "HDR"
+msgstr ""
+
 #: web/src/features/library/detail/fileMenu.tsx
 msgid "HDR Format"
 msgstr "Formato HDR"
+
+#: web/src/features/quality/guideText.ts
+msgid "HDR has brighter highlights and richer colors. Choose what your main TV supports."
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "HDR releases still count, because most players convert them."
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "HDR10"
+msgstr ""
 
 #: web/src/features/subtitles/SubtitleManager.tsx
 msgctxt "hearing impaired abbreviation"
@@ -7742,6 +7968,10 @@ msgstr "Saludable"
 msgid "Hearing impaired"
 msgstr "Para sordos"
 
+#: web/src/features/quality/QualityGuide.tsx
+msgid "Here is what Mydia will do"
+msgstr ""
+
 #: web/src/features/library/HomePage.tsx
 msgid "Hidden"
 msgstr "Oculto"
@@ -7757,6 +7987,10 @@ msgstr "Ocultar el reproductor"
 #: web/src/features/downloads/AdminClientsPage.tsx
 msgid "High"
 msgstr "Alta"
+
+#: web/src/features/quality/guideText.ts
+msgid "High quality"
+msgstr ""
 
 #: web/src/features/metadata/DiscoverPage.tsx
 msgid "Highest Rated"
@@ -7789,6 +8023,10 @@ msgstr "Inicio"
 msgid "Home automation"
 msgstr "Domótica"
 
+#: web/src/features/quality/guideText.ts
+msgid "Home theater with a receiver"
+msgstr ""
+
 #: web/src/features/collections/labels.ts
 msgid "Horror"
 msgstr "Terror"
@@ -7814,6 +8052,10 @@ msgstr "Cuánto tiempo permanece una temporada o un episodio terminado desde que
 msgid "How much higher a candidate release's score must be than the current file's before it counts as a real upgrade. Keeps a sweep from swapping files for a negligible gain."
 msgstr "Cuánto mayor debe ser la puntuación de un lanzamiento candidato que la del archivo actual para contar como una mejora real. Evita que una revisión cambie archivos por una ganancia insignificante."
 
+#: web/src/features/quality/guideText.ts
+msgid "How much space may a movie take?"
+msgstr ""
+
 #: web/src/features/settings/LibraryPathsPage.tsx
 msgid "How often Mydia rescans this folder for files added outside of downloads."
 msgstr "Con qué frecuencia Mydia vuelve a escanear esta carpeta en busca de archivos añadidos fuera de las descargas."
@@ -7822,6 +8064,10 @@ msgstr "Con qué frecuencia Mydia vuelve a escanear esta carpeta en busca de arc
 msgid "How round cards, buttons and inputs are. Theme keeps each theme's own corners."
 msgstr "Cuánto se redondean las tarjetas, los botones y los campos. Tema mantiene las esquinas propias de cada tema."
 
+#: web/src/features/quality/guideText.ts
+msgid "How sharp should the picture be?"
+msgstr ""
+
 #: web/src/features/indexers/EngineSection.tsx
 msgid "How they compare"
 msgstr "Comparación"
@@ -7829,6 +8075,10 @@ msgstr "Comparación"
 #: web/src/features/import_lists/AdminImportListsPage.tsx
 msgid "How would you like to handle new items from this list?"
 msgstr "¿Cómo quieres tratar los elementos nuevos de esta lista?"
+
+#: web/src/features/quality/guideText.ts
+msgid "I don't mind"
+msgstr ""
 
 #: web/src/features/accounts/ProfileTwoFactor.tsx
 msgid "I saved these"
@@ -8281,6 +8531,10 @@ msgstr "Reglas inteligentes no válidas: %{errors}"
 msgid "Invalid username or password"
 msgstr "Nombre de usuario o contraseña no válidos"
 
+#: web/src/features/quality/guideText.ts
+msgid "Is x265 okay?"
+msgstr ""
+
 #: web/src/features/downloads/DownloadsPage.tsx
 msgid "Issue dismissed"
 msgstr "Problema descartado"
@@ -8478,6 +8732,10 @@ msgstr "Conservando todo"
 msgid "Keeps %{path}: it also holds other media (%{blockers}). Only this item's files are removed there."
 msgstr "Se conserva %{path}: también contiene otros medios (%{blockers}). Allí solo se eliminan los archivos de este elemento."
 
+#: web/src/features/quality/guideText.ts
+msgid "Keeps replacing files until about the best there is. Downloads the most."
+msgstr ""
+
 #: web/src/features/collections/SmartSpacePage.tsx
 msgid "Kept"
 msgstr "Conservados"
@@ -8636,6 +8894,10 @@ msgstr "Leechers"
 msgid "Less"
 msgstr "Menos"
 
+#: web/src/features/quality/guideText.ts
+msgid "Lesser sound"
+msgstr ""
+
 #: web/src/features/settings/LibraryPathsPage.tsx
 msgid "Let background scans import confident matches"
 msgstr "Permitir que los escaneos en segundo plano importen las coincidencias seguras"
@@ -8769,6 +9031,10 @@ msgstr "Claro"
 #: web/src/features/onboarding/LookStep.tsx
 msgid "Light theme"
 msgstr "Tema claro"
+
+#: web/src/features/quality/QualityGuide.tsx
+msgid "Like your library"
+msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Link SSO Accounts by Email"
@@ -8966,6 +9232,14 @@ msgstr "Registros"
 msgid "Logs in to private trackers with Prowlarr's own code"
 msgstr "Inicia sesión en trackers privados con el código propio de Prowlarr"
 
+#: web/src/features/quality/guideText.ts
+msgid "Lossless"
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "Lossless sound mostly comes with files bigger than you allow. Choose high quality or untouched files to get it often."
+msgstr ""
+
 #: web/src/features/accounts/TotpPage.tsx
 msgid "Lost your authenticator? Use a recovery code or ask an admin to reset two-factor authentication."
 msgstr "¿Has perdido tu autenticador? Usa un código de recuperación o pide a un administrador que restablezca la autenticación en dos pasos."
@@ -9045,6 +9319,10 @@ msgstr "Los reescaneos manuales siempre funcionan, sin importar este ajuste."
 #: web/src/features/library/SeasonList.tsx
 msgid "Manual search"
 msgstr "Búsqueda manual"
+
+#: web/src/features/quality/guideText.ts
+msgid "Many of your files are large"
+msgstr ""
 
 #: web/src/features/downloads/AdminClientsPage.tsx
 msgid "Map each abstract priority tier to the value this client understands. Leave blank to use the adapter's built-in default (shown as placeholder)."
@@ -9572,6 +9850,10 @@ msgstr "Más idiomas"
 msgid "More like this"
 msgstr "Más como esto"
 
+#: web/src/features/quality/guideText.ts
+msgid "Most 4K TVs."
+msgstr ""
+
 #: web/src/features/metadata/DiscoverPage.tsx
 msgid "Most Popular"
 msgstr "Más populares"
@@ -9579,6 +9861,10 @@ msgstr "Más populares"
 #: web/src/features/indexers/manualSearch/FilterControls.tsx
 msgid "Most Seeds"
 msgstr "Más semillas"
+
+#: web/src/features/quality/guideText.ts
+msgid "Most of your files are of medium size or smaller"
+msgstr ""
 
 #: web/src/features/library/detail/MoveDialog.tsx
 msgid "Move"
@@ -9733,6 +10019,10 @@ msgstr "Mis solicitudes"
 msgid "Mydia %{version} is available"
 msgstr "Mydia %{version} está disponible"
 
+#: web/src/features/quality/guideText.ts
+msgid "Mydia can keep looking for a better version of what you already have. The old file goes to the trash once the new one is in place."
+msgstr ""
+
 #: web/src/features/downloads/DetailDrawer.tsx
 msgid "Mydia can't see the download client's path. This usually means its volume isn't mounted into the Mydia container at the same path."
 msgstr "Mydia no puede ver la ruta del cliente de descargas. Normalmente significa que su volumen no está montado en el contenedor de Mydia en la misma ruta."
@@ -9761,9 +10051,23 @@ msgstr "Mydia no añadió este torrent. Ya estaba en el cliente de descargas y s
 msgid "Mydia is removing the download and will search again."
 msgstr "Mydia está eliminando la descarga y volverá a buscar."
 
+#: web/src/features/quality/GuideViews.tsx
+msgid "Mydia is still reading your files. Come back later to see how well they match."
+msgstr ""
+
+#: web/src/features/quality/GuideViews.tsx
+msgid "Mydia looks for a better version of %{count} file, a few searches a day. Files that are sharper or bigger than you asked for stay."
+msgid_plural "Mydia looks for better versions of %{count} files, a few searches a day. Files that are sharper or bigger than you asked for stay."
+msgstr[0] ""
+msgstr[1] ""
+
 #: web/src/features/downloads/DownloadsPage.tsx
 msgid "Mydia looks for unmatched torrents every 2 minutes."
 msgstr "Mydia busca torrents sin asociar cada 2 minutos."
+
+#: web/src/features/quality/QualityGuide.tsx
+msgid "Mydia never downloads full discs, 3D versions, enlarged pictures or cinema recordings on its own."
+msgstr ""
 
 #: web/src/features/indexers/manualSearch/FileChoiceDialog.tsx
 msgid "Mydia picked %{count} of %{total} file"
@@ -9775,6 +10079,10 @@ msgstr[1] "Mydia eligió %{count} de %{total} archivos"
 #: web/src/features/plugins/SourcesCard.tsx
 msgid "Mydia plugin index"
 msgstr "Índice de complementos de Mydia"
+
+#: web/src/features/quality/QualityGuide.tsx
+msgid "Mydia read the files you already have. Use this as it is, or go through the questions one by one."
+msgstr ""
 
 #: web/src/features/settings/VpnSection.tsx
 msgid "Mydia runs as root (PUID=0): set PUID to a non-root user"
@@ -10002,6 +10310,14 @@ msgstr "Las temporadas nuevas se monitorizarán"
 msgid "New seasons will not be monitored"
 msgstr "Las temporadas nuevas no se monitorizarán"
 
+#: web/src/features/quality/QualityPage.tsx
+msgid "New titles have no quality profile, so these answers are not used."
+msgstr ""
+
+#: web/src/features/quality/QualityPage.tsx
+msgid "New titles use the profile “%{name}” instead of these answers."
+msgstr ""
+
 #: web/src/features/indexers/manualSearch/FilterControls.tsx
 msgid "Newest"
 msgstr "Más reciente"
@@ -10087,6 +10403,10 @@ msgstr "No hay archivos para renombrar"
 #: web/src/features/indexers/AdminIndexersPage.tsx
 msgid "No FlareSolverr URL configured. Click Edit to set one."
 msgstr "No hay URL de FlareSolverr configurada. Haz clic en Editar para definir una."
+
+#: web/src/features/quality/guideText.ts
+msgid "No HDR"
+msgstr ""
 
 #: web/src/features/settings/TailscaleSection.tsx
 msgid "No HTTPS certificate yet, trying again later: %{reason}"
@@ -10359,6 +10679,10 @@ msgstr "No se encontraron archivos probables. Prueba una búsqueda o escanea en 
 msgid "No limit"
 msgstr "Sin límite"
 
+#: web/src/features/quality/guideText.ts
+msgid "No limit. A movie can take %{size} GB."
+msgstr ""
+
 #: web/src/features/media_servers/LinksModal.tsx
 msgid "No links yet"
 msgstr "Aún no hay vínculos"
@@ -10600,6 +10924,10 @@ msgstr "Este archivo aún no tiene pistas de subtítulos."
 msgid "No subtitles found"
 msgstr "No se encontraron subtítulos"
 
+#: web/src/features/quality/QualityProfileModal.tsx
+msgid "No target"
+msgstr ""
+
 #: web/src/features/system/AdminErrorsPage.tsx
 msgid "No tracked errors"
 msgstr "No hay errores registrados"
@@ -10631,6 +10959,18 @@ msgstr "Sin carpeta vigilada"
 #: web/src/features/import_lists/AdminImportListsPage.tsx
 msgid "No, I'll review first"
 msgstr "No, primero revisaré"
+
+#: web/src/features/quality/guideText.ts
+msgid "No, avoid it"
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "No, keep what I have"
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "No, or not sure"
+msgstr ""
 
 #: web/src/features/streaming/AdminDashboardPage.tsx
 msgid "Nobody is watching."
@@ -10665,6 +11005,10 @@ msgstr "Ninguno"
 #: web/src/features/quality/QualityProfilesPage.tsx
 msgid "None (no default)"
 msgstr "Ninguno (sin valor predeterminado)"
+
+#: web/src/features/quality/GuideViews.tsx
+msgid "None of them needs replacing."
+msgstr ""
 
 #: web/src/features/library/AdminDuplicatesPage.tsx
 msgid "None of this item's files match its title, so nothing says which one is right."
@@ -10729,6 +11073,10 @@ msgstr "No es para mí"
 msgctxt "segment detection"
 msgid "Not found"
 msgstr "No encontrado"
+
+#: web/src/features/quality/guideText.ts
+msgid "Not in 4K yet"
+msgstr ""
 
 #: web/src/features/downloads/RematchDialog.tsx
 msgid "Not in your library"
@@ -11107,13 +11455,25 @@ msgstr "Solo el %{percent}% de la descarga cuenta para tu ratio"
 msgid "Only .css files can be imported."
 msgstr "Solo se pueden importar archivos .css."
 
+#: web/src/features/quality/guideText.ts
+msgid "Only 4K"
+msgstr ""
+
 #: web/src/features/indexers/CardigannLibrary.tsx
 msgid "Only a limited number of indexers have been tested. Prowlarr and Jackett integrations are stable and recommended."
 msgstr "Solo se ha probado un número limitado de indexadores. Las integraciones con Prowlarr y Jackett son estables y recomendadas."
 
+#: web/src/features/quality/guideText.ts
+msgid "Only below 4K. Practically every 4K release is x265."
+msgstr ""
+
 #: web/src/features/settings/ThemesSection.tsx
 msgid "Only daisyUI theme variables are imported. These were ignored: %{names}"
 msgstr "Solo se importan las variables de tema de daisyUI. Se ignoraron estas: %{names}"
+
+#: web/src/features/quality/guideText.ts
+msgid "Only if every screen you use has it. Others can show green and purple colors."
+msgstr ""
 
 #: web/src/features/library/ImportPage.tsx
 msgid "Only movie, TV and mixed libraries can be imported."
@@ -11270,6 +11630,7 @@ msgid "Original Title"
 msgstr "Título original"
 
 #: web/src/features/library/detail/Pickers.tsx
+#: web/src/features/quality/QualityGuide.tsx
 #: web/src/features/settings/LanguageSection.tsx
 msgid "Original language"
 msgstr "Idioma original"
@@ -11608,6 +11969,10 @@ msgstr "Elige tus servicios de streaming"
 msgid "Picked for you"
 msgstr "Elegido para ti"
 
+#: web/src/features/quality/guideText.ts
+msgid "Picture"
+msgstr ""
+
 #: web/src/features/collections/CollectionPage.tsx
 msgid "Pin to sidebar"
 msgstr "Anclar a la barra lateral"
@@ -11876,6 +12241,10 @@ msgid "Pre-transcode started for %{resolution}"
 msgstr "Pretranscodificación iniciada para %{resolution}"
 
 #: web/src/features/quality/QualityProfileModal.tsx
+msgid "Prefer SDR"
+msgstr ""
+
+#: web/src/features/quality/QualityProfileModal.tsx
 msgid "Prefer freeleech"
 msgstr "Preferir freeleech"
 
@@ -11907,6 +12276,14 @@ msgstr "Fuentes preferidas"
 #: web/src/features/quality/QualityProfileModal.tsx
 msgid "Preferred Video Codecs"
 msgstr "Códecs de vídeo preferidos"
+
+#: web/src/features/quality/guideText.ts
+msgid "Prefers 5.1 and 7.1 sound."
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "Prefers Dolby Atmos, TrueHD and DTS-HD, which come with bigger files."
+msgstr ""
 
 #: web/src/features/indexers/EngineSection.tsx
 msgid "Preparing the Prowlarr-based engine"
@@ -12025,7 +12402,6 @@ msgstr "Perfil importado correctamente desde la URL"
 msgid "Profile updated successfully"
 msgstr "Perfil actualizado correctamente"
 
-#: web/src/app/adminNav.ts web/src/features/indexers/adminChrome.tsx
 #: web/src/features/library/adminChrome.tsx
 #: web/src/features/small_admin/AdminPage.tsx
 #: web/src/features/system/admin/AdminPage.tsx
@@ -12191,6 +12567,10 @@ msgstr "Perfil de calidad guardado correctamente"
 msgid "Quality profile updated"
 msgstr "Perfil de calidad actualizado"
 
+#: web/src/features/quality/QualityPage.tsx
+msgid "Quality saved"
+msgstr ""
+
 #: web/src/features/system/EventDetails.tsx
 msgid "Query:"
 msgstr "Consulta:"
@@ -12198,6 +12578,10 @@ msgstr "Consulta:"
 #: web/src/features/system/FeedbackModal.tsx
 msgid "Question"
 msgstr "Pregunta"
+
+#: web/src/features/quality/QualityGuide.tsx
+msgid "Question %{n} of %{total}"
+msgstr ""
 
 #: web/src/features/downloads/DownloadsPage.tsx
 msgid "Queue is empty"
@@ -12279,6 +12663,10 @@ msgstr "Acciones rápidas"
 #: web/src/features/media_servers/PluginServers.tsx
 msgid "Ran"
 msgstr "Ejecutado"
+
+#: web/src/features/quality/QualityProfileModal.tsx
+msgid "Ranks releases with HDR below those without. Only when no HDR format is chosen."
+msgstr ""
 
 #: web/src/features/indexers/IndexerModal.tsx
 msgid "Rate limit"
@@ -12492,6 +12880,10 @@ msgstr "Leer más"
 msgid "Reading the trash directory..."
 msgstr "Leyendo el directorio de la papelera..."
 
+#: web/src/features/quality/QualityPage.tsx
+msgid "Reading your library…"
+msgstr ""
+
 #: web/src/features/plugins/PluginSettingsModal.tsx
 msgid "Readonly"
 msgstr "Solo lectura"
@@ -12618,6 +13010,10 @@ msgstr "Recomendado para trackers privados"
 #: web/src/features/plugins/IntegrationsPage.tsx
 msgid "Reconnect"
 msgstr "Reconectar"
+
+#: web/src/features/quality/guideText.ts
+msgid "Recorded in a cinema or leaked early"
+msgstr ""
 
 #: web/src/features/library/deleteUi.tsx
 msgid "Recoverable from Configuration > Trash until it is purged"
@@ -12781,6 +13177,10 @@ msgstr "Lanzamientos bloqueados en futuras búsquedas"
 #: web/src/features/downloads/AdminReleaseBlacklistPage.tsx
 msgid "Releases that failed to download are temporarily blocked so the next search avoids them."
 msgstr "Los lanzamientos cuya descarga falló se bloquean temporalmente para que la próxima búsqueda los evite."
+
+#: web/src/features/quality/guideText.ts
+msgid "Releases that only work on Dolby Vision screens are left out."
+msgstr ""
 
 #: web/src/features/downloads/QueueParts.tsx
 msgid "Remaining"
@@ -13193,6 +13593,10 @@ msgstr "Reemplazar %{name}"
 msgid "Replace with v%{version} from %{source}"
 msgstr "Reemplazar por la v%{version} de %{source}"
 
+#: web/src/features/quality/guideText.ts
+msgid "Replaces files that fall short of your answers, then leaves them alone."
+msgstr ""
+
 #: web/src/features/library/ListingPage.tsx
 msgid "Replaces which episodes of each selected show are monitored. Future Episodes includes episodes announced later."
 msgstr "Reemplaza qué episodios de cada serie seleccionada se monitorizan. Episodios futuros incluye los que se anuncien más adelante."
@@ -13335,12 +13739,17 @@ msgstr "Restablecer la autenticación de dos factores"
 
 #: web/src/features/indexers/manualSearch/Results.tsx
 #: web/src/features/library/detail/fileMenu.tsx
+#: web/src/features/quality/GuideViews.tsx
 msgid "Resolution"
 msgstr "Resolución"
 
 #: web/src/features/quality/QualityProfileModal.tsx
 msgid "Resolution Settings"
 msgstr "Ajustes de resolución"
+
+#: web/src/features/quality/guideText.ts
+msgid "Resolution too low"
+msgstr ""
 
 #: web/src/features/quality/ProfileImport.tsx
 msgid "Resolution:"
@@ -13765,6 +14174,7 @@ msgstr "sábado"
 #: web/src/features/library/detail/PosterPicker.tsx
 #: web/src/features/media_servers/LinksModal.tsx
 #: web/src/features/metadata/regional.tsx
+#: web/src/features/quality/QualityGuide.tsx
 #: web/src/features/remote_access/AdminRemoteAccessPage.tsx
 #: web/src/features/settings/ProxySection.tsx
 #: web/src/features/settings/SmartSpaceCard.tsx
@@ -14739,6 +15149,10 @@ msgstr "Definido en el entorno o en el archivo de configuración"
 msgid "Set in the environment or config file. Change it there."
 msgstr "Definido en el entorno o en el archivo de configuración. Cámbialo allí."
 
+#: web/src/features/quality/QualityGuide.tsx
+msgid "Set in the server's environment or configuration file, so it cannot be changed here."
+msgstr ""
+
 #: web/src/features/accounts/SetupPage.tsx
 msgid "Set my own password"
 msgstr "Establecer mi propia contraseña"
@@ -14803,6 +15217,14 @@ msgstr "Compartida"
 msgid "Sharp"
 msgstr "Rectas"
 
+#: web/src/features/quality/guideText.ts
+msgid "Sharp on any TV, plays everywhere, and easy to find."
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "Sharper than asked for"
+msgstr ""
+
 #: web/src/features/library/widgetText.ts
 msgid "Shortcuts to add, import, or request media"
 msgstr "Atajos para añadir, importar o solicitar contenido"
@@ -14810,6 +15232,10 @@ msgstr "Atajos para añadir, importar o solicitar contenido"
 #: web/src/features/settings/SettingsPage.tsx
 msgid "Shortly after startup and once a week, ask the metadata relay whether a newer Mydia release exists, and show it on the System page. The check sends a random install ID, the Mydia version, the CPU architecture and the database type. That also lets the developers count active installs and decide which versions and platforms to prioritise. Nothing about your library, accounts or network is sent, and the relay does not store your address."
 msgstr "Poco después del arranque y una vez por semana, consulta al relay de metadatos si existe una versión más reciente de Mydia y la muestra en la página Sistema. La comprobación envía un ID de instalación aleatorio, la versión de Mydia, la arquitectura de la CPU y el tipo de base de datos. Eso también permite a los desarrolladores contar las instalaciones activas y decidir qué versiones y plataformas priorizar. No se envía nada sobre tu biblioteca, tus cuentas ni tu red, y el relay no guarda tu dirección."
+
+#: web/src/features/quality/guideText.ts
+msgid "Should Mydia replace files with better ones?"
+msgstr ""
 
 #: web/src/features/collections/SmartSpacePage.tsx
 msgid "Show"
@@ -15066,6 +15492,14 @@ msgstr "Omitidos por Prowlarr (en pausa tras fallos): %{indexers}"
 msgid "Skipped: %{reason}"
 msgstr "Omitido: %{reason}"
 
+#: web/src/features/quality/guideText.ts
+msgid "Skips everything without a 4K release, which is a lot of older movies and shows."
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "Small"
+msgstr ""
+
 #: web/src/features/collections/CollectionDialog.tsx
 #: web/src/features/collections/CollectionsPage.tsx
 #: web/src/features/collections/labels.ts
@@ -15128,6 +15562,10 @@ msgstr "Smart Space: Heredado (desactivado)"
 msgid "Smart Space: Off"
 msgstr "Smart Space: Desactivado"
 
+#: web/src/features/quality/guideText.ts
+msgid "So small that it likely looks bad"
+msgstr ""
+
 #: web/src/features/accounts/ProfilePage.tsx
 msgid "Soft"
 msgstr "Suaves"
@@ -15155,6 +15593,10 @@ msgstr "A algunos episodios de esta serie les falta el id del proveedor. Actuali
 #: web/src/features/settings/SettingsPage.tsx
 msgid "Some saved settings are not being applied"
 msgstr "Algunos ajustes guardados no se están aplicando"
+
+#: web/src/features/quality/GuideViews.tsx
+msgid "Some titles that differ"
+msgstr ""
 
 #: web/src/features/library/AdminTrashPage.tsx
 msgid "Someone deleted this file by hand"
@@ -15192,6 +15634,15 @@ msgstr "Ordenar descargas"
 msgid "Sort into category folders"
 msgstr "Ordenar en carpetas por categoría"
 
+#: web/src/features/quality/GuideViews.tsx
+#: web/src/features/quality/guideText.ts
+msgid "Sound"
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "Soundbar or surround speakers"
+msgstr ""
+
 #: web/src/features/indexers/SearchPage.tsx
 #: web/src/features/indexers/manualSearch/FilterControls.tsx
 #: web/src/features/system/AdminErrorsPage.tsx
@@ -15217,6 +15668,10 @@ msgstr "Orígenes:"
 #: web/src/features/streaming/PlayerControls.tsx
 msgid "Speed"
 msgstr "Velocidad"
+
+#: web/src/features/quality/QualityGuide.tsx
+msgid "Spoken language"
+msgstr ""
 
 #: web/src/features/system/EventDetails.tsx
 msgid "Stacktrace"
@@ -15333,6 +15788,10 @@ msgstr "Estado: %{status}"
 #: web/src/features/onboarding/WelcomePage.tsx
 msgid "Step %{n} of %{total}"
 msgstr "Paso %{n} de %{total}"
+
+#: web/src/features/quality/guideText.ts
+msgid "Stereo"
+msgstr ""
 
 #: web/src/features/library/ImportPage.tsx
 msgid "Stop and keep progress"
@@ -15529,6 +15988,10 @@ msgstr "Dom"
 msgctxt "weekday"
 msgid "Sunday"
 msgstr "domingo"
+
+#: web/src/features/quality/guideText.ts
+msgid "Surround"
+msgstr ""
 
 #: web/src/features/library/AdminTrashPage.tsx
 msgid "Sweep them"
@@ -15791,6 +16254,10 @@ msgstr "Biblioteca de series"
 msgid "TV shows"
 msgstr "Series"
 
+#: web/src/features/quality/guideText.ts
+msgid "TV, phone or headphones"
+msgstr ""
+
 #: web/src/features/system/presentation.ts
 msgid "TVDB ID"
 msgstr "ID de TVDB"
@@ -15829,6 +16296,10 @@ msgstr "Haz un recorrido rápido"
 msgid "Take the tour"
 msgstr "Hacer el recorrido"
 
+#: web/src/features/quality/guideText.ts
+msgid "Takes the best release in either."
+msgstr ""
+
 #: web/src/features/accounts/ProfilePage.tsx
 msgid "Takes the player shortcuts out of the sidebar, the mobile dock and the dashboard. Play buttons on movies and episodes keep working, and the player itself stays available if you open it directly."
 msgstr "Quita los accesos al reproductor de la barra lateral, de la barra móvil y del panel. Los botones de reproducir de películas y episodios siguen funcionando, y el reproductor sigue disponible si lo abres directamente."
@@ -15840,6 +16311,10 @@ msgstr "Se comunica con"
 #: web/src/features/import_lists/ImportListFormModal.tsx
 msgid "Target Collection (Optional)"
 msgstr "Colección de destino (opcional)"
+
+#: web/src/features/quality/QualityProfileModal.tsx
+msgid "Target Resolution"
+msgstr ""
 
 #: web/src/features/plugins/PluginLogsModal.tsx
 msgid "Test"
@@ -16153,6 +16628,10 @@ msgstr "La lista de archivos aún no está disponible."
 msgid "The files stay in the download folder until you remove them."
 msgstr "Los archivos se quedan en la carpeta de descargas hasta que los elimines."
 
+#: web/src/features/quality/guideText.ts
+msgid "The first good download stays."
+msgstr ""
+
 #: web/src/features/downloads/AdminClientsPage.tsx
 msgid "The folder this client saves its downloads in, as Mydia sees it. If the client reports another path for it, such as /downloads in its own container, Mydia looks for the files here. Mydia never imports the whole folder as one download. This does not change where the client saves files."
 msgstr "La carpeta en la que este cliente guarda sus descargas, tal como la ve Mydia. Si el cliente informa de otra ruta para ella, como /downloads en su propio contenedor, Mydia busca los archivos aquí. Mydia nunca importa la carpeta entera como una sola descarga. Esto no cambia dónde guarda los archivos el cliente."
@@ -16264,6 +16743,10 @@ msgstr "No se pudo guardar el póster."
 #: web/src/features/settings/LibraryMaintenance.tsx
 msgid "The preview could not be generated."
 msgstr "No se pudo generar la vista previa."
+
+#: web/src/features/quality/QualityPage.tsx
+msgid "The profile “%{name}” was edited since. Changing your answers here replaces those edits."
+msgstr ""
 
 #: web/src/features/remote_access/AdminRemoteAccessPage.tsx
 msgid "The relay is set by IROH_RELAY_URL and cannot be changed here."
@@ -16388,6 +16871,10 @@ msgstr "Estas filas nombran un ajuste que ya no existe o que no se puede cambiar
 msgid "These servers still work, but they are declared through %{env} or %{yaml}, which will stop being read for Plex in a future release:"
 msgstr "Estos servidores siguen funcionando, pero se declaran mediante %{env} o %{yaml}, que dejarán de leerse para Plex en una versión futura:"
 
+#: web/src/features/quality/GuideViews.tsx
+msgid "They all stay as they are, because upgrades are off."
+msgstr ""
+
 #: web/src/features/library/AdminDuplicatesPage.tsx
 msgid "They don't collide with another file, so Needs Attention can't see them. Scanning reads every file in the library and can take a while."
 msgstr "No coinciden con otro archivo, así que Requiere atención no puede verlos. El escaneo lee todos los archivos de la biblioteca y puede tardar un poco."
@@ -16399,6 +16886,10 @@ msgstr "Se quedan en tu biblioteca, con sus archivos."
 #: web/src/features/library/AdminDuplicatesPage.tsx
 msgid "They stay on disk and wait in Review until someone matches them. Nothing is re-attached automatically."
 msgstr "Se quedan en el disco y esperan en Revisión hasta que alguien los asocie. Nada se vuelve a vincular automáticamente."
+
+#: web/src/features/quality/guideText.ts
+msgid "Think of your biggest screen. Most people cannot tell 4K from 1080p below 50 inches."
+msgstr ""
 
 #: web/src/features/plugins/PluginCard.tsx
 #: web/src/features/plugins/presentation.ts
@@ -16425,6 +16916,14 @@ msgstr "Esta acción no se puede deshacer. Se eliminarán todos los datos asocia
 msgid "This address may be on your local network. Saving it lets the plugin reach that one host."
 msgstr "Esta dirección puede estar en tu red local. Al guardarla, el complemento podrá acceder a ese único host."
 
+#: web/src/features/quality/QualityGuide.tsx
+msgid "This also applies to titles you already have that use the default quality profile, so Mydia may replace their files."
+msgstr ""
+
+#: web/src/features/quality/QualityGuide.tsx
+msgid "This also applies to titles you already have that use the default quality profile."
+msgstr ""
+
 #: web/src/features/downloads/AdminClientsPage.tsx
 msgid "This client uses the legacy single category %{category} for all content types. Saving will migrate it to per-content-type categories below."
 msgstr "Este cliente usa la categoría única heredada %{category} para todos los tipos de contenido. Al guardar, se migrará a categorías por tipo de contenido, abajo."
@@ -16436,6 +16935,10 @@ msgstr "El ajuste de torrents externos de este cliente indica a Mydia que no lo 
 #: web/src/features/plugins/IntegrationsPage.tsx
 msgid "This connection is managed by the third-party plugin %{name}; it will be able to read your watch history and mark items watched in Mydia on your behalf."
 msgstr "Esta conexión la gestiona el complemento de terceros %{name}; podrá leer tu historial de reproducción y marcar elementos como vistos en Mydia en tu nombre."
+
+#: web/src/features/quality/guideText.ts
+msgid "This decides which soundtracks are preferred. Nothing is skipped for its sound alone."
+msgstr ""
 
 #: web/src/features/accounts/passkey.ts
 msgid "This device already has a passkey for this account"
@@ -16525,6 +17028,10 @@ msgstr "Esto es una versión, no un extra"
 #: web/src/features/accounts/AdminUsersPage.tsx
 msgid "This is the only admin. Promote another user to admin first."
 msgstr "Es el único administrador. Antes, convierte a otro usuario en administrador."
+
+#: web/src/features/quality/QualityGuide.tsx
+msgid "This is what your library looks like"
+msgstr ""
 
 #: web/src/features/library/deleteUi.tsx
 msgid "This item has no files on disk."
@@ -17360,6 +17867,7 @@ msgstr "Unidad"
 #: web/src/features/library/detail/fileMenu.tsx
 #: web/src/features/library/importModel.ts
 #: web/src/features/media_servers/PluginServers.tsx
+#: web/src/features/quality/guideText.ts
 #: web/src/features/requests/requestUi.tsx web/src/features/settings/vpnApi.ts
 #: web/src/features/streaming/AdminDashboardPage.tsx
 #: web/src/features/subtitles/SubtitleManager.tsx
@@ -17475,6 +17983,18 @@ msgstr "Cambios sin guardar"
 #: web/src/features/system/StatusPage.tsx
 msgid "Unsupported"
 msgstr "No compatible"
+
+#: web/src/features/quality/QualityPage.tsx
+msgid "Until then, new titles use the profile “%{name}”."
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "Until they are what I asked for"
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "Untouched from the disc"
+msgstr ""
 
 #: web/src/features/streaming/PlayerControls.tsx
 msgid "Up Next"
@@ -17595,6 +18115,10 @@ msgctxt "trash reason"
 msgid "Upgraded"
 msgstr "Mejorado"
 
+#: web/src/features/quality/guideText.ts
+msgid "Upgrades"
+msgstr ""
+
 #: web/src/features/library/detail/PosterPicker.tsx
 #: web/src/features/subtitles/SubtitleManager.tsx
 msgid "Upload"
@@ -17688,6 +18212,14 @@ msgstr "Usar la pista predeterminada del archivo"
 #: web/src/features/settings/ProxySection.tsx
 msgid "Use the proxy for"
 msgstr "Usar el proxy para"
+
+#: web/src/features/quality/QualityGuide.tsx
+msgid "Use this"
+msgstr ""
+
+#: web/src/features/quality/QualityGuide.tsx
+msgid "Use this for titles with another profile too"
+msgstr ""
 
 #: web/src/features/remote_access/AdminRemoteAccessPage.tsx
 msgid "Use your own iroh relay instead of Mydia's. Separate several with commas. Leave empty for the default. iroh's public relays stay in the list, and the lowest-latency relay is used."
@@ -17871,6 +18403,10 @@ msgstr "Códec de vídeo"
 #: web/src/features/streaming/PlayPage.tsx
 msgid "Video decoding error"
 msgstr "Error al decodificar el vídeo"
+
+#: web/src/features/quality/GuideViews.tsx
+msgid "Video format"
+msgstr ""
 
 #: web/src/features/streaming/PlayPage.tsx
 msgid "Video format not supported"
@@ -18092,6 +18628,14 @@ msgstr "Animación occidental, películas y series, fuera de Películas y TV."
 msgid "What Mydia does with torrents already in this client that it did not add. Anything Mydia does not adopt stays visible under Downloads, Unmatched, where you can match it by hand."
 msgstr "Qué hace Mydia con los torrents que ya están en este cliente y que no añadió. Lo que Mydia no adopta sigue visible en Descargas, Sin asociar, donde puedes asociarlo a mano."
 
+#: web/src/app/adminNav.ts web/src/features/indexers/adminChrome.tsx
+msgid "What Mydia looks for, and when it replaces a file"
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "What do you listen on?"
+msgstr ""
+
 #: web/src/features/plugins/PluginSettingsModal.tsx
 msgid "What each role may allow without asking"
 msgstr "Qué puede permitir cada rol sin preguntar"
@@ -18104,6 +18648,10 @@ msgstr "Qué ocurrió"
 msgid "What happened, what did you expect, or what would make Mydia better?"
 msgstr "¿Qué ocurrió, qué esperabas o qué mejoraría Mydia?"
 
+#: web/src/features/quality/QualityPage.tsx
+msgid "What quality do you want?"
+msgstr ""
+
 #: web/src/features/settings/SmartSpaceCard.tsx
 msgid "What to clean up"
 msgstr "Qué limpiar"
@@ -18111,6 +18659,10 @@ msgstr "Qué limpiar"
 #: web/src/features/library/AdminDuplicatesPage.tsx
 msgid "What to do with %{path}"
 msgstr "Qué hacer con %{path}"
+
+#: web/src/features/quality/QualityPage.tsx
+msgid "What your library looks like"
+msgstr ""
 
 #: web/src/features/library/widgetText.ts
 msgid "What's in cinemas and on your streaming services"
@@ -18199,6 +18751,10 @@ msgstr "Temporadas completas"
 msgid "Whole show"
 msgstr "Serie completa"
 
+#: web/src/features/quality/GuideViews.tsx
+msgid "Why this"
+msgstr ""
+
 #: web/src/features/settings/VpnSection.tsx
 msgid "WireGuard addresses"
 msgstr "Direcciones de WireGuard"
@@ -18265,6 +18821,10 @@ msgstr "Sí (monitorizado)"
 msgid "Yes, auto-add new items"
 msgstr "Sí, añadir automáticamente los elementos nuevos"
 
+#: web/src/features/quality/guideText.ts
+msgid "Yes, prefer it"
+msgstr ""
+
 #: web/src/features/downloads/HistoryTab.tsx
 #: web/src/features/system/ActivityPage.tsx
 msgid "Yesterday"
@@ -18277,6 +18837,14 @@ msgstr "Ya tienes una colección con este nombre."
 #: web/src/features/plugins/PluginReadyModal.tsx
 msgid "You can also open it from the sidebar at any time."
 msgstr "También puedes abrirlo desde la barra lateral en cualquier momento."
+
+#: web/src/features/quality/QualityGuide.tsx
+msgid "You can change this at any time in the admin pages, under Quality."
+msgstr ""
+
+#: web/src/features/quality/QualityGuide.tsx
+msgid "You can choose another language for a single title on its page."
+msgstr ""
 
 #: web/src/features/system/FeedbackModal.tsx
 msgid "You can either"
@@ -18389,6 +18957,18 @@ msgstr "Tu nombre visible"
 msgid "Your feed is on. The link is only shown when it is created, so regenerate it to get a new one."
 msgstr "Tu feed está activado. El enlace solo se muestra al crearlo, así que regenéralo para obtener uno nuevo."
 
+#: web/src/features/quality/guideText.ts
+msgid "Your files are usually large"
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "Your files are usually small"
+msgstr ""
+
+#: web/src/features/quality/GuideViews.tsx
+msgid "Your library"
+msgstr ""
+
 #: web/src/features/library/HomePage.tsx
 msgid "Your media library is empty. Start by adding movies or TV shows."
 msgstr "Tu biblioteca de contenido está vacía. Empieza añadiendo películas o series."
@@ -18412,6 +18992,10 @@ msgstr "Tu sistema personal de gestión de contenido"
 #: web/src/features/subtitles/SubtitleManager.tsx
 msgid "Your providers answered but had nothing for this file. Try more languages."
 msgstr "Tus proveedores respondieron pero no tenían nada para este archivo. Prueba con más idiomas."
+
+#: web/src/features/quality/QualityPage.tsx
+msgid "Your quality"
+msgstr ""
 
 #: web/src/features/accounts/ProfilePasskeys.tsx
 #: web/src/features/accounts/messages.ts
@@ -19474,6 +20058,14 @@ msgstr "mediante %{provider}, IP pública %{ip}"
 msgctxt "severity"
 msgid "warning"
 msgstr "advertencia"
+
+#: web/src/features/quality/guideText.ts
+msgid "x265"
+msgstr ""
+
+#: web/src/features/quality/guideText.ts
+msgid "x265, also called HEVC, makes smaller files than x264. Older devices and some browsers cannot play it, and the server then has to convert it."
+msgstr ""
 
 #: web/src/features/library/AdminTrashPage.tsx
 msgid "yesterday"
