@@ -125,7 +125,7 @@ fn uppercase_known_names<S: BuildHasher>(env: &mut HashMap<String, String, S>) {
 /// Gives every prefixed variable its current name too, unless that one is set
 /// to something already: the current name wins, and the prefixed one is
 /// dropped. So a prefixed name that is left supplies the value, which is how
-/// [`prefixed_env_in_use`] finds it.
+/// [`prefixed_env_in_use`] finds it. A current name left blank is dropped too.
 pub fn add_current_names<S: BuildHasher>(env: &mut HashMap<String, String, S>) {
     if cfg!(windows) {
         uppercase_known_names(env);
@@ -150,6 +150,10 @@ pub fn add_current_names<S: BuildHasher>(env: &mut HashMap<String, String, S>) {
             env.insert(new, value);
         }
     }
+    // A reader that only looks for an empty value would take a blank folder.
+    env.retain(|name, value| {
+        !value.trim().is_empty() || !PREFIXED_ENV.iter().any(|(_, new)| new == name)
+    });
 }
 
 /// Whether `old` is where `new`'s value came from. The values differ when a
@@ -236,6 +240,7 @@ mod tests {
         let blank = [("MYDIA_DATA_DIR", "/config"), ("DATA_DIR", " ")];
         assert_eq!(loaded(&blank)["DATA_DIR"], "/config");
         assert!(!loaded(&[("MYDIA_DATA_DIR", "")]).contains_key("DATA_DIR"));
+        assert!(!loaded(&[("DATA_DIR", " ")]).contains_key("DATA_DIR"));
     }
 
     #[test]
