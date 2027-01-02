@@ -193,7 +193,7 @@ export function pageLabel(key: AdminPageKey): string {
 export function pageDescription(key: AdminPageKey): string {
   switch (key) {
     case "quality":
-      return t("Profiles that decide which releases get grabbed and upgraded");
+      return t("What Mydia looks for, and when it replaces a file");
     case "custom_formats":
       return t("Rules that score releases");
     case "clients":

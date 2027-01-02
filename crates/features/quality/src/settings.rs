@@ -15,7 +15,19 @@ pub const DEFAULT_QUALITY_PROFILE_ID: SettingDef = SettingDef::new(
 )
 .direct_lookup();
 
+/// `quality.guide`: the answers of the guided setup and the profile they
+/// made, as JSON (`guide::StoredGuide`). Empty until the guide was used.
+/// Written by the guide only, and outside `media.*` so that the general settings
+/// page does not list it.
+pub const QUALITY_GUIDE: SettingDef = SettingDef::new(
+    "quality.guide",
+    "media",
+    "Quality guide answers",
+    SettingKind::String,
+)
+.direct_lookup();
+
 /// The slice's setting definitions.
 pub fn defs() -> Vec<SettingDef> {
-    vec![DEFAULT_QUALITY_PROFILE_ID]
+    vec![DEFAULT_QUALITY_PROFILE_ID, QUALITY_GUIDE]
 }

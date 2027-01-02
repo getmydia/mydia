@@ -48,6 +48,18 @@ fn audio_language_tags(metadata: &Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// The channel count of a file's first audio stream.
+pub(crate) fn audio_channel_count(metadata: &Value) -> Option<u32> {
+    metadata
+        .get("streams")?
+        .as_array()?
+        .iter()
+        .find(|stream| stream.get("type").and_then(Value::as_str) == Some("audio"))?
+        .get("channels")?
+        .as_u64()
+        .and_then(|channels| u32::try_from(channels).ok())
+}
+
 /// A stored `media_files` row as the quality comparator's input
 /// (`Quality.Attrs.from_media_file/2`'s inputs plus the audio language tags).
 pub(crate) fn media_file_input(row: &media_files::Model) -> MediaFileInput {
@@ -57,6 +69,7 @@ pub(crate) fn media_file_input(row: &media_files::Model) -> MediaFileInput {
         codec: row.codec.clone(),
         audio_codec: row.audio_codec.clone(),
         audio_codec_raw: metadata_str(&metadata, "audio_codec_raw").map(str::to_owned),
+        audio_channel_count: audio_channel_count(&metadata),
         hdr_format: hdr_base(row.hdr_format.as_deref()),
         dolby_vision_profile: row
             .dolby_vision_profile
@@ -136,6 +149,20 @@ mod tests {
             extra_checked_at: None,
             trashed_reason: None,
         }
+    }
+
+    #[test]
+    fn counts_the_channels_of_the_first_audio_stream() {
+        let channels = |metadata: Value| media_file_input(&row(Some(metadata))).audio_channel_count;
+        assert_eq!(
+            channels(serde_json::json!({"streams": [
+                {"type": "video"},
+                {"type": "audio", "channels": 6},
+                {"type": "audio", "channels": 2},
+            ]})),
+            Some(6)
+        );
+        assert_eq!(channels(serde_json::json!({"source": "BluRay"})), None);
     }
 
     #[test]

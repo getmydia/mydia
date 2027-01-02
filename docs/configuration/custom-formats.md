@@ -11,7 +11,7 @@ assigns it a score or marks it as rejecting, so the same format can be worth
 ## Where things live
 
 - **Admin > Configuration > Custom Formats** defines formats: their name and their patterns.
-- **Admin > Configuration > Quality > (a profile)** assigns each format a score or a
+- **Admin > Configuration > Quality > Advanced: quality profiles > (a profile)** assigns each format a score or a
   reject flag for that profile only.
 
 ## Scoring
@@ -36,8 +36,11 @@ result, Activity lists each release with its reason, such as
 
 ## Built-in formats
 
-Mydia ships formats for the common French audio tags. They start unassigned, so
-they do nothing until you give them a score.
+Mydia ships formats for the common French audio tags and for releases that many
+people want to avoid. They start unassigned, so they do nothing until you give
+them a score. The [quality questions](../using/how-to/quality-profiles.md) always
+refuse full discs, 3D and upscaled releases in the profile they make. They
+refuse or lower the formats listed after those depending on the answers.
 
 | Format | Matches | Meaning |
 |---|---|---|
@@ -47,6 +50,13 @@ they do nothing until you give them a score.
 | VFQ | `VFQ`, `VQ` | Quebec French dub |
 | MULTI | `MULTI` | Multiple audio tracks |
 | VOSTFR | `VOSTFR` | Original audio with French subtitles, not a dub |
+| Full disc | `COMPLETE.BLURAY`, `BD50`, other untouched disc video | A whole disc with its menus, which most players cannot open |
+| 3D | `3D` after the year, `Half-SBS`, `HOU` | Made for 3D screens |
+| Upscaled | `UPSCALED`, AI upscales | A lower resolution enlarged afterwards |
+| Dolby Vision without HDR10 | Web releases with `DV` and no HDR10 in the name | Wrong colors on screens without Dolby Vision |
+| x265 below 4K | `x265`, `HEVC` without `2160p` | For players that cannot play x265 |
+| AV1 | `AV1` | For players that cannot play AV1 |
+| Low quality groups | `YIFY`, `YTS` and others | Very small files with visible losses |
 
 Built-in definitions ship with Mydia, so a later release can improve one of
 these patterns and you get the fix automatically. If you edit a built-in, your

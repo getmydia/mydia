@@ -20,6 +20,8 @@ export const screens = [
     parityPage: "page:/admin/quality",
     slice: "indexers-quality",
     path: "/admin/quality",
+    // The guided setup has Elixir's address here; the editor is behind it.
+    spaPath: "/admin/quality/profiles",
     viewports: ["desktop", "phone"],
     themes: ["mydia-dark"],
   },

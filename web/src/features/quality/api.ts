@@ -11,6 +11,8 @@ export type QualityStandards = {
   min_resolution?: string | null;
   max_resolution?: string | null;
   preferred_resolutions?: string[] | null;
+  target_resolution?: string | null;
+  target_audio?: boolean;
   preferred_sources?: string[] | null;
   excluded_sources?: string[] | null;
   movie_min_size_mb?: number | null;

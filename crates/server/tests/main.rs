@@ -74,6 +74,9 @@ mod plugin_media_servers_api;
 #[path = "plugins_api.rs"]
 mod plugins_api;
 
+#[path = "quality_guide_api.rs"]
+mod quality_guide_api;
+
 #[path = "remote_access_api.rs"]
 mod remote_access_api;
 

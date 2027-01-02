@@ -18,14 +18,18 @@ test("first_admin_setup_and_login", async ({ page }) => {
   await page.getByLabel("Password", { exact: true }).fill("password123");
   await page.getByRole("button", { name: "Create Admin Account" }).click();
 
-  // The new admin lands in the guided setup. The library step is there because
-  // the instance has none yet; the seed adds them later, so it is skipped.
+  // The new admin lands in the guided setup. The library and quality steps are
+  // there because the instance has neither yet; other specs cover them, so both are skipped.
   await expect(page).toHaveURL(/\/welcome/);
   await expect(page.getByRole("heading", { name: "Choose your look" })).toBeVisible();
   await page.getByRole("button", { name: "Dark", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme-mode", "dark");
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("heading", { name: "Add your library" })).toBeVisible();
+  await page.getByRole("button", { name: "Skip", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "How sharp should the picture be?" }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Skip", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Make it yours" })).toBeVisible();
   await page.getByRole("button", { name: "Continue" }).click();

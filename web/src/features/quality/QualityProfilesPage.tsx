@@ -3,8 +3,10 @@ import { useEffect, useState } from "react";
 import { showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { ApiFailure, errorText, Modal } from "../accounts/adminUi";
+import { AppLink } from "../accounts/kit";
 import { AdminList, AdminPage, AdminRow, RowAction, RowActions } from "../indexers/adminChrome";
 import { HeroIcon } from "../indexers/heroicon";
+import { HeroIcon as ChevronIcon } from "../library/HeroIcon";
 import {
   createQualityProfile,
   customFormatsQuery,
@@ -205,6 +207,9 @@ export function QualityProfilesPage() {
       }
     >
       <div className="space-y-4" id="quality-profiles-section">
+        <AppLink to="/admin/quality" className="btn btn-ghost btn-sm -ml-2">
+          <ChevronIcon name="chevron-left" className="w-4 h-4" /> {t("Back to Quality")}
+        </AppLink>
         <div className="bg-base-200 rounded-box p-4">
           <div className="flex flex-col sm:flex-row sm:items-center gap-3">
             <div className="flex-1">

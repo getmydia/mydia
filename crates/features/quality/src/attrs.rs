@@ -93,6 +93,9 @@ pub struct MediaFileInput {
     pub audio_codec: Option<String>,
     /// Untouched `metadata.audio_codec_raw` preserved before streaming normalization.
     pub audio_codec_raw: Option<String>,
+    /// Channel count of the first audio stream, for a file whose
+    /// `audio_codec_raw` does not say (older analyses stored none).
+    pub audio_channel_count: Option<u32>,
     pub hdr_format: Option<HdrBase>,
     pub dolby_vision_profile: Option<u32>,
     pub dolby_vision_bl_compat_id: Option<u32>,
@@ -158,7 +161,19 @@ pub fn from_media_file(file: &MediaFileInput, media_type: MediaType) -> Canonica
         .as_deref()
         .filter(|s| !s.is_empty())
         .or(file.audio_codec.as_deref());
-    let (audio_codec, audio_channels) = split_audio(audio_desc);
+    let (audio_codec, named_channels) = split_audio(audio_desc);
+    let audio_channels = named_channels.or_else(|| {
+        let layout = match file.audio_channel_count? {
+            0 => return None,
+            1 => "1.0",
+            2 => "2.0",
+            3 | 4 => "2.1",
+            5 | 6 => "5.1",
+            7 => "6.1",
+            _ => "7.1",
+        };
+        Some(layout.to_owned())
+    });
 
     let hdr = HdrInfo {
         base: file.hdr_format,
@@ -268,6 +283,8 @@ pub fn canonical_source(value: Option<&str>) -> Option<String> {
     let normalized = value?.trim().to_ascii_lowercase();
     match normalized.as_str() {
         "bdrip" | "brrip" => Some("BluRay".to_owned()),
+        // How files imported by older versions name a web release.
+        "web" => Some("WEB-DL".to_owned()),
         _ => CANONICAL_SOURCES
             .iter()
             .find(|s| s.to_ascii_lowercase() == normalized)

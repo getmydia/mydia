@@ -104,7 +104,7 @@ test("quality_profiles_page_creates_sets_default_and_scores_release", async () =
     }),
   );
 
-  renderQualityApp("/admin/quality");
+  renderQualityApp("/admin/quality/profiles");
 
   expect(await screen.findByRole("heading", { name: "Configuration" })).toBeInTheDocument();
   await waitFor(() =>
@@ -137,6 +137,32 @@ test("quality_profiles_page_creates_sets_default_and_scores_release", async () =
   ).toMatchObject({ upgrade_until_score: 85, min_upgrade_margin: 5, grab_delay_hours: 0 });
 });
 
+test("the_profile_editor_can_drop_the_sdr_preference", async () => {
+  const p1 = sampleProfile({ quality_standards: { hdr_formats: [] } });
+  const calls = stubApi(
+    baseRoutes({
+      "GET /api/v1/quality/profiles": { body: [p1] },
+      [`PUT /api/v1/quality/profiles/${p1.id}`]: { body: p1 },
+      [`PATCH /api/v1/quality/profiles/${p1.id}`]: { body: p1 },
+    }),
+  );
+  renderQualityApp("/admin/quality/profiles");
+  for (const expected of [[], null]) {
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    const dialog = screen.getByRole("dialog");
+    const sdr = within(dialog).getByRole("checkbox", { name: /^Prefer SDR/ });
+    expect(sdr).toBeChecked();
+    if (expected === null) {
+      fireEvent.click(sdr);
+    }
+    fireEvent.click(within(dialog).getByRole("button", { name: /^Save/ }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(calls.filter((c) => /PUT|PATCH/.test(c.method)).at(-1)?.body).toMatchObject({
+      quality_standards: { hdr_formats: expected },
+    });
+  }
+});
+
 test("quality_profile_delete_handles_in_use_confirmation", async () => {
   const p1 = sampleProfile();
   let deleted = false;
@@ -158,7 +184,7 @@ test("quality_profile_delete_handles_in_use_confirmation", async () => {
     }),
   );
 
-  renderQualityApp("/admin/quality");
+  renderQualityApp("/admin/quality/profiles");
   await waitFor(() =>
     expect(document.getElementById("quality-profiles")?.textContent).toContain("HD-1080p"),
   );
@@ -283,7 +309,7 @@ test("quality_profiles_import_from_presets_and_from_a_url", async () => {
       ],
     }),
   );
-  renderQualityApp("/admin/quality");
+  renderQualityApp("/admin/quality/profiles");
 
   fireEvent.click(await screen.findByRole("button", { name: /Browse Presets/ }));
   const dialog = screen.getByRole("dialog", { name: "Browse Quality Profile Presets" });

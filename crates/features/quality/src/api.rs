@@ -19,6 +19,13 @@ use crate::attrs::{CanonicalAttrs, HdrBase, MediaType};
 use crate::custom_formats::{
     CustomFormatScoreResult, MatchedFormatDetail, PatternMatchStatus, PatternTestResult,
 };
+use crate::guide::matching::{GuideIssue, IssueCount, LibraryMatch, MatchExample};
+use crate::guide::suggest::{LibrarySummary, Suggestion, SuggestionReason, ValueCount};
+use crate::guide::{
+    GuideAnswers, GuideAudio, GuideCodec, GuideHdr, GuideLibrary, GuideNote, GuidePreview,
+    GuideProfile, GuideResolution, GuideRules, GuideSize, GuideSizeLimit, GuideStatus, GuideUpdate,
+    GuideUpgrades, QualityGuide,
+};
 use crate::parser::ParsedQuality;
 use crate::service::{
     CustomFormatInput, CustomFormatPatch, CustomFormatView, ParsedQualitySummary,
@@ -52,6 +59,9 @@ pub(crate) fn routes() -> Router<AppState> {
                 .delete(delete_custom_format),
         )
         .route("/score", post(score_release))
+        .route("/guide", get(get_guide).put(save_guide))
+        .route("/guide/library", get(get_guide_library))
+        .route("/guide/preview", post(preview_guide))
 }
 
 #[derive(OpenApi)]
@@ -71,7 +81,11 @@ pub(crate) fn routes() -> Router<AppState> {
         get_custom_format,
         update_custom_format,
         delete_custom_format,
-        score_release
+        score_release,
+        get_guide,
+        get_guide_library,
+        preview_guide,
+        save_guide
     ),
     components(schemas(
         QualityProfileView,
@@ -100,6 +114,29 @@ pub(crate) fn routes() -> Router<AppState> {
         MatchedFormatDetail,
         PatternTestResult,
         PatternMatchStatus,
+        GuideAnswers,
+        GuideResolution,
+        GuideSize,
+        GuideSizeLimit,
+        GuideCodec,
+        GuideHdr,
+        GuideAudio,
+        GuideUpgrades,
+        GuideRules,
+        GuideNote,
+        GuideStatus,
+        GuideProfile,
+        GuideLibrary,
+        GuidePreview,
+        GuideUpdate,
+        LibrarySummary,
+        ValueCount,
+        Suggestion,
+        SuggestionReason,
+        LibraryMatch,
+        GuideIssue,
+        IssueCount,
+        MatchExample,
         ErrorBody,
         ErrorDetail
     )),
@@ -523,4 +560,89 @@ pub(crate) async fn score_release(
             .score_release(req)
             .await?,
     ))
+}
+
+/// The answers of the guided quality setup and the profile they made.
+#[utoipa::path(
+    get,
+    path = "/guide",
+    operation_id = "quality_get_guide",
+    tag = "quality",
+    responses(
+        (status = 200, description = "Stored answers", body = GuideStatus),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin")
+    )
+)]
+pub(crate) async fn get_guide(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+) -> Result<Json<GuideStatus>, ApiError> {
+    Ok(Json(QualityGuide::from_state(&state).status().await?))
+}
+
+/// What the library is like, answers that would suit it, and how it compares
+/// with the stored ones.
+#[utoipa::path(
+    get,
+    path = "/guide/library",
+    operation_id = "quality_get_guide_library",
+    tag = "quality",
+    responses(
+        (status = 200, description = "Library analysis", body = GuideLibrary),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin")
+    )
+)]
+pub(crate) async fn get_guide_library(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+) -> Result<Json<GuideLibrary>, ApiError> {
+    Ok(Json(QualityGuide::from_state(&state).library().await?))
+}
+
+/// The profile a set of answers would make, and how the library compares with
+/// it. Stores nothing.
+#[utoipa::path(
+    post,
+    path = "/guide/preview",
+    operation_id = "quality_preview_guide",
+    tag = "quality",
+    request_body = GuideAnswers,
+    responses(
+        (status = 200, description = "Profile and library match", body = GuidePreview),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin")
+    )
+)]
+pub(crate) async fn preview_guide(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Json(answers): Json<GuideAnswers>,
+) -> Result<Json<GuidePreview>, ApiError> {
+    Ok(Json(
+        QualityGuide::from_state(&state).preview(answers).await?,
+    ))
+}
+
+/// Stores the answers: makes or updates their profile, makes it the default,
+/// and on request lets the whole library follow it.
+#[utoipa::path(
+    put,
+    path = "/guide",
+    operation_id = "quality_save_guide",
+    tag = "quality",
+    request_body = GuideUpdate,
+    responses(
+        (status = 200, description = "Stored answers", body = GuideStatus),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin")
+    )
+)]
+pub(crate) async fn save_guide(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Json(update): Json<GuideUpdate>,
+) -> Result<Json<GuideStatus>, ApiError> {
+    Ok(Json(QualityGuide::from_state(&state).save(update).await?))
 }
