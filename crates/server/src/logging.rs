@@ -3,10 +3,10 @@ use std::hash::BuildHasher;
 
 /// The tracing filter a portable process starts with.
 ///
-/// `RUST_LOG` keeps its usual precedence when set. Otherwise `MYDIA_DEBUG=true`
-/// (deprecated: `LOG_LEVEL=debug` does the same) turns on debug logging (Elixir's `config/dev.exs` and
-/// `Mydia.Logger.debug_mode?`), then `LOG_LEVEL` follows the Elixir process
-/// (debug, info, warning, error; unknown values use info).
+/// `RUST_LOG` keeps its usual precedence when set. Otherwise `LOG_LEVEL` follows
+/// the Elixir process (debug, info, warning, error; unknown values use info).
+/// Without it, the deprecated `MYDIA_DEBUG=true` turns on debug logging
+/// (Elixir's `config/dev.exs`, where it beat `LOG_LEVEL`).
 pub fn log_filter_for<S: BuildHasher>(env: &HashMap<String, String, S>) -> String {
     if let Some(raw) = env
         .get("RUST_LOG")
@@ -27,11 +27,13 @@ pub fn log_filter_for<S: BuildHasher>(env: &HashMap<String, String, S>) -> Strin
     .to_owned()
 }
 
-/// Whether debug logging is on: `MYDIA_DEBUG=true` or `LOG_LEVEL=debug`
-/// (`Mydia.Logger.debug_mode?/0`).
+/// Whether debug logging is on: `LOG_LEVEL=debug`, or `MYDIA_DEBUG=true`
+/// without a `LOG_LEVEL` (`Mydia.Logger.debug_mode?/0`).
 pub fn debug_mode<S: BuildHasher>(env: &HashMap<String, String, S>) -> bool {
-    env.get("MYDIA_DEBUG").map(String::as_str) == Some("true")
-        || env.get("LOG_LEVEL").map(|value| value.trim()) == Some("debug")
+    match env.get("LOG_LEVEL").map(|value| value.trim()) {
+        None | Some("") => env.get("MYDIA_DEBUG").map(String::as_str) == Some("true"),
+        level => level == Some("debug"),
+    }
 }
 
 #[cfg(test)]
@@ -77,9 +79,11 @@ mod tests {
         for other in ["1", "TRUE", "yes", "false", ""] {
             assert_eq!(log_filter_for(&debug_env(Some(other))), "info", "{other}");
         }
-        // Wins over LOG_LEVEL, as in config/dev.exs; RUST_LOG still wins.
+        // The current name wins, unless it is blank; RUST_LOG beats both.
         let mut map = env(Some("warning"), None);
         map.insert("MYDIA_DEBUG".to_owned(), "true".to_owned());
+        assert_eq!(log_filter_for(&map), "warn");
+        map.insert("LOG_LEVEL".to_owned(), " ".to_owned());
         assert_eq!(log_filter_for(&map), "debug");
         let mut with_rust_log = map.clone();
         with_rust_log.insert("RUST_LOG".to_owned(), "mydia=info".to_owned());

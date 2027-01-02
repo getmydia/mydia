@@ -92,7 +92,7 @@ const DEPRECATED_ENV: &[(&str, &str)] = &[
 pub fn deprecated_env_in_use<S: BuildHasher>(
     env: &std::collections::HashMap<String, String, S>,
 ) -> Vec<(&'static str, &'static str)> {
-    let set = |name: &str| env.get(name).is_some_and(|value| !value.is_empty());
+    let set = |name: &str| env.get(name).is_some_and(|value| !value.trim().is_empty());
     DEPRECATED_ENV
         .iter()
         .copied()

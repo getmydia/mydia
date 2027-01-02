@@ -39,7 +39,7 @@ evidence = [
     "mydia-server::logging::tests::log_filter_follows_log_level_and_rust_log",
     "mydia-server::logging::tests::mydia_debug_turns_on_debug_logging",
 ]
-notes = "Select debug/info/warning/error, default info, LOG_LEVEL env. The portable binary's tracing filter follows LOG_LEVEL at boot like runtime.exs maps it to Logger (warning becomes tracing warn; RUST_LOG, when set, keeps precedence), and MYDIA_DEBUG=true turns on debug logging as in config/dev.exs and Mydia.Logger.debug_mode?."
+notes = "Select debug/info/warning/error, default info, LOG_LEVEL env. The portable binary's tracing filter follows LOG_LEVEL at boot like runtime.exs maps it to Logger (warning becomes tracing warn; RUST_LOG, when set, keeps precedence), and without a LOG_LEVEL the deprecated MYDIA_DEBUG=true turns on debug logging as in config/dev.exs and Mydia.Logger.debug_mode? (deliberate deviation: there it beat LOG_LEVEL)."
 
 [[entry]]
 id = "config:oban.max_age_days"
