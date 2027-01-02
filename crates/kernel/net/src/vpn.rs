@@ -13,11 +13,11 @@ use url::Url;
 
 const VPN_ENABLED: SettingDef =
     SettingDef::new("vpn.enabled", "vpn", "Use the VPN", SettingKind::Bool)
-        .env(&["MYDIA_VPN_SERVICE_PROVIDER"])
+        .env(&["VPN_SERVICE_PROVIDER"])
         .default("false");
 const VPN_PROXY_PORT: SettingDef =
     SettingDef::new("vpn.proxy_port", "vpn", "vpn.proxy_port", SettingKind::Int)
-        .env(&["MYDIA_VPN_PROXY_PORT"])
+        .env(&["VPN_PROXY_PORT"])
         .default("47801");
 
 /// The default Gluetun HTTP proxy port (`Schema.Vpn`).
@@ -41,7 +41,7 @@ pub struct VpnProxySettings {
 }
 
 /// Reads `vpn.enabled` and `vpn.proxy_port` from the layered config. A
-/// non-blank `MYDIA_VPN_SERVICE_PROVIDER` implies enabled, matching
+/// non-blank `VPN_SERVICE_PROVIDER` implies enabled, matching
 /// `Mydia.Config.Env.VpnEnv`.
 pub fn vpn_proxy_settings(config: &Config) -> VpnProxySettings {
     let enabled = {
@@ -203,8 +203,8 @@ mod tests {
             }
         );
         let on = config(&[
-            ("MYDIA_VPN_SERVICE_PROVIDER", "mullvad"),
-            ("MYDIA_VPN_PROXY_PORT", "49001"),
+            ("VPN_SERVICE_PROVIDER", "mullvad"),
+            ("VPN_PROXY_PORT", "49001"),
         ])
         .await;
         assert_eq!(

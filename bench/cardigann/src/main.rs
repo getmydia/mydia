@@ -219,7 +219,7 @@ async fn database(dir: &Path) -> anyhow::Result<Db> {
 /// engine file built by hand. The downloaded one stays in the cache.
 async fn config(cache: &Path, db: &Db) -> anyhow::Result<ConfigHandle> {
     let mut env = HashMap::from([(
-        "MYDIA_DATA_DIR".to_owned(),
+        "DATA_DIR".to_owned(),
         cache
             .to_str()
             .context("the cache's path is not UTF-8")?

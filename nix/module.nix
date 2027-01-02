@@ -63,6 +63,8 @@ let
   # and the data. Not secret.
   baseEnvironment = {
     HOME = cfg.dataDir;
+    # Under the deprecated MYDIA_ names, here and in serverEnvironment, so that
+    # extraEnvironment can replace them by either name: the new one wins.
     # Where the Elixir releases kept the certificates and the remote access
     # identity, so paired devices stay paired.
     MYDIA_DATA_DIR = "${cfg.dataDir}/priv/data";

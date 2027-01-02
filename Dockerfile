@@ -271,6 +271,8 @@ RUN chmod +x /usr/local/bin/mydia-cli
 
 # Everything the server writes goes to the volumes: MYDIA_DATA_DIR holds the
 # certificates, provisioned tools and the CLI's admin channel.
+# The MYDIA_ names are deprecated but stay here: DATA_DIR would beat the
+# MYDIA_DATA_DIR of someone who chose another folder before the rename.
 # A new image updates the server, never the server itself.
 ENV HOME=/app \
     MYDIA_SELF_UPDATE=false \

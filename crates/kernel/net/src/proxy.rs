@@ -1,9 +1,9 @@
 //! The effective outbound proxy and its egress categories
 //! (`Mydia.Net.Proxy.effective/2` and `route/3`).
 //!
-//! The URL is the layered `proxy.url` (`MYDIA_PROXY_URL`), else the first
+//! The URL is the layered `proxy.url` (`PROXY_URL`), else the first
 //! of `HTTPS_PROXY`, `https_proxy`, `HTTP_PROXY`, `http_proxy`; the bypass
-//! list is `proxy.bypass` (`MYDIA_PROXY_BYPASS`), else `NO_PROXY` /
+//! list is `proxy.bypass` (`PROXY_BYPASS`), else `NO_PROXY` /
 //! `no_proxy`. `proxy.indexers`, `proxy.metadata` and `proxy.other` (default
 //! on) switch each egress category off. `proxy.target = vpn` names the
 //! built-in VPN's loopback HTTP proxy: requests go through gluetun while the
@@ -21,18 +21,18 @@ use crate::bypass::{self, Entry};
 use crate::{client, vpn};
 
 const URL: SettingDef = SettingDef::new("proxy.url", "proxy", "proxy.url", SettingKind::String)
-    .env(&["MYDIA_PROXY_URL"])
+    .env(&["PROXY_URL"])
     .validate_with(validate_url);
 const BYPASS: SettingDef =
     SettingDef::new("proxy.bypass", "proxy", "proxy.bypass", SettingKind::String)
-        .env(&["MYDIA_PROXY_BYPASS"]);
+        .env(&["PROXY_BYPASS"]);
 const TARGET: SettingDef = SettingDef::new(
     "proxy.target",
     "proxy",
     "proxy.target",
     SettingKind::Select(&["url", "vpn"]),
 )
-.env(&["MYDIA_PROXY_TARGET"])
+.env(&["PROXY_TARGET"])
 .default("url");
 const INDEXERS: SettingDef = SettingDef::new(
     "proxy.indexers",
@@ -40,7 +40,7 @@ const INDEXERS: SettingDef = SettingDef::new(
     "proxy.indexers",
     SettingKind::Bool,
 )
-.env(&["MYDIA_PROXY_INDEXERS"])
+.env(&["PROXY_INDEXERS"])
 .default("true");
 const METADATA: SettingDef = SettingDef::new(
     "proxy.metadata",
@@ -48,10 +48,10 @@ const METADATA: SettingDef = SettingDef::new(
     "proxy.metadata",
     SettingKind::Bool,
 )
-.env(&["MYDIA_PROXY_METADATA"])
+.env(&["PROXY_METADATA"])
 .default("true");
 const OTHER: SettingDef = SettingDef::new("proxy.other", "proxy", "proxy.other", SettingKind::Bool)
-    .env(&["MYDIA_PROXY_OTHER"])
+    .env(&["PROXY_OTHER"])
     .default("true");
 
 const URL_VARS: &[&str] = &["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"];

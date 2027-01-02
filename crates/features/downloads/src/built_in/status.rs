@@ -94,13 +94,13 @@ impl Warning {
         match self {
             Self::ReservedNameTaken => "Another download client is named \"Built-in\", a name reserved for the built-in torrent client, so the built-in client was not enabled. Rename that client (Admin, Download Clients, or its DOWNLOAD_CLIENT_<N>_NAME), then save the built-in client's settings again.".to_owned(),
             Self::TunneledLowPort { port, api_port } => format!("With torrents going through the VPN, the built-in client's ports must be 1024 or higher (listen port {port}, API port {api_port}), so it was not started. Change any port below 1024, or stop sending torrents through the VPN."),
-            Self::InvalidEnabled(value) => format!("MYDIA_TORRENT_ENABLED is {value:?}, which is neither true nor false. Ignoring it and deciding automatically."),
-            Self::InvalidPort(value) => format!("MYDIA_TORRENT_PORT is {value:?}, not a port number. Using 51413."),
-            Self::InvalidApiPort(value) => format!("MYDIA_TORRENT_API_PORT is {value:?}, not a port number. Using 3030."),
-            Self::InvalidMinFreeSpace(value) => format!("MYDIA_TORRENT_MIN_FREE_SPACE_GB is {value:?}, not a whole number of gigabytes. Using the saved setting or 5."),
-            Self::InvalidPriority(value) => format!("MYDIA_TORRENT_PRIORITY is {value:?}, not a whole number of 1 or more. Using the saved setting or 10."),
-            Self::InvalidDownloadLimit(value) => rate_limit("MYDIA_TORRENT_DOWNLOAD_LIMIT", value),
-            Self::InvalidUploadLimit(value) => rate_limit("MYDIA_TORRENT_UPLOAD_LIMIT", value),
+            Self::InvalidEnabled(value) => format!("TORRENT_ENABLED is {value:?}, which is neither true nor false. Ignoring it and deciding automatically."),
+            Self::InvalidPort(value) => format!("TORRENT_PORT is {value:?}, not a port number. Using 51413."),
+            Self::InvalidApiPort(value) => format!("TORRENT_API_PORT is {value:?}, not a port number. Using 3030."),
+            Self::InvalidMinFreeSpace(value) => format!("TORRENT_MIN_FREE_SPACE_GB is {value:?}, not a whole number of gigabytes. Using the saved setting or 5."),
+            Self::InvalidPriority(value) => format!("TORRENT_PRIORITY is {value:?}, not a whole number of 1 or more. Using the saved setting or 10."),
+            Self::InvalidDownloadLimit(value) => rate_limit("TORRENT_DOWNLOAD_LIMIT", value),
+            Self::InvalidUploadLimit(value) => rate_limit("TORRENT_UPLOAD_LIMIT", value),
             Self::StartFailed(reason) => format!("The built-in torrent client failed to start ({reason}). Mydia retries automatically; saving its settings again retries at once."),
         }
     }

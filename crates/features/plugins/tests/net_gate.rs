@@ -66,7 +66,7 @@ async fn plugin_request_uses_the_other_egress_category_proxy() {
     let proxy_port = serve(Router::new().fallback(any(proxy))).await;
     let db = TestDb::migrated(Backend::Sqlite).await;
     let proxy_url = format!("http://127.0.0.1:{proxy_port}");
-    let cfg = config(&db, &[("MYDIA_PROXY_URL", &proxy_url)]).await;
+    let cfg = config(&db, &[("PROXY_URL", &proxy_url)]).await;
     let opts = GateOptions {
         allowed_hosts: vec!["8.8.8.8".to_owned()],
         slug: Some("test-plugin".to_owned()),
@@ -115,10 +115,7 @@ async fn plugin_request_refuses_when_the_vpn_proxy_is_down() {
     let db = TestDb::migrated(Backend::Sqlite).await;
     let cfg = config(
         &db,
-        &[
-            ("MYDIA_PROXY_TARGET", "vpn"),
-            ("MYDIA_VPN_SERVICE_PROVIDER", "mullvad"),
-        ],
+        &[("PROXY_TARGET", "vpn"), ("VPN_SERVICE_PROVIDER", "mullvad")],
     )
     .await;
     vpn::reset();

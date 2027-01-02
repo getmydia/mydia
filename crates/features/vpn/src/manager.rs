@@ -474,10 +474,7 @@ mod tests {
         std::fs::write(&yaml, "vpn:\n  openvpn_password: \"line1\\nINJECT=1\"\n").unwrap();
         let opts = LoadOptions {
             config_file: yaml,
-            env: HashMap::from([(
-                "MYDIA_VPN_SERVICE_PROVIDER".to_owned(),
-                "mullvad".to_owned(),
-            )]),
+            env: HashMap::from([("VPN_SERVICE_PROVIDER".to_owned(), "mullvad".to_owned())]),
         };
         let cfg = load(&opts, db.db()).await.unwrap();
         let cfg_handle = ConfigHandle::new(cfg, opts);

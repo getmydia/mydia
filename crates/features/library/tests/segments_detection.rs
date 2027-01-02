@@ -625,7 +625,7 @@ async fn fingerprint_uses_the_configured_fpcalc_path_before_path() {
     let opts = LoadOptions {
         config_file: dir.path().join("missing-config.yml"),
         env: HashMap::from([
-            ("MYDIA_DATA_DIR".to_owned(), data_dir.clone()),
+            ("DATA_DIR".to_owned(), data_dir.clone()),
             ("FPCALC_PATH".to_owned(), stub.display().to_string()),
         ]),
     };
@@ -682,7 +682,7 @@ async fn fingerprint_uses_the_configured_fpcalc_path_before_path() {
     .await;
     let opts = LoadOptions {
         config_file: dir.path().join("missing-config.yml"),
-        env: HashMap::from([("MYDIA_DATA_DIR".to_owned(), data_dir)]),
+        env: HashMap::from([("DATA_DIR".to_owned(), data_dir)]),
     };
     let config = load(&opts, db.db()).await.unwrap();
     let lookup = mydia_system::lookup_from_config(&config);

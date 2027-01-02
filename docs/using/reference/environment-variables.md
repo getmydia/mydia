@@ -40,8 +40,8 @@ Before 1.0 these were `SECRET_KEY_BASE` and `GUARDIAN_SECRET_KEY`. See
 | `PGID` | Group ID for file permissions | `1000` |
 | `TZ` | Time zone for the container and the default display zone of the web UI, as an IANA name (e.g., `Europe/Rome`). Each user can override it under Profile, Appearance, Date & time. | `UTC` |
 | `DATABASE_PATH` | Path to SQLite database file | `/config/mydia.db` |
-| `MYDIA_CONFIG_FILE` | Path to the [YAML configuration file](configuration.md#3-yaml-configuration-file) | `/config/config.yml` |
-| `MYDIA_DATA_DIR` | Folder for Mydia's own state: certificates, the P2P keypair, downloaded media tools. Outside a container it is `priv/data` on Linux, `~/Library/Application Support/mydia` on macOS and `%ProgramData%\mydia` on Windows | `/config` |
+| `CONFIG_FILE` | Path to the [YAML configuration file](configuration.md#3-yaml-configuration-file) | `/config/config.yml` |
+| `DATA_DIR` | Folder for Mydia's own state: certificates, the P2P keypair, downloaded media tools. Outside a container it is `priv/data` on Linux, `~/Library/Application Support/mydia` on macOS and `%ProgramData%\mydia` on Windows | `/config` |
 
 ## Server Configuration
 
@@ -52,8 +52,8 @@ Before 1.0 these were `SECRET_KEY_BASE` and `GUARDIAN_SECRET_KEY`. See
 | `HTTPS_PORT` | HTTPS server port | `4443` |
 | `ACME_DOMAIN` | Domain name to get a trusted HTTPS certificate for, from Let's Encrypt. Public port 443 has to reach `HTTPS_PORT`. Setting it accepts the certificate authority's terms. See [HTTPS With Your Own Domain](../how-to/https-certificate.md) | (unset) |
 | `ACME_DIRECTORY_URL` | Another ACME certificate authority, or Let's Encrypt's staging service | Let's Encrypt |
-| `MYDIA_TAILSCALE_ENABLED` | Experimental: connect the server to your Tailscale network, to open the web interface from anywhere. The same as **Connect Tailscale** under **Admin › System › Settings**, which also shows the link to approve the server. See [Use Mydia Over Tailscale](../how-to/tailscale.md#connect-mydia-itself-experimental) | `false` |
-| `MYDIA_TAILSCALE_CONTROL_URL` | Another control server for that connection, such as Headscale | Tailscale's |
+| `TAILSCALE_ENABLED` | Experimental: connect the server to your Tailscale network, to open the web interface from anywhere. The same as **Connect Tailscale** under **Admin › System › Settings**, which also shows the link to approve the server. See [Use Mydia Over Tailscale](../how-to/tailscale.md#connect-mydia-itself-experimental) | `false` |
+| `TAILSCALE_CONTROL_URL` | Another control server for that connection, such as Headscale | Tailscale's |
 | `LISTEN_ADDRESS` | Address the HTTP and HTTPS servers listen on: `0.0.0.0` (every IPv4 address), `::` (IPv6 and IPv4) or one IPv4 address, such as `127.0.0.1`. Mydia refuses to start on anything else | `0.0.0.0` |
 | `URL_SCHEME` | `http` or `https`: how browsers reach Mydia. `https` marks the session cookie `Secure`, so browsers then only send it over https. Leave it at `http` if you ever open Mydia over plain http | `http` |
 
@@ -180,32 +180,32 @@ blank value counts as unset.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `MYDIA_TORRENT_ENABLED` | auto | `true` or `false` (also `1`/`0`, `yes`/`no`, `on`/`off`, in any case) overrides the auto-enable rule and the UI. `true` turns it on even without `rqbit` on the `PATH`. `false` turns it off and clears the record that keeps a new install's client on. Any other value is ignored with a warning in the admin UI. |
-| `MYDIA_TORRENT_DOWNLOAD_PATH` | `/media/downloads` | Where the built-in client writes downloads. Must be writable by the Mydia user. Up to 1.0.0 the default was `/data/downloads`. |
-| `MYDIA_TORRENT_STATE_PATH` | `/config/rqbit` | Where the built-in client keeps its torrent state. Must be writable by the Mydia user. |
-| `MYDIA_TORRENT_PORT` | `51413` | Peer listening port. With the VPN, forward this port at your provider or let it forward one (see below). A port you forward by hand at the provider must also be opened in the VPN's firewall: set `MYDIA_VPN_FIREWALL_VPN_INPUT_PORTS` to it (a comma-separated list of ports; any other value is ignored). |
-| `MYDIA_TORRENT_API_PORT` | `3030` | Port of the built-in client's HTTP API on `127.0.0.1`. Change it when something else on the host uses 3030. |
-| `MYDIA_TORRENT_MIN_FREE_SPACE_GB` | `5` | Free space, in GB, the built-in client keeps on the download volume. Grabs that would leave less are refused and downloads pause below it. `0` turns this off. |
-| `MYDIA_TORRENT_PRIORITY` | `10` | The built-in client's priority among the download clients. Grabs go to the enabled client with the lowest number, and the built-in client wins a tie, so `1` makes it the default. |
-| `MYDIA_TORRENT_SEED_RATIO` | unset | Seed each torrent until it reaches this share ratio (0 or more). Combined with the seed time, whichever comes first counts. A tracker's own minimum has to be met as well. |
-| `MYDIA_TORRENT_SEED_TIME` | unset | Seed each torrent for at least this many minutes. |
-| `MYDIA_TORRENT_SEED_GOAL_ACTION` | `pause` | `remove` turns on [Remove After Import](download-clients.md#how-it-behaves): imported torrents, including ones already in the client, are removed with their files once past the limit, or right away without one (torrents imported before 1.0 then stay). `pause` pauses torrents at the limit. |
-| `MYDIA_TORRENT_DOWNLOAD_LIMIT` | unlimited | Maximum download speed in KiB/s, a whole number from 16 to 4194303 (rqbit cannot move a 16 KiB block under a lower limit). Any other value is ignored with a warning in the admin UI. |
-| `MYDIA_TORRENT_UPLOAD_LIMIT` | unlimited | Maximum upload speed in KiB/s, a whole number from 16 to 4194303 (rqbit cannot move a 16 KiB block under a lower limit). Any other value is ignored with a warning in the admin UI. |
-| `MYDIA_TORRENT_THROUGH_VPN` | `true` | With the VPN up, `true` sends the built-in client's traffic through it. `false` keeps torrents on the direct connection while the VPN stays up for the proxy target below. |
-| `MYDIA_VPN_SERVICE_PROVIDER` | unset | Sets the provider, for example `protonvpn` or `pia`, and turns the experimental VPN on. It reaches gluetun as `VPN_SERVICE_PROVIDER`. |
-| `MYDIA_VPN_VPN_TYPE` | provider's first type | `openvpn` or `wireguard`. |
-| `MYDIA_VPN_OPENVPN_USER`, `MYDIA_VPN_OPENVPN_PASSWORD` | unset | OpenVPN login. |
-| `MYDIA_VPN_WIREGUARD_PRIVATE_KEY`, `MYDIA_VPN_WIREGUARD_ADDRESSES` | unset | WireGuard key and address. |
-| `MYDIA_VPN_SERVER_COUNTRIES`, `MYDIA_VPN_SERVER_REGIONS`, `MYDIA_VPN_SERVER_CITIES`, `MYDIA_VPN_SERVER_HOSTNAMES` | unset | Where to connect, comma-separated. |
-| `MYDIA_VPN_VPN_PORT_FORWARDING` | `off` | `on` asks the provider to forward a port. |
-| `MYDIA_VPN_*` | unset | Any other [gluetun variable](https://github.com/qdm12/gluetun-wiki) with the `MYDIA_VPN_` prefix, for settings the UI does not have (a provider's client certificate, for example). The prefix is stripped, so `MYDIA_VPN_VPN_TYPE=wireguard` reaches gluetun as `VPN_TYPE=wireguard`. The admin panel lists the names of these under "Also set from environment", never their values. |
+| `TORRENT_ENABLED` | auto | `true` or `false` (also `1`/`0`, `yes`/`no`, `on`/`off`, in any case) overrides the auto-enable rule and the UI. `true` turns it on even without `rqbit` on the `PATH`. `false` turns it off and clears the record that keeps a new install's client on. Any other value is ignored with a warning in the admin UI. |
+| `TORRENT_DOWNLOAD_PATH` | `/media/downloads` | Where the built-in client writes downloads. Must be writable by the Mydia user. Up to 1.0.0 the default was `/data/downloads`. |
+| `TORRENT_STATE_PATH` | `/config/rqbit` | Where the built-in client keeps its torrent state. Must be writable by the Mydia user. |
+| `TORRENT_PORT` | `51413` | Peer listening port. With the VPN, forward this port at your provider or let it forward one (see below). A port you forward by hand at the provider must also be opened in the VPN's firewall: set `VPN_FIREWALL_VPN_INPUT_PORTS` to it (a comma-separated list of ports; any other value is ignored). |
+| `TORRENT_API_PORT` | `3030` | Port of the built-in client's HTTP API on `127.0.0.1`. Change it when something else on the host uses 3030. |
+| `TORRENT_MIN_FREE_SPACE_GB` | `5` | Free space, in GB, the built-in client keeps on the download volume. Grabs that would leave less are refused and downloads pause below it. `0` turns this off. |
+| `TORRENT_PRIORITY` | `10` | The built-in client's priority among the download clients. Grabs go to the enabled client with the lowest number, and the built-in client wins a tie, so `1` makes it the default. |
+| `TORRENT_SEED_RATIO` | unset | Seed each torrent until it reaches this share ratio (0 or more). Combined with the seed time, whichever comes first counts. A tracker's own minimum has to be met as well. |
+| `TORRENT_SEED_TIME` | unset | Seed each torrent for at least this many minutes. |
+| `TORRENT_SEED_GOAL_ACTION` | `pause` | `remove` turns on [Remove After Import](download-clients.md#how-it-behaves): imported torrents, including ones already in the client, are removed with their files once past the limit, or right away without one (torrents imported before 1.0 then stay). `pause` pauses torrents at the limit. |
+| `TORRENT_DOWNLOAD_LIMIT` | unlimited | Maximum download speed in KiB/s, a whole number from 16 to 4194303 (rqbit cannot move a 16 KiB block under a lower limit). Any other value is ignored with a warning in the admin UI. |
+| `TORRENT_UPLOAD_LIMIT` | unlimited | Maximum upload speed in KiB/s, a whole number from 16 to 4194303 (rqbit cannot move a 16 KiB block under a lower limit). Any other value is ignored with a warning in the admin UI. |
+| `TORRENT_THROUGH_VPN` | `true` | With the VPN up, `true` sends the built-in client's traffic through it. `false` keeps torrents on the direct connection while the VPN stays up for the proxy target below. |
+| `VPN_SERVICE_PROVIDER` | unset | Sets the provider, for example `protonvpn` or `pia`, and turns the experimental VPN on. |
+| `VPN_TYPE` | provider's first type | `openvpn` or `wireguard`. |
+| `VPN_OPENVPN_USER`, `VPN_OPENVPN_PASSWORD` | unset | OpenVPN login. |
+| `VPN_WIREGUARD_PRIVATE_KEY`, `VPN_WIREGUARD_ADDRESSES` | unset | WireGuard key and address. |
+| `VPN_SERVER_COUNTRIES`, `VPN_SERVER_REGIONS`, `VPN_SERVER_CITIES`, `VPN_SERVER_HOSTNAMES` | unset | Where to connect, comma-separated. |
+| `VPN_PORT_FORWARDING` | `off` | `on` asks the provider to forward a port. |
+| `VPN_*` | unset | Any other [gluetun variable](https://github.com/qdm12/gluetun-wiki), for settings the UI does not have (a provider's client certificate, for example). Put `VPN_` in front of gluetun's name, so `OPENVPN_CERT` is `VPN_OPENVPN_CERT`. Names that already start with `VPN_` stay as they are. The admin panel lists the names of these under "Also set from environment", never their values. |
 
 The VPN is **experimental**. It runs gluetun in a network namespace of its own
-that tunnels the built-in client (unless `MYDIA_TORRENT_THROUGH_VPN=false`) and, if you choose
+that tunnels the built-in client (unless `TORRENT_THROUGH_VPN=false`) and, if you choose
 it as the proxy target, selected outbound requests. The rest of Mydia keeps its
 normal network. The VPN has its own section in Admin, Settings (the **VPN**
-row) and needs no built-in client. The `MYDIA_VPN_*` variables are unchanged. If the VPN is
+row) and needs no built-in client. If the VPN is
 configured and not verified, the engine stays stopped rather than download
 outside the tunnel. Provider settings are in gluetun's wiki, under
 [Providers](https://github.com/qdm12/gluetun-wiki/tree/main/setup/providers).
@@ -236,7 +236,7 @@ usable, because nothing inside it can resolve names, and
 on port 53.
 
 The VPN listens on two loopback ports that Mydia reaches from outside its
-namespace, plus the built-in client's API port (`MYDIA_TORRENT_API_PORT`,
+namespace, plus the built-in client's API port (`TORRENT_API_PORT`,
 3030) while torrents go through the VPN. Under `network_mode: host` these are
 the host's loopback ports, so they must be free there. The defaults were
 chosen to stay clear of common host services; set them only if something else
@@ -244,13 +244,13 @@ already uses them:
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `MYDIA_VPN_CONTROL_PORT` | `47800` | Port of gluetun's control server. |
-| `MYDIA_VPN_PROXY_PORT` | `47801` | Port of gluetun's HTTP proxy, used by the proxy target. |
+| `VPN_CONTROL_PORT` | `47800` | Port of gluetun's control server. |
+| `VPN_PROXY_PORT` | `47801` | Port of gluetun's HTTP proxy, used by the proxy target. |
 
 Mydia manages gluetun's control server, DNS, HTTP proxy and firewall settings
-itself. Setting them with the `MYDIA_VPN_` prefix (including any
-`MYDIA_VPN_FIREWALL*` or `MYDIA_VPN_HTTPPROXY*` variable, except
-`MYDIA_VPN_FIREWALL_VPN_INPUT_PORTS`) is ignored and shown as a warning in the
+itself. Setting them with the `VPN_` prefix (including any
+`VPN_FIREWALL*` or `VPN_HTTPPROXY*` variable, except
+`VPN_FIREWALL_VPN_INPUT_PORTS`) is ignored and shown as a warning in the
 admin UI. The HTTP proxy only accepts the credentials
 Mydia generates at each start, so nothing else on the host can use it. The VPN
 runs whether or not the built-in torrent client is enabled.
@@ -258,12 +258,12 @@ Mydia also limits gluetun's control server to the three read-only calls it
 needs, so nothing in the Mydia process can change the VPN's settings through
 it.
 
-The tunnel interface defaults to `wg0` when `MYDIA_VPN_VPN_TYPE` is
+The tunnel interface defaults to `wg0` when `VPN_TYPE` is
 `wireguard` and `tun0` otherwise, as gluetun names them;
-`MYDIA_VPN_VPN_INTERFACE` overrides both.
+`VPN_INTERFACE` overrides both.
 
 Values reach gluetun unchanged, spaces included, so
-`MYDIA_VPN_SERVER_CITIES=New York` works. A provider that is only whitespace
+`VPN_SERVER_CITIES=New York` works. A provider that is only whitespace
 counts as unset and leaves the VPN off.
 
 ## Download Clients
@@ -679,19 +679,19 @@ Send Mydia's outbound internet requests (indexers, metadata, torrent file fetche
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `MYDIA_PROXY_URL` | Proxy address, such as `http://proxy.lan:3128` or `http://user:pass@proxy.lan:3128`. Only `http://` and `https://` proxies are supported, not SOCKS. | - |
-| `MYDIA_PROXY_BYPASS` | Comma-separated hosts that always connect directly, such as `nas.local,.example.com,192.168.50.0/24` | - |
-| `MYDIA_PROXY_TARGET` | Where proxied requests go: `url` (the proxy above) or `vpn` (Mydia's built-in VPN). See [Send indexer traffic through the VPN](configuration.md#send-indexer-traffic-through-the-vpn). | `url` |
-| `MYDIA_PROXY_INDEXERS` | `true` or `false`: send indexer requests (searches, definition sync, `.torrent` and NZB fetches, FlareSolverr) through the target. | `true` |
-| `MYDIA_PROXY_METADATA` | `true` or `false`: send metadata, image and subtitle requests through the target. | `true` |
-| `MYDIA_PROXY_OTHER` | `true` or `false`: send all other outbound requests through the target. | `true` |
+| `PROXY_URL` | Proxy address, such as `http://proxy.lan:3128` or `http://user:pass@proxy.lan:3128`. Only `http://` and `https://` proxies are supported, not SOCKS. | - |
+| `PROXY_BYPASS` | Comma-separated hosts that always connect directly, such as `nas.local,.example.com,192.168.50.0/24` | - |
+| `PROXY_TARGET` | Where proxied requests go: `url` (the proxy above) or `vpn` (Mydia's built-in VPN). See [Send indexer traffic through the VPN](configuration.md#send-indexer-traffic-through-the-vpn). | `url` |
+| `PROXY_INDEXERS` | `true` or `false`: send indexer requests (searches, definition sync, `.torrent` and NZB fetches, FlareSolverr) through the target. | `true` |
+| `PROXY_METADATA` | `true` or `false`: send metadata, image and subtitle requests through the target. | `true` |
+| `PROXY_OTHER` | `true` or `false`: send all other outbound requests through the target. | `true` |
 
-The standard proxy URL variables are used only when no proxy URL is set anywhere in Mydia: not in the YAML config, not under **Admin > System > Settings**, and not in `MYDIA_PROXY_URL`. Mydia then uses the first one that is set: `HTTPS_PROXY`, `https_proxy`, `HTTP_PROXY`, `http_proxy`. The bypass list is resolved separately: when no bypass list is set in Mydia, it falls back to `NO_PROXY`, then `no_proxy`, whichever proxy URL is in use. Among Mydia's own settings, the `MYDIA_` variables win over **Admin > System > Settings**, which wins over the YAML config.
+The standard proxy URL variables are used only when no proxy URL is set anywhere in Mydia: not in the YAML config, not under **Admin > System > Settings**, and not in `PROXY_URL`. Mydia then uses the first one that is set: `HTTPS_PROXY`, `https_proxy`, `HTTP_PROXY`, `http_proxy`. The bypass list is resolved separately: when no bypass list is set in Mydia, it falls back to `NO_PROXY`, then `no_proxy`, whichever proxy URL is in use. Among Mydia's own settings, the `MYDIA_` variables win over **Admin > System > Settings**, which wins over the YAML config.
 
-An unusable `MYDIA_PROXY_URL` is rejected with an error at startup, unless the built-in VPN is the proxy, which leaves the URL unused. An unusable `HTTPS_PROXY` or `HTTP_PROXY` (a SOCKS URL, say) is ignored with a logged warning, requests go direct, and the settings page shows why.
+An unusable `PROXY_URL` is rejected with an error at startup, unless the built-in VPN is the proxy, which leaves the URL unused. An unusable `HTTPS_PROXY` or `HTTP_PROXY` (a SOCKS URL, say) is ignored with a logged warning, requests go direct, and the settings page shows why.
 
 !!! warning "Upgrading"
-    If your container already sets `HTTPS_PROXY` or `HTTP_PROXY`, Mydia starts using it after you upgrade. Add the hosts that should stay direct to `NO_PROXY` or `MYDIA_PROXY_BYPASS` first.
+    If your container already sets `HTTPS_PROXY` or `HTTP_PROXY`, Mydia starts using it after you upgrade. Add the hosts that should stay direct to `NO_PROXY` or `PROXY_BYPASS` first.
 
 ## FlareSolverr
 
@@ -713,7 +713,7 @@ These pace the daily upgrade sweep instance-wide. Which items it considers is se
 |----------|-------------|---------|
 | `UPGRADE_SWEEP_ENABLED` | Master switch for the daily upgrade sweep. `false` stops all automatic upgrades without editing any profile | `true` |
 | `UPGRADE_SWEEP_BATCH_SIZE` | Maximum indexer searches one sweep run may cost. Counts searches, not items: a season pack covers a whole season for one | `50` |
-| `MYDIA_TRASH_DIR` | Where replaced and deleted files are moved. Must be outside every library path. Unset trashes into `.mydia-trash` beside each library | Beside each library |
+| `TRASH_DIR` | Where replaced and deleted files are moved. Must be outside every library path. Unset trashes into `.mydia-trash` beside each library | Beside each library |
 
 See [Automatic Quality Upgrades](../how-to/automatic-quality-upgrades.md) for what these cost you in disk.
 
@@ -734,12 +734,11 @@ incompatible 4K file would otherwise ask of it. Also settable under **Admin > Sy
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `LOG_LEVEL` | Log level (debug, info, warning, error) | `info` |
-| `MYDIA_DEBUG` | `true` turns on debug logging | `false` |
 | `CRASH_REPORTING_ENABLED` | Share crash reports with the developers. A choice made under **Admin > System > Settings** wins over the variable | `false` |
-| `MYDIA_METRICS_ENABLED` | Serves Prometheus metrics at `/metrics`: memory, request latency, background jobs, library size, downloads, active streams and indexer searches. The endpoint has no authentication, so keep it off your public reverse proxy, including the HTTPS player port when the player is enabled. Accepts `true`, `1`, `yes`, `on`. See [Monitoring with Prometheus](../how-to/monitoring-with-prometheus.md) | `false` |
-| `MYDIA_GENERATED_DIR` | Folder for the files Mydia generates: covers, preview thumbnails, uploaded posters and avatars | `/data/generated`; outside a container, `generated` in the data directory |
+| `METRICS_ENABLED` | Serves Prometheus metrics at `/metrics`: memory, request latency, background jobs, library size, downloads, active streams and indexer searches. The endpoint has no authentication, so keep it off your public reverse proxy, including the HTTPS player port when the player is enabled. Accepts `true`, `1`, `yes`, `on`. See [Monitoring with Prometheus](../how-to/monitoring-with-prometheus.md) | `false` |
+| `GENERATED_DIR` | Folder for the files Mydia generates: covers, preview thumbnails, uploaded posters and avatars | `/data/generated`; outside a container, `generated` in the data directory |
 | `SKIP_BACKUPS` | Skip the automatic database snapshot Mydia takes before applying pending migrations. SQLite only, since PostgreSQL has no automatic backup to skip. Accepts `true`, `1`, `yes`, `on` | `false` |
-| `MYDIA_TOOLS_AUTO_PROVISION` | Download FFmpeg, FFprobe and fpcalc when they are missing. The Docker image already has them | `true` |
+| `TOOLS_AUTO_PROVISION` | Download FFmpeg, FFprobe and fpcalc when they are missing. The Docker image already has them | `true` |
 | `FFMPEG_PATH`, `FFPROBE_PATH`, `FPCALC_PATH` | Use this executable instead of the one Mydia finds | - |
 | `JOBS_POLL_INTERVAL` | How often due background jobs are picked up, in milliseconds | `1000` |
 | `JOBS_MAX_AGE_DAYS` | Days finished background jobs are kept | `7` |
@@ -750,8 +749,8 @@ See [Configuration](configuration.md#configuration-precedence) for how these var
 
 ## Deprecated Names
 
-Some variables were named after parts of the server that Mydia used before 1.0.
-They have new names. The old ones are deprecated, but they keep working and there
+Some variables were named after parts of the server that Mydia used before 1.0, and
+others started with `MYDIA_`. They have new names. The old ones are deprecated, but they keep working and there
 is no plan to remove them, so an existing setup needs no change.
 
 !!! warning "Check for a `SECRET_KEY` or `JWT_SECRET_KEY` you already set"
@@ -761,6 +760,10 @@ is no plan to remove them, so an existing setup needs no change.
     `JWT_SECRET_KEY` signs everyone out. Remove it, or give it the value of the old
     variable, before you upgrade.
 
+    The same goes for the names that lost their `MYDIA_` prefix. Check above all for a
+    `VPN_SERVICE_PROVIDER` that was meant for a separate gluetun container: it now
+    turns on Mydia's built-in VPN.
+
 | Deprecated | Use instead |
 |------------|-------------|
 | `SECRET_KEY_BASE` | `SECRET_KEY` |
@@ -769,11 +772,15 @@ is no plan to remove them, so an existing setup needs no change.
 | `PHX_IP` | `LISTEN_ADDRESS` |
 | `OBAN_POLL_INTERVAL` | `JOBS_POLL_INTERVAL` |
 | `OBAN_MAX_AGE_DAYS` | `JOBS_MAX_AGE_DAYS` |
+| `MYDIA_DEBUG=true` | `LOG_LEVEL=debug` |
+| `MYDIA_VPN_VPN_TYPE`, `MYDIA_VPN_VPN_INTERFACE`, `MYDIA_VPN_VPN_PORT_FORWARDING` | `VPN_TYPE`, `VPN_INTERFACE`, `VPN_PORT_FORWARDING` |
+| Any other variable on this page with `MYDIA_` in front, such as `MYDIA_TORRENT_PORT` | The same name without `MYDIA_`, such as `TORRENT_PORT` |
 
 To switch, rename the variable and keep its value: with the same secrets, sign-ins
 and authenticator codes carry on working. When both names are set, the new one
 wins unless it is empty. Mydia lists the deprecated names it is using in the log when it starts.
 
-Mydia 0.21 and earlier, and 1.0.0-beta.1, read only the old names, apart from
+Mydia 1.0.1 and earlier read only the names that start with `MYDIA_`. Mydia 0.21 and
+earlier, and 1.0.0-beta.1, read only the old names of the others too, apart from
 `URL_HOST`. Keep the old names for as long as you might go back to one of those
 versions.

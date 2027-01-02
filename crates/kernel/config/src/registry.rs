@@ -420,6 +420,7 @@ impl Config {
         };
         for var in env {
             if let Some(raw) = layers.env.get(*var).filter(|v| !v.is_empty()) {
+                let var = self.env_name_in_use(var);
                 return found(raw_json(kind, raw), Source::Env, Some(var));
             }
         }

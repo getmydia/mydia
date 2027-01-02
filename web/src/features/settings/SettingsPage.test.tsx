@@ -125,7 +125,7 @@ const VPN = {
       label: "AirVPN",
       types: ["openvpn", "wireguard"],
       port_forwarding: false,
-      extra_env: { wireguard: ["MYDIA_VPN_WIREGUARD_PRESHARED_KEY"] },
+      extra_env: { wireguard: ["VPN_WIREGUARD_PRESHARED_KEY"] },
     },
     {
       name: "privatevpn",
@@ -864,7 +864,7 @@ test("the_vpn_row_shows_the_live_status_and_its_leak_checks", async () => {
           },
           torrent_leak: { state: "verified", detail: null },
           proxy_leak: { state: "failed", detail: "The proxy leaks." },
-          warnings: ["MYDIA_VPN_HTTPPROXY is set by Mydia itself."],
+          warnings: ["VPN_HTTPPROXY is set by Mydia itself."],
         },
       },
     }),
@@ -876,12 +876,12 @@ test("the_vpn_row_shows_the_live_status_and_its_leak_checks", async () => {
   );
   expect(rowOf("vpn-leak-torrent").textContent).toBe("Torrent traffic: verified");
   expect(rowOf("vpn-leak-proxy").textContent).toBe("Proxy: failed. The proxy leaks.");
-  expect(rowOf("vpn-warnings").textContent).toContain("MYDIA_VPN_HTTPPROXY");
+  expect(rowOf("vpn-warnings").textContent).toContain("VPN_HTTPPROXY");
 });
 
 test("the_vpn_form_follows_the_provider_keeps_secrets_and_confirms_turning_off", async () => {
   const vpn = withFields(
-    { ...VPN, enabled: true, env_names: ["MYDIA_VPN_TZ"] },
+    { ...VPN, enabled: true, env_names: ["VPN_TZ"] },
     {
       enabled: { value: "true" },
       provider: { value: "airvpn", source: "database" },
@@ -907,8 +907,8 @@ test("the_vpn_form_follows_the_provider_keeps_secrets_and_confirms_turning_off",
   renderApp("/admin/settings");
   await screen.findByRole("heading", { name: "Built-in VPN" });
   fireEvent.click(within(rowOf("vpn-settings-row")).getByRole("button", { name: "Edit" }));
-  expect(rowOf("vpn-extra-env").textContent).toContain("MYDIA_VPN_WIREGUARD_PRESHARED_KEY");
-  expect(rowOf("vpn-env-names").textContent).toBe("MYDIA_VPN_TZ");
+  expect(rowOf("vpn-extra-env").textContent).toContain("VPN_WIREGUARD_PRESHARED_KEY");
+  expect(rowOf("vpn-env-names").textContent).toBe("VPN_TZ");
   // The saved key is not shown; Replace opens an empty field.
   expect(document.getElementById("vpn-field-wireguard_private_key")).toBeNull();
   fireEvent.click(rowOf("vpn-secret-replace-wireguard_private_key"));

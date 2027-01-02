@@ -75,7 +75,7 @@ searches meanwhile, and searches move over by themselves when the new engine is
 ready.
 
 The file is kept in a `cardigann` folder in your data directory
-(`MYDIA_DATA_DIR`, which is `/config` in the Docker image), so later starts
+(`DATA_DIR`, which is `/config` in the Docker image), so later starts
 download nothing. Keep that directory on a volume, or every new container
 downloads the engine again. A Mydia update can need a newer engine. Mydia then
 downloads that one and removes the old file.
@@ -454,7 +454,7 @@ services.
 
 ### Connection Failed Behind a Proxy
 
-If your container reaches the internet only through an HTTP proxy, set `MYDIA_PROXY_URL` (or `HTTPS_PROXY`) and Mydia sends both Cardigann engines through it. Without it, searches fail with connection errors. With a proxy other than the built-in VPN, the Prowlarr-based engine still looks up tracker names on this server before it uses the proxy, so the server needs a DNS that knows them. See [Outbound proxy](../reference/configuration.md#outbound-proxy).
+If your container reaches the internet only through an HTTP proxy, set `PROXY_URL` (or `HTTPS_PROXY`) and Mydia sends both Cardigann engines through it. Without it, searches fail with connection errors. With a proxy other than the built-in VPN, the Prowlarr-based engine still looks up tracker names on this server before it uses the proxy, so the server needs a DNS that knows them. See [Outbound proxy](../reference/configuration.md#outbound-proxy).
 
 ### Authentication Errors
 
@@ -484,7 +484,7 @@ If your internet provider blocks an indexer site, you can reach it through a VPN
 
 1. In **Admin > System > Settings**, edit the **Built-in VPN** row, turn on **Use the VPN**, enter your provider and credentials, and save. It does not need the built-in torrent client.
 2. Edit the **Outbound proxy** row and set **Send requests through** to **Built-in VPN**, which is offered once the VPN is saved. Leave **Indexers** on; turn off **Metadata** and **Other** if you only want indexer traffic tunneled. Save.
-3. If torrents should not use the VPN, turn off **Route torrent traffic through the VPN** in the built-in client's settings under **Admin > Configuration > Clients** (`MYDIA_TORRENT_THROUGH_VPN=false`).
+3. If torrents should not use the VPN, turn off **Route torrent traffic through the VPN** in the built-in client's settings under **Admin > Configuration > Clients** (`TORRENT_THROUGH_VPN=false`).
 4. Wait for the VPN to show as running, and search again.
 
 If the VPN drops, indexer searches fail with the reason instead of going out directly. A LAN indexer with a dotted name needs an entry in the proxy bypass list.

@@ -811,7 +811,7 @@ mod tests {
         let relative = LoadOptions {
             config_file: PathBuf::from("config/config.yml"),
             env: std::collections::HashMap::from([(
-                "MYDIA_DATA_DIR".to_owned(),
+                "DATA_DIR".to_owned(),
                 "relative/data-root".to_owned(),
             )]),
         };
@@ -826,7 +826,7 @@ mod tests {
         let opts = LoadOptions {
             config_file: dir.path().join("config.yml"),
             env: std::collections::HashMap::from([(
-                "MYDIA_DATA_DIR".to_owned(),
+                "DATA_DIR".to_owned(),
                 missing.display().to_string(),
             )]),
         };

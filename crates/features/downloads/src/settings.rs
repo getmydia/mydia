@@ -68,7 +68,7 @@ pub const BUILT_IN_ENABLED: SettingDef = SettingDef::new(
     "Run the built-in client",
     SettingKind::Bool,
 )
-.env(&["MYDIA_TORRENT_ENABLED"]);
+.env(&["TORRENT_ENABLED"]);
 
 pub const BUILT_IN_DOWNLOAD_PATH: SettingDef = SettingDef::new(
     "built_in_torrent.download_path",
@@ -76,7 +76,7 @@ pub const BUILT_IN_DOWNLOAD_PATH: SettingDef = SettingDef::new(
     "Download path",
     SettingKind::String,
 )
-.env(&["MYDIA_TORRENT_DOWNLOAD_PATH"])
+.env(&["TORRENT_DOWNLOAD_PATH"])
 .default("/media/downloads");
 
 pub const BUILT_IN_STATE_PATH: SettingDef = SettingDef::new(
@@ -85,7 +85,7 @@ pub const BUILT_IN_STATE_PATH: SettingDef = SettingDef::new(
     "State path",
     SettingKind::String,
 )
-.env(&["MYDIA_TORRENT_STATE_PATH"])
+.env(&["TORRENT_STATE_PATH"])
 .default("/config/rqbit");
 
 pub const BUILT_IN_LISTEN_PORT: SettingDef = SettingDef::new(
@@ -94,7 +94,7 @@ pub const BUILT_IN_LISTEN_PORT: SettingDef = SettingDef::new(
     "Listen port",
     SettingKind::Int,
 )
-.env(&["MYDIA_TORRENT_PORT"])
+.env(&["TORRENT_PORT"])
 .default("51413")
 .validate_with(built_in_rule);
 
@@ -104,7 +104,7 @@ pub const BUILT_IN_API_PORT: SettingDef = SettingDef::new(
     "API port",
     SettingKind::Int,
 )
-.env(&["MYDIA_TORRENT_API_PORT"])
+.env(&["TORRENT_API_PORT"])
 .default("3030")
 .validate_with(built_in_rule);
 
@@ -114,7 +114,7 @@ pub const BUILT_IN_MIN_FREE_SPACE_GB: SettingDef = SettingDef::new(
     "Keep free (GB)",
     SettingKind::Int,
 )
-.env(&["MYDIA_TORRENT_MIN_FREE_SPACE_GB"])
+.env(&["TORRENT_MIN_FREE_SPACE_GB"])
 .default("5")
 .validate_with(built_in_rule);
 
@@ -124,7 +124,7 @@ pub const BUILT_IN_PRIORITY: SettingDef = SettingDef::new(
     "Priority",
     SettingKind::Int,
 )
-.env(&["MYDIA_TORRENT_PRIORITY"])
+.env(&["TORRENT_PRIORITY"])
 .default("10")
 .validate_with(built_in_rule);
 
@@ -134,7 +134,7 @@ pub const BUILT_IN_DOWNLOAD_LIMIT_KIB: SettingDef = SettingDef::new(
     "Download limit (KiB/s)",
     SettingKind::Int,
 )
-.env(&["MYDIA_TORRENT_DOWNLOAD_LIMIT"])
+.env(&["TORRENT_DOWNLOAD_LIMIT"])
 .placeholder("Unlimited")
 .validate_with(built_in_rule);
 
@@ -144,7 +144,7 @@ pub const BUILT_IN_UPLOAD_LIMIT_KIB: SettingDef = SettingDef::new(
     "Upload limit (KiB/s)",
     SettingKind::Int,
 )
-.env(&["MYDIA_TORRENT_UPLOAD_LIMIT"])
+.env(&["TORRENT_UPLOAD_LIMIT"])
 .placeholder("Unlimited")
 .validate_with(built_in_rule);
 
@@ -154,7 +154,7 @@ pub const BUILT_IN_THROUGH_VPN: SettingDef = SettingDef::new(
     "Route torrent traffic through the VPN",
     SettingKind::Bool,
 )
-.env(&["MYDIA_TORRENT_THROUGH_VPN"])
+.env(&["TORRENT_THROUGH_VPN"])
 .default("true");
 
 pub const BUILT_IN_SEED_RATIO: SettingDef = SettingDef::new(
@@ -163,7 +163,7 @@ pub const BUILT_IN_SEED_RATIO: SettingDef = SettingDef::new(
     "Seed ratio",
     SettingKind::String,
 )
-.env(&["MYDIA_TORRENT_SEED_RATIO"])
+.env(&["TORRENT_SEED_RATIO"])
 .placeholder("No limit")
 .validate_with(built_in_rule);
 
@@ -173,7 +173,7 @@ pub const BUILT_IN_SEED_TIME: SettingDef = SettingDef::new(
     "Seed time (minutes)",
     SettingKind::Int,
 )
-.env(&["MYDIA_TORRENT_SEED_TIME"])
+.env(&["TORRENT_SEED_TIME"])
 .placeholder("No limit")
 .validate_with(built_in_rule);
 
@@ -183,7 +183,7 @@ pub const BUILT_IN_SEED_GOAL_ACTION: SettingDef = SettingDef::new(
     "When a target is reached",
     SettingKind::Select(SEED_GOAL_ACTIONS),
 )
-.env(&["MYDIA_TORRENT_SEED_GOAL_ACTION"])
+.env(&["TORRENT_SEED_GOAL_ACTION"])
 .default("pause");
 
 /// The range rules of `Mydia.Config.Schema.BuiltInTorrent.changeset/2`.

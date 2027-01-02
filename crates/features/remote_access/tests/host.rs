@@ -315,11 +315,10 @@ async fn existing_keypair_file_keeps_node_id() {
     assert!(host_config(&settings, vec![]).is_err());
     assert_eq!(std::fs::read(&path).unwrap(), [1u8; 31]);
 
-    // Absent: created once (under MYDIA_DATA_DIR), then kept.
+    // Absent: created once (under DATA_DIR), then kept.
     let data_dir = dir.path().join("data");
-    let settings = HostSettings::from_config(
-        &config(&db, &[("MYDIA_DATA_DIR", data_dir.to_str().unwrap())]).await,
-    );
+    let settings =
+        HostSettings::from_config(&config(&db, &[("DATA_DIR", data_dir.to_str().unwrap())]).await);
     assert_eq!(settings.keypair_path, data_dir.join("p2p_keypair.bin"));
     assert_eq!(settings.bind_port, None);
     let created = node_id(&host_config(&settings, vec![]).unwrap()).unwrap();
@@ -369,10 +368,10 @@ async fn host_keypair_default_follows_the_data_root() {
         );
     }
 
-    // The flag's environment (`--data-dir` inserts MYDIA_DATA_DIR) moves it.
+    // The flag's environment (`--data-dir` inserts DATA_DIR) moves it.
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().display().to_string();
-    let settings = HostSettings::from_config(&config(&db, &[("MYDIA_DATA_DIR", &path)]).await);
+    let settings = HostSettings::from_config(&config(&db, &[("DATA_DIR", &path)]).await);
     assert_eq!(settings.keypair_path, dir.path().join("p2p_keypair.bin"));
 
     // P2P_KEYPAIR_PATH still wins over the data root.
@@ -381,10 +380,7 @@ async fn host_keypair_default_follows_the_data_root() {
     let settings = HostSettings::from_config(
         &config(
             &db,
-            &[
-                ("MYDIA_DATA_DIR", &path),
-                ("P2P_KEYPAIR_PATH", &explicit_text),
-            ],
+            &[("DATA_DIR", &path), ("P2P_KEYPAIR_PATH", &explicit_text)],
         )
         .await,
     );
@@ -396,7 +392,7 @@ async fn certificate_data_dir_follows_the_data_root() {
     let db = TestDb::migrated(mydia_db::Backend::Sqlite).await;
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().display().to_string();
-    let configured = config(&db, &[("MYDIA_DATA_DIR", &path)]).await;
+    let configured = config(&db, &[("DATA_DIR", &path)]).await;
     assert_eq!(
         mydia_remote_access::certificates::data_dir(&configured),
         dir.path()

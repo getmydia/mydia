@@ -399,7 +399,7 @@ async fn user_delete_sweeps_plugin_data_and_allows_the_last_admin() {
     );
 }
 
-/// `--data-dir` is a global option that sets `MYDIA_DATA_DIR` before the
+/// `--data-dir` is a global option that sets `DATA_DIR` before the
 /// configuration loads: boot creates the missing data root before connecting
 /// SQLite. On macOS and Windows the default SQLite file moves under it; on
 /// Linux the relative default stays in the working directory.
@@ -467,10 +467,10 @@ async fn plugin_install_reaches_a_running_server_without_a_restart() {
     let env: std::collections::HashMap<String, String> = [
         ("ENABLE_REMOTE_ACCESS", "false"),
         ("METADATA_RELAY_URL", "http://127.0.0.1:9"),
-        ("MYDIA_TOOLS_AUTO_PROVISION", "false"),
+        ("TOOLS_AUTO_PROVISION", "false"),
         ("ENABLE_PLAYER", "false"),
         ("DATABASE_URL", url.as_str()),
-        ("MYDIA_DATA_DIR", data_root.to_str().unwrap()),
+        ("DATA_DIR", data_root.to_str().unwrap()),
         ("PORT", "0"),
         ("PHX_IP", "127.0.0.1"),
         ("HTTPS_PORT", "0"),
@@ -748,11 +748,7 @@ fn update_refuses_when_it_is_switched_off() {
 fn update_answers_the_server_when_its_settings_are_wrong() {
     for (env, yaml, expected) in [
         (None, "server: [", "error: "),
-        (
-            Some(("MYDIA_PROXY_URL", "nonsense://proxy")),
-            "",
-            "proxy.url",
-        ),
+        (Some(("PROXY_URL", "nonsense://proxy")), "", "proxy.url"),
     ] {
         let dir = TempDir::new().unwrap();
         std::fs::write(dir.path().join("config.yml"), yaml).unwrap();
@@ -840,7 +836,7 @@ async fn a_command_upgrades_the_databases_of_old_releases() {
                 .current_dir(dir.path())
                 .env_clear()
                 .env("DATABASE_URL", db.url())
-                .env("MYDIA_DATA_DIR", dir.path())
+                .env("DATA_DIR", dir.path())
                 .args(["user", "list"])
                 .assert();
             let users = stdout(assert);
@@ -872,7 +868,7 @@ async fn a_failed_upgrade_exits_with_an_error() {
             .env("PORT", "0")
             .env("ENABLE_REMOTE_ACCESS", "false")
             .env("METADATA_RELAY_URL", "http://127.0.0.1:9")
-            .env("MYDIA_TOOLS_AUTO_PROVISION", "false")
+            .env("TOOLS_AUTO_PROVISION", "false")
             .env(
                 "GUARDIAN_SECRET_KEY",
                 "a-secret-key-that-is-at-least-32-chars",
@@ -897,7 +893,7 @@ async fn a_user_added_before_the_first_start_can_sign_in() {
         command.current_dir(dir.path()).env_clear();
         command
             .env("DATABASE_URL", db_url(&dir))
-            .env("MYDIA_DATA_DIR", &data);
+            .env("DATA_DIR", &data);
         stdout(command.args(args).assert())
     };
     run(&[
@@ -914,10 +910,10 @@ async fn a_user_added_before_the_first_start_can_sign_in() {
     let env = [
         ("ENABLE_REMOTE_ACCESS", "false".to_owned()),
         ("METADATA_RELAY_URL", "http://127.0.0.1:9".to_owned()),
-        ("MYDIA_TOOLS_AUTO_PROVISION", "false".to_owned()),
+        ("TOOLS_AUTO_PROVISION", "false".to_owned()),
         ("ENABLE_PLAYER", "false".to_owned()),
         ("DATABASE_URL", db_url(&dir)),
-        ("MYDIA_DATA_DIR", data.display().to_string()),
+        ("DATA_DIR", data.display().to_string()),
         ("PORT", "0".to_owned()),
         ("LISTEN_ADDRESS", "127.0.0.1".to_owned()),
     ];

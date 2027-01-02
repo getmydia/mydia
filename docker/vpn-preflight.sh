@@ -5,7 +5,7 @@
 # UI.
 #
 # The VPN is configured from the admin UI, which writes
-# /config/gluetun/settings/settings.env, or from MYDIA_VPN_* in the container
+# /config/gluetun/settings/settings.env, or from VPN_* in the container
 # environment, which wins. The loop polls the file every 2 seconds and starts,
 # restarts or stops the VPN to match.
 #
@@ -59,7 +59,7 @@ netns_link=$netns_dir/vpn
 # /etc/resolv.conf (vendor/gluetun/patches/0001). Nothing reads it.
 gluetun_resolv_conf=/run/mydia-vpn/resolv.conf
 # pasta's link inside the namespace. Must not match the kill switch's tunnel
-# globs (tun*, wg*, MYDIA_VPN_VPN_INTERFACE).
+# globs (tun*, wg*, VPN_INTERFACE).
 pasta_ifname=mydia0
 # Set by netns_up: the holders' pids, and the path root's tools enter the
 # namespace by (/proc/<root holder>/ns/net). Empty while there is none.
@@ -96,6 +96,40 @@ loop_only_key() {
     return 1
 }
 
+# Gluetun's name for the operator's VPN_* variable $1: without the prefix,
+# unless gluetun's own name has it (VPN_TYPE).
+gluetun_key() {
+    case $1 in
+        VPN_SERVICE_PROVIDER | VPN_TYPE | VPN_INTERFACE | VPN_ENDPOINT_IP | VPN_ENDPOINT_PORT | \
+            VPN_UP_COMMAND | VPN_DOWN_COMMAND | VPN_PORT_FORWARDING | VPN_PORT_FORWARDING_*)
+            printf '%s' "$1"
+            ;;
+        *) printf '%s' "${1#VPN_}" ;;
+    esac
+}
+
+# Exports every MYDIA_VPN_* variable, the deprecated names, under its current
+# one, which wins when it is not blank: VPN_FOO for MYDIA_VPN_FOO, and VPN_TYPE
+# for MYDIA_VPN_VPN_TYPE. Mydia does the same (crates/kernel/config/src/env_names.rs).
+# The provider and the doubled names go first: they won over MYDIA_VPN_TYPE
+# and the like.
+use_current_names() {
+    old_names=$(env | sed -n 's/^\(MYDIA_VPN_[A-Za-z0-9_]*\)=.*/\1/p')
+    for name in MYDIA_VPN_SERVICE_PROVIDER \
+        $(printf '%s\n' "$old_names" | grep '^MYDIA_VPN_VPN_.') \
+        $(printf '%s\n' "$old_names" | grep -v '^MYDIA_VPN_VPN_'); do
+        case $name in
+            MYDIA_VPN_) continue ;;
+            MYDIA_VPN_VPN_?*) new=${name#MYDIA_VPN_} ;;
+            *) new=${name#MYDIA_} ;;
+        esac
+        eval "value=\${$name:-} current=\${$new:-}"
+        if blank "$current" && ! blank "$value"; then
+            export "$new=$value"
+        fi
+    done
+}
+
 # True for a string of only whitespace, which counts as unset, as in Mydia.
 blank() {
     [ -z "$(printf '%s' "$1" | tr -d '[:space:]')" ]
@@ -110,10 +144,9 @@ blank() {
 # under `env -i`:
 #
 # 1. allowlisted KEY=value lines from the snapshot, passed byte for byte;
-# 2. the operator's MYDIA_VPN_FOO=bar as FOO=bar, plus
-#    MYDIA_VPN_SERVICE_PROVIDER as VPN_SERVICE_PROVIDER, the name gluetun
-#    reads. A blank value for a key the UI also sets is skipped, so it does
-#    not erase the file's value (Mydia treats it as unset too);
+# 2. the operator's VPN_FOO=bar under gluetun's name (gluetun_key). A blank
+#    value for a key the UI also sets is skipped, so it does not erase the
+#    file's value (Mydia treats it as unset too);
 # 3. Mydia's own values, so they win over any user attempt to set them.
 #    DNS_SERVER stays on: the kill switch redirects every DNS query made in
 #    the namespace to gluetun's resolver, and the HTTP proxy, which Mydia
@@ -153,12 +186,12 @@ run_with_gluetun_env() {
             esac
         done < "$settings"
     fi
-    for name in $(env | sed -n 's/^\(MYDIA_VPN_[A-Za-z0-9_]*\)=.*/\1/p'); do
+    for name in $(env | sed -n 's/^\(VPN_[A-Za-z0-9_]*\)=.*/\1/p'); do
         eval "isset=\${$name+x}"
         [ -n "$isset" ] || continue
         eval "value=\${$name}"
-        key=${name#MYDIA_VPN_}
-        # MYDIA_VPN_CONTROL_PORT and MYDIA_VPN_PROXY_PORT are read by
+        key=$(gluetun_key "$name")
+        # VPN_CONTROL_PORT and VPN_PROXY_PORT are read by
         # read_ports and mean nothing to gluetun.
         loop_only_key "$key" && continue
         # Gluetun's firewall is forced on and its HTTP proxy set below, so
@@ -178,7 +211,7 @@ run_with_gluetun_env() {
                 ;;
             FIREWALL | FIREWALL_* | HTTPPROXY | HTTPPROXY_* | OPENVPN_PROCESS_USER | OPENVPN_ROOT) continue ;;
         esac
-        if blank "$value" && { settings_key_allowed "$key" || [ "$key" = SERVICE_PROVIDER ]; }; then
+        if blank "$value" && settings_key_allowed "$key"; then
             continue
         fi
         # A blank pprof rate would replace the 0 default below with an empty
@@ -189,8 +222,6 @@ run_with_gluetun_env() {
         esac
         set -- "$@" "$key=$value"
     done
-    blank "${MYDIA_VPN_SERVICE_PROVIDER:-}" ||
-        set -- "$@" "VPN_SERVICE_PROVIDER=$MYDIA_VPN_SERVICE_PROVIDER"
     # The proxy needs the generated credentials: pasta forwards it to the
     # outer loopback, which under host networking is the host's, so without
     # them any local user could send traffic through the operator's VPN. No
@@ -227,7 +258,7 @@ run_with_gluetun_env() {
     [ -z "$netns" ] || set -- "$@" nsenter "--net=$netns"
     # gluetun has no code default for the two pprof rates (upstream's image
     # sets them as Dockerfile ENV) and panics on a nil pointer without them.
-    # They come first so the operator's MYDIA_VPN_* can still override them.
+    # They come first so the operator's VPN_* can still override them.
     # UPDATER_PERIOD keeps the in-memory server list fresh while gluetun runs
     # (see update_servers for the refresh before each start).
     # HEALTH_TARGET_ADDRESSES: gluetun's startup health check runs as soon as
@@ -285,7 +316,7 @@ valid_port() {
 
 # Sets control_port, proxy_port and api_port from the snapshot $1 (the last
 # CONTROL_PORT, PROXY_PORT and API_PORT lines), with a non-blank
-# MYDIA_VPN_CONTROL_PORT or MYDIA_VPN_PROXY_PORT winning over the file. A
+# VPN_CONTROL_PORT or VPN_PROXY_PORT winning over the file. A
 # value that is not a port falls back to the default and counts toward
 # $invalid, so run it after read_settings_file. Also sets tunnel_torrents
 # from the last TUNNEL_TORRENTS line: 0 only for an explicit 0, else 1, as
@@ -303,8 +334,8 @@ read_ports() {
     fi
     # Trimmed as Mydia's VpnEnv trims them, so " 50001 " is 50001 on both
     # sides; whitespace alone counts as unset.
-    blank "${MYDIA_VPN_CONTROL_PORT:-}" || file_control=$(trim "$MYDIA_VPN_CONTROL_PORT")
-    blank "${MYDIA_VPN_PROXY_PORT:-}" || file_proxy=$(trim "$MYDIA_VPN_PROXY_PORT")
+    blank "${VPN_CONTROL_PORT:-}" || file_control=$(trim "$VPN_CONTROL_PORT")
+    blank "${VPN_PROXY_PORT:-}" || file_proxy=$(trim "$VPN_PROXY_PORT")
     control_port=$(valid_port "$file_control" "$default_control_port") || invalid=$((invalid + 1))
     proxy_port=$(valid_port "$file_proxy" "$default_proxy_port") || invalid=$((invalid + 1))
     api_port=$(valid_port "$file_api" "$default_api_port") || invalid=$((invalid + 1))
@@ -334,8 +365,8 @@ port_conflict() {
 
 # Prints the nft script for the kill switch: one inet table (IPv4 and IPv6)
 # that exists only inside the namespace. The arguments are the tunnel
-# interface globs, `tun*` and `wg*` by default, plus MYDIA_VPN_VPN_INTERFACE
-# (gluetun's VPN_INTERFACE) when it names another interface: without it the
+# interface globs, `tun*` and `wg*` by default, plus VPN_INTERFACE
+# when it names another interface: without it the
 # tunnel's own traffic would be dropped. A name that is not a plain
 # interface name (at most 15 of [A-Za-z0-9_.-]) is never written into the
 # rules. Output may leave by loopback or the tunnel; any other interface,
@@ -379,7 +410,7 @@ port_conflict() {
 killswitch_rules() {
     if [ "$#" -eq 0 ]; then
         set -- 'tun*' 'wg*'
-        iface=${MYDIA_VPN_VPN_INTERFACE:-}
+        iface=${VPN_INTERFACE:-}
         case $iface in
             '' | tun* | wg* | *[!A-Za-z0-9_.-]*) ;;
             # Never pasta's link, which would open the kill switch.
@@ -575,7 +606,7 @@ write_loop_status() {
 # Prints 1 when the VPN should run: the settings file enables it ($1 is
 # `true`) or the environment names a provider.
 vpn_wanted() {
-    if [ "$1" = true ] || ! blank "${MYDIA_VPN_SERVICE_PROVIDER:-}"; then
+    if [ "$1" = true ] || ! blank "${VPN_SERVICE_PROVIDER:-}"; then
         printf 1
     else
         printf 0
@@ -613,14 +644,14 @@ rotate_log() {
     fi
 }
 
-# The provider gluetun will use: a non-blank MYDIA_VPN_SERVICE_PROVIDER, as in
+# The provider gluetun will use: a non-blank VPN_SERVICE_PROVIDER, as in
 # run_with_gluetun_env, else the last VPN_SERVICE_PROVIDER line of the snapshot
 # $1. Prints nothing when neither names one. Normalized as gluetun's
 # readVPNServiceProvider does (lower case, `pia` for private internet access),
 # because `gluetun update -providers` takes only the canonical name.
 vpn_provider() {
-    if ! blank "${MYDIA_VPN_SERVICE_PROVIDER:-}"; then
-        name=$MYDIA_VPN_SERVICE_PROVIDER
+    if ! blank "${VPN_SERVICE_PROVIDER:-}"; then
+        name=$VPN_SERVICE_PROVIDER
     elif [ -f "$1" ]; then
         name=$(sed -n 's/^VPN_SERVICE_PROVIDER=//p' "$1" | tail -n 1)
     else
@@ -1202,6 +1233,7 @@ printf '%s' "$key" | write_as_mydia "$dir/apikey" 400
 write_auth_toml "$auth_toml" "$key"
 write_proxy_auth
 
+use_current_names
 supervise &
 
-echo "VPN: supervisor started; gluetun runs while the admin UI or MYDIA_VPN_SERVICE_PROVIDER enables the VPN (experimental)"
+echo "VPN: supervisor started; gluetun runs while the admin UI or VPN_SERVICE_PROVIDER enables the VPN (experimental)"

@@ -256,10 +256,10 @@ async fn vpn_routes_handle_disabled_and_connected_states() {
     // Enabled VPN backed by mock Gluetun control server.
     let (mock_url, mock) = spawn_mock_gluetun().await;
     let (router, state, _db_on) = build_app(&[
-        ("MYDIA_VPN_SERVICE_PROVIDER", "mullvad"),
-        ("MYDIA_VPN_VPN_TYPE", "wireguard"),
-        ("MYDIA_VPN_VPN_PORT_FORWARDING", "true"),
-        ("MYDIA_VPN_PROXY_PORT", "47901"),
+        ("VPN_SERVICE_PROVIDER", "mullvad"),
+        ("VPN_TYPE", "wireguard"),
+        ("VPN_PORT_FORWARDING", "true"),
+        ("VPN_PROXY_PORT", "47901"),
     ])
     .await;
     VpnService::from_state(&state)
@@ -318,7 +318,7 @@ async fn openapi_document_exposes_unique_vpn_operation_ids() {
 
 #[tokio::test]
 async fn the_vpn_form_saves_its_fields_together_and_never_returns_secrets() {
-    let (router, state, _db) = build_app(&[("MYDIA_VPN_SERVER_CITIES", "Lisbon")]).await;
+    let (router, state, _db) = build_app(&[("VPN_SERVER_CITIES", "Lisbon")]).await;
     let path = "/api/v1/vpn/settings";
     let (_, view) = call(&router, "GET", path, Some("admin-token")).await;
     assert_eq!(view["enabled"], false);
@@ -330,14 +330,14 @@ async fn the_vpn_form_saves_its_fields_together_and_never_returns_secrets() {
             "name": "server_cities",
             "value": "Lisbon",
             "source": "environment_variable",
-            "env_var": "MYDIA_VPN_SERVER_CITIES",
+            "env_var": "VPN_SERVER_CITIES",
             "saved": false,
         })
     );
     let airvpn = &view["providers"][0];
     assert_eq!(
         airvpn["extra_env"]["wireguard"],
-        json!(["MYDIA_VPN_WIREGUARD_PRESHARED_KEY"])
+        json!(["VPN_WIREGUARD_PRESHARED_KEY"])
     );
 
     // Nothing is stored while a field is refused.
@@ -420,7 +420,7 @@ async fn the_vpn_form_saves_its_fields_together_and_never_returns_secrets() {
 
 #[tokio::test]
 async fn the_proxy_form_masks_restores_and_validates_the_url() {
-    let (router, state, _db) = build_app(&[("MYDIA_PROXY_METADATA", "false")]).await;
+    let (router, state, _db) = build_app(&[("PROXY_METADATA", "false")]).await;
     let path = "/api/v1/vpn/proxy";
     let (_, view) = call(&router, "GET", path, Some("admin-token")).await;
     assert_eq!(view["configured"], false);
@@ -469,7 +469,7 @@ async fn the_proxy_test_reports_the_relays_answer_through_the_proxy() {
     let proxy = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     let (router, _state, _db) = build_app(&[
-        ("MYDIA_PROXY_URL", &proxy),
+        ("PROXY_URL", &proxy),
         ("METADATA_RELAY_URL", "http://relay.example.test"),
     ])
     .await;
@@ -481,7 +481,7 @@ async fn the_proxy_test_reports_the_relays_answer_through_the_proxy() {
     );
     assert!(answer["ms"].is_u64());
 
-    let (router, _state, _db) = build_app(&[("MYDIA_PROXY_TARGET", "vpn")]).await;
+    let (router, _state, _db) = build_app(&[("PROXY_TARGET", "vpn")]).await;
     let (_, answer) = call(&router, "POST", path, Some("admin-token")).await;
     assert_eq!(
         answer["error"],

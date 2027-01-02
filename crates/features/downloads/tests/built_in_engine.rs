@@ -426,10 +426,7 @@ async fn what_keeps_rqbit_from_starting_is_named() {
     ));
     engine.stop(vpn("vpn_down")).await.unwrap();
 
-    for (which, expected) in [
-        (0, "MYDIA_TORRENT_STATE_PATH"),
-        (1, "MYDIA_TORRENT_DOWNLOAD_PATH"),
-    ] {
+    for (which, expected) in [(0, "TORRENT_STATE_PATH"), (1, "TORRENT_DOWNLOAD_PATH")] {
         let mut rig = Rig::new("run");
         std::fs::write(rig.file("blocker"), "").unwrap();
         let bad = rig.file("blocker").join("x").to_string_lossy().into_owned();

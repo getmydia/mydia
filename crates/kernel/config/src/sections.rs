@@ -75,7 +75,7 @@ pub fn listen_ip<S: BuildHasher>(
 }
 
 /// Variables that kept the Elixir server's names, each with the name that
-/// replaced it. The old names are deprecated, but they are read as before and
+/// replaced it. The ones that only lost a prefix are in `env_names`. The old names are deprecated, but they are read as before and
 /// there is no plan to remove them. The new name wins when both are set.
 const DEPRECATED_ENV: &[(&str, &str)] = &[
     ("SECRET_KEY_BASE", "SECRET_KEY"),
@@ -84,6 +84,7 @@ const DEPRECATED_ENV: &[(&str, &str)] = &[
     ("PHX_IP", "LISTEN_ADDRESS"),
     ("OBAN_POLL_INTERVAL", "JOBS_POLL_INTERVAL"),
     ("OBAN_MAX_AGE_DAYS", "JOBS_MAX_AGE_DAYS"),
+    ("MYDIA_DEBUG", "LOG_LEVEL"),
 ];
 
 /// The deprecated variables that supply a value, each with the name that

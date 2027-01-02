@@ -531,7 +531,7 @@ impl Downloads {
         Ok(())
     }
 
-    /// Suggestion roots: `MYDIA_PATH_MAPPING_ROOTS` from the config layers,
+    /// Suggestion roots: `PATH_MAPPING_ROOTS` from the config layers,
     /// else the data mounts detected from `/proc/mounts`, intersected with
     /// the configured library top-level directories
     /// (`Mydia.Library.MountRoots.detect/0`).
@@ -539,8 +539,8 @@ impl Downloads {
         let raw = self
             .config
             .current()
-            .env_with_prefix("MYDIA_PATH_MAPPING_ROOTS")
-            .get("MYDIA_PATH_MAPPING_ROOTS")
+            .env_with_prefix("PATH_MAPPING_ROOTS")
+            .get("PATH_MAPPING_ROOTS")
             .cloned();
         let library_paths = match self.library_paths.get() {
             Some(paths) => match paths.list().await {
@@ -643,7 +643,7 @@ pub(crate) fn apply_mapping(path: &str, remote: &str, local: &str) -> String {
 /// Default suggestion roots: data-like mounts from `/proc/mounts` whose
 /// top-level directory matches a configured library path's top-level
 /// directory (`Mydia.Library.MountRoots.detect/0`). An explicit
-/// `MYDIA_PATH_MAPPING_ROOTS` setting overrides detection (Elixir's
+/// `PATH_MAPPING_ROOTS` setting overrides detection (Elixir's
 /// `:path_mapping_roots` test config).
 #[must_use]
 pub fn search_roots(override_roots: Option<&str>, library_paths: &[String]) -> Vec<String> {

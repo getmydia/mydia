@@ -16,20 +16,20 @@ pub const DEFAULT_CONTROL_PORT: u16 = 47_800;
 pub const DEFAULT_PROXY_PORT: u16 = 47_801;
 
 /// `vpn.enabled`: whether the built-in VPN is enabled. In Elixir, setting a
-/// non-blank `MYDIA_VPN_SERVICE_PROVIDER` also implies `enabled = true`.
+/// non-blank `VPN_SERVICE_PROVIDER` also implies `enabled = true`.
 pub const ENABLED: SettingDef =
     SettingDef::new("vpn.enabled", "vpn", "Use the VPN", SettingKind::Bool)
-        .env(&["MYDIA_VPN_SERVICE_PROVIDER"])
+        .env(&["VPN_SERVICE_PROVIDER"])
         .default("false");
 
 /// `vpn.provider`: Gluetun `VPN_SERVICE_PROVIDER` identifier (e.g. `mullvad`).
 pub const PROVIDER: SettingDef =
     SettingDef::new("vpn.provider", "vpn", "Provider", SettingKind::String)
-        .env(&["MYDIA_VPN_SERVICE_PROVIDER"]);
+        .env(&["VPN_SERVICE_PROVIDER"]);
 
 /// `vpn.type`: VPN tunnel protocol (`openvpn` or `wireguard`).
-pub const TYPE: SettingDef = SettingDef::new("vpn.type", "vpn", "VPN type", SettingKind::String)
-    .env(&["MYDIA_VPN_VPN_TYPE"]);
+pub const TYPE: SettingDef =
+    SettingDef::new("vpn.type", "vpn", "VPN type", SettingKind::String).env(&["VPN_TYPE"]);
 
 /// `vpn.openvpn_user`: `OpenVPN` username.
 pub const OPENVPN_USER: SettingDef = SettingDef::new(
@@ -38,7 +38,7 @@ pub const OPENVPN_USER: SettingDef = SettingDef::new(
     "OpenVPN username",
     SettingKind::String,
 )
-.env(&["MYDIA_VPN_OPENVPN_USER"]);
+.env(&["VPN_OPENVPN_USER"]);
 
 /// `vpn.openvpn_password`: `OpenVPN` password (secret, never returned in clear).
 pub const OPENVPN_PASSWORD: SettingDef = SettingDef::new(
@@ -47,7 +47,7 @@ pub const OPENVPN_PASSWORD: SettingDef = SettingDef::new(
     "OpenVPN password",
     SettingKind::String,
 )
-.env(&["MYDIA_VPN_OPENVPN_PASSWORD"])
+.env(&["VPN_OPENVPN_PASSWORD"])
 .secret();
 
 /// `vpn.wireguard_private_key`: `WireGuard` private key (secret, never returned in clear).
@@ -57,7 +57,7 @@ pub const WIREGUARD_PRIVATE_KEY: SettingDef = SettingDef::new(
     "WireGuard private key",
     SettingKind::String,
 )
-.env(&["MYDIA_VPN_WIREGUARD_PRIVATE_KEY"])
+.env(&["VPN_WIREGUARD_PRIVATE_KEY"])
 .secret();
 
 /// `vpn.wireguard_addresses`: `WireGuard` interface addresses (e.g. `10.64.0.2/32`).
@@ -67,7 +67,7 @@ pub const WIREGUARD_ADDRESSES: SettingDef = SettingDef::new(
     "WireGuard addresses",
     SettingKind::String,
 )
-.env(&["MYDIA_VPN_WIREGUARD_ADDRESSES"])
+.env(&["VPN_WIREGUARD_ADDRESSES"])
 .placeholder("10.64.0.2/32");
 
 /// `vpn.server_countries`: comma-separated server countries.
@@ -77,7 +77,7 @@ pub const SERVER_COUNTRIES: SettingDef = SettingDef::new(
     "Server countries",
     SettingKind::String,
 )
-.env(&["MYDIA_VPN_SERVER_COUNTRIES"]);
+.env(&["VPN_SERVER_COUNTRIES"]);
 
 /// `vpn.server_cities`: comma-separated server cities.
 pub const SERVER_CITIES: SettingDef = SettingDef::new(
@@ -86,7 +86,7 @@ pub const SERVER_CITIES: SettingDef = SettingDef::new(
     "Server cities",
     SettingKind::String,
 )
-.env(&["MYDIA_VPN_SERVER_CITIES"]);
+.env(&["VPN_SERVER_CITIES"]);
 
 /// `vpn.server_regions`: comma-separated server regions.
 pub const SERVER_REGIONS: SettingDef = SettingDef::new(
@@ -95,7 +95,7 @@ pub const SERVER_REGIONS: SettingDef = SettingDef::new(
     "Server regions",
     SettingKind::String,
 )
-.env(&["MYDIA_VPN_SERVER_REGIONS"]);
+.env(&["VPN_SERVER_REGIONS"]);
 
 /// `vpn.server_hostnames`: comma-separated server hostnames.
 pub const SERVER_HOSTNAMES: SettingDef = SettingDef::new(
@@ -104,7 +104,7 @@ pub const SERVER_HOSTNAMES: SettingDef = SettingDef::new(
     "Server hostnames",
     SettingKind::String,
 )
-.env(&["MYDIA_VPN_SERVER_HOSTNAMES"]);
+.env(&["VPN_SERVER_HOSTNAMES"]);
 
 /// `vpn.port_forwarding`: request a forwarded port from the provider.
 pub const PORT_FORWARDING: SettingDef = SettingDef::new(
@@ -113,13 +113,13 @@ pub const PORT_FORWARDING: SettingDef = SettingDef::new(
     "Port forwarding",
     SettingKind::Bool,
 )
-.env(&["MYDIA_VPN_VPN_PORT_FORWARDING"])
+.env(&["VPN_PORT_FORWARDING"])
 .default("false");
 
 /// `vpn.proxy_port`: Gluetun HTTP proxy port (`127.0.0.1:<proxy_port>`).
 pub const PROXY_PORT: SettingDef =
     SettingDef::new("vpn.proxy_port", "vpn", "vpn.proxy_port", SettingKind::Int)
-        .env(&["MYDIA_VPN_PROXY_PORT"])
+        .env(&["VPN_PROXY_PORT"])
         .default("47801");
 
 /// `vpn.control_port`: Gluetun HTTP control server port (`127.0.0.1:<control_port>`).
@@ -129,7 +129,7 @@ pub const CONTROL_PORT: SettingDef = SettingDef::new(
     "vpn.control_port",
     SettingKind::Int,
 )
-.env(&["MYDIA_VPN_CONTROL_PORT"])
+.env(&["VPN_CONTROL_PORT"])
 .default("47800");
 
 /// All 14 `vpn.*` setting definitions, in Elixir's schema order. Every
@@ -167,7 +167,7 @@ pub fn defs() -> Vec<SettingDef> {
 /// Whether the built-in VPN is enabled.
 ///
 /// Mirrors Elixir `Mydia.Config.Env.VpnEnv`: any non-blank
-/// `MYDIA_VPN_SERVICE_PROVIDER` implies `enabled = true` regardless of its
+/// `VPN_SERVICE_PROVIDER` implies `enabled = true` regardless of its
 /// value; otherwise reads the layered `vpn.enabled` boolean.
 pub fn is_enabled(config: &Config) -> bool {
     let resolved = config.resolve_def(&ENABLED);
@@ -334,92 +334,92 @@ mod tests {
                     "vpn.enabled",
                     "vpn",
                     false,
-                    &["MYDIA_VPN_SERVICE_PROVIDER"][..],
+                    &["VPN_SERVICE_PROVIDER"][..],
                     Some(json!(false)),
                 ),
                 (
                     "vpn.provider",
                     "vpn",
                     false,
-                    &["MYDIA_VPN_SERVICE_PROVIDER"][..],
+                    &["VPN_SERVICE_PROVIDER"][..],
                     None,
                 ),
-                ("vpn.type", "vpn", false, &["MYDIA_VPN_VPN_TYPE"][..], None,),
+                ("vpn.type", "vpn", false, &["VPN_TYPE"][..], None,),
                 (
                     "vpn.openvpn_user",
                     "vpn",
                     false,
-                    &["MYDIA_VPN_OPENVPN_USER"][..],
+                    &["VPN_OPENVPN_USER"][..],
                     None,
                 ),
                 (
                     "vpn.openvpn_password",
                     "vpn",
                     true,
-                    &["MYDIA_VPN_OPENVPN_PASSWORD"][..],
+                    &["VPN_OPENVPN_PASSWORD"][..],
                     None,
                 ),
                 (
                     "vpn.wireguard_private_key",
                     "vpn",
                     true,
-                    &["MYDIA_VPN_WIREGUARD_PRIVATE_KEY"][..],
+                    &["VPN_WIREGUARD_PRIVATE_KEY"][..],
                     None,
                 ),
                 (
                     "vpn.wireguard_addresses",
                     "vpn",
                     false,
-                    &["MYDIA_VPN_WIREGUARD_ADDRESSES"][..],
+                    &["VPN_WIREGUARD_ADDRESSES"][..],
                     None,
                 ),
                 (
                     "vpn.server_countries",
                     "vpn",
                     false,
-                    &["MYDIA_VPN_SERVER_COUNTRIES"][..],
+                    &["VPN_SERVER_COUNTRIES"][..],
                     None,
                 ),
                 (
                     "vpn.server_regions",
                     "vpn",
                     false,
-                    &["MYDIA_VPN_SERVER_REGIONS"][..],
+                    &["VPN_SERVER_REGIONS"][..],
                     None,
                 ),
                 (
                     "vpn.server_cities",
                     "vpn",
                     false,
-                    &["MYDIA_VPN_SERVER_CITIES"][..],
+                    &["VPN_SERVER_CITIES"][..],
                     None,
                 ),
                 (
                     "vpn.server_hostnames",
                     "vpn",
                     false,
-                    &["MYDIA_VPN_SERVER_HOSTNAMES"][..],
+                    &["VPN_SERVER_HOSTNAMES"][..],
                     None,
                 ),
                 (
                     "vpn.port_forwarding",
                     "vpn",
                     false,
-                    &["MYDIA_VPN_VPN_PORT_FORWARDING"][..],
+                    &["VPN_PORT_FORWARDING"][..],
                     Some(json!(false)),
                 ),
                 (
                     "vpn.proxy_port",
                     "vpn",
                     false,
-                    &["MYDIA_VPN_PROXY_PORT"][..],
+                    &["VPN_PROXY_PORT"][..],
                     Some(json!(47_801)),
                 ),
                 (
                     "vpn.control_port",
                     "vpn",
                     false,
-                    &["MYDIA_VPN_CONTROL_PORT"][..],
+                    &["VPN_CONTROL_PORT"][..],
                     Some(json!(47_800)),
                 ),
             ]
@@ -441,19 +441,19 @@ mod tests {
     #[tokio::test]
     async fn env_vars_override_all_vpn_settings() {
         let cfg = config_with_env(&[
-            ("MYDIA_VPN_SERVICE_PROVIDER", "  Mullvad  "),
-            ("MYDIA_VPN_VPN_TYPE", "  WireGuard "),
-            ("MYDIA_VPN_OPENVPN_USER", "ovpn-user"),
-            ("MYDIA_VPN_OPENVPN_PASSWORD", "ovpn-secret"),
-            ("MYDIA_VPN_WIREGUARD_PRIVATE_KEY", "wg-secret"),
-            ("MYDIA_VPN_WIREGUARD_ADDRESSES", "10.64.0.2/32"),
-            ("MYDIA_VPN_SERVER_COUNTRIES", "Sweden"),
-            ("MYDIA_VPN_SERVER_REGIONS", "Stockholm"),
-            ("MYDIA_VPN_SERVER_CITIES", "Stockholm"),
-            ("MYDIA_VPN_SERVER_HOSTNAMES", "se-sto-wg-001"),
-            ("MYDIA_VPN_VPN_PORT_FORWARDING", "true"),
-            ("MYDIA_VPN_PROXY_PORT", "48801"),
-            ("MYDIA_VPN_CONTROL_PORT", "48800"),
+            ("VPN_SERVICE_PROVIDER", "  Mullvad  "),
+            ("VPN_TYPE", "  WireGuard "),
+            ("VPN_OPENVPN_USER", "ovpn-user"),
+            ("VPN_OPENVPN_PASSWORD", "ovpn-secret"),
+            ("VPN_WIREGUARD_PRIVATE_KEY", "wg-secret"),
+            ("VPN_WIREGUARD_ADDRESSES", "10.64.0.2/32"),
+            ("VPN_SERVER_COUNTRIES", "Sweden"),
+            ("VPN_SERVER_REGIONS", "Stockholm"),
+            ("VPN_SERVER_CITIES", "Stockholm"),
+            ("VPN_SERVER_HOSTNAMES", "se-sto-wg-001"),
+            ("VPN_PORT_FORWARDING", "true"),
+            ("VPN_PROXY_PORT", "48801"),
+            ("VPN_CONTROL_PORT", "48800"),
         ])
         .await;
 
@@ -519,11 +519,8 @@ mod tests {
         assert_eq!(proxy_port(&cfg), 47_801);
         assert_eq!(proxy_url(&cfg), None);
 
-        let bad_ports = config_with_env(&[
-            ("MYDIA_VPN_CONTROL_PORT", "70000"),
-            ("MYDIA_VPN_PROXY_PORT", "0"),
-        ])
-        .await;
+        let bad_ports =
+            config_with_env(&[("VPN_CONTROL_PORT", "70000"), ("VPN_PROXY_PORT", "0")]).await;
         assert_eq!(control_port(&bad_ports), 47_800);
         assert_eq!(proxy_port(&bad_ports), 47_801);
     }

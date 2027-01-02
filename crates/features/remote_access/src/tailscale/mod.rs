@@ -415,11 +415,11 @@ impl NodeConfig {
     async fn load(config: &Config) -> Result<Self, String> {
         let mut node = tailscale::Config::default();
         // Another control server than Tailscale's own, such as Headscale.
-        if let Some(url) = env(config, "MYDIA_TAILSCALE_CONTROL_URL") {
+        if let Some(url) = env(config, "TAILSCALE_CONTROL_URL") {
             node.control_server_url = Url::parse(&url)
                 .ok()
                 .filter(|url| matches!(url.scheme(), "https" | "http"))
-                .ok_or("MYDIA_TAILSCALE_CONTROL_URL must be an https:// URL")?;
+                .ok_or("TAILSCALE_CONTROL_URL must be an https:// URL")?;
         }
         node.requested_hostname = Some(HOSTNAME.to_owned());
         node.client_name = Some(HOSTNAME.to_owned());

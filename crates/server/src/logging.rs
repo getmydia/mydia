@@ -4,7 +4,7 @@ use std::hash::BuildHasher;
 /// The tracing filter a portable process starts with.
 ///
 /// `RUST_LOG` keeps its usual precedence when set. Otherwise `MYDIA_DEBUG=true`
-/// turns on debug logging (Elixir's `config/dev.exs` and
+/// (deprecated: `LOG_LEVEL=debug` does the same) turns on debug logging (Elixir's `config/dev.exs` and
 /// `Mydia.Logger.debug_mode?`), then `LOG_LEVEL` follows the Elixir process
 /// (debug, info, warning, error; unknown values use info).
 pub fn log_filter_for<S: BuildHasher>(env: &HashMap<String, String, S>) -> String {

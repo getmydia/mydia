@@ -78,7 +78,7 @@ Good to know:
 - In access rules, allow ports 80 and 443 of the device.
 - If you sign in with SSO, add `https://mydia.tail1234.ts.net/auth/oidc/callback`, with your own address, to the redirect URIs your identity provider allows. Keep `OIDC_REDIRECT_URI` as it is: Mydia uses the Tailscale one by itself when you sign in at the `https://` address. SSO does not return to the `http://` address or the IP address, so turn on HTTPS Certificates first.
 
-For Headscale, set `MYDIA_TAILSCALE_CONTROL_URL` to your server's address. Headscale has to give devices both an IPv4 and an IPv6 address, so set both `prefixes.v4` and `prefixes.v6` in its configuration.
+For Headscale, set `TAILSCALE_CONTROL_URL` to your server's address. Headscale has to give devices both an IPv4 and an IPv6 address, so set both `prefixes.v4` and `prefixes.v6` in its configuration.
 
 ## Use the player over Tailscale
 

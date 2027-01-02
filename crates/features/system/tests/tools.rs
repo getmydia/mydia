@@ -208,9 +208,9 @@ impl Fixture {
         let bin = self.bin_dir.to_string_lossy().into_owned();
         let auto = if auto { "true" } else { "false" };
         let mut env = vec![
-            ("MYDIA_DATA_DIR", data.as_str()),
+            ("DATA_DIR", data.as_str()),
             ("PATH", bin.as_str()),
-            ("MYDIA_TOOLS_AUTO_PROVISION", auto),
+            ("TOOLS_AUTO_PROVISION", auto),
         ];
         env.extend_from_slice(extra);
         load_config(&self.db, &env).await
@@ -719,7 +719,7 @@ async fn status_reports_setting_and_path_sources() {
     let config = load_config(
         &fixture.db,
         &[
-            ("MYDIA_DATA_DIR", data.as_str()),
+            ("DATA_DIR", data.as_str()),
             ("PATH", bin.as_str()),
             ("FFMPEG_PATH", stored_configured.as_str()),
         ],
@@ -753,7 +753,7 @@ async fn lookup_from_config_reads_tool_settings_and_data_root() {
     let config = load_config(
         &fixture.db,
         &[
-            ("MYDIA_DATA_DIR", data.as_str()),
+            ("DATA_DIR", data.as_str()),
             ("FFMPEG_PATH", stored),
             ("FPCALC_PATH", ""),
         ],
@@ -873,7 +873,7 @@ async fn tools_routes_require_admin_and_return_the_status_shape() {
         let test_db = TestDb::migrated(backend).await;
         let config = load_config(
             &test_db,
-            &[("MYDIA_DATA_DIR", data.as_str()), ("PATH", bin.as_str())],
+            &[("DATA_DIR", data.as_str()), ("PATH", bin.as_str())],
         )
         .await;
         let router = tools_app(&test_db, config);
@@ -924,9 +924,9 @@ async fn tools_routes_require_admin_and_return_the_status_shape() {
         let config = load_config(
             &test_db,
             &[
-                ("MYDIA_DATA_DIR", data.as_str()),
+                ("DATA_DIR", data.as_str()),
                 ("PATH", bin.as_str()),
-                ("MYDIA_TOOLS_AUTO_PROVISION", "false"),
+                ("TOOLS_AUTO_PROVISION", "false"),
             ],
         )
         .await;

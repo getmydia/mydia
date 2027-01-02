@@ -27,7 +27,7 @@ media:
 
 Restart Mydia after changing the file. The log says at startup which file was read, or where Mydia looked when there is none. Keys must be nested under their section as shown: a key in the wrong place is ignored without an error, so check **Admin > System > Settings** after a change: a value from the file has a `YAML` badge.
 
-Outside Docker, Mydia reads `config/config.yml` in its working directory. To use another file, set `MYDIA_CONFIG_FILE` or start Mydia with `--config <path>`.
+Outside Docker, Mydia reads `config/config.yml` in its working directory. To use another file, set `CONFIG_FILE` or start Mydia with `--config <path>`.
 
 !!! note
     The Docker image reads `/config/config.yml` since 1.0. Mydia 0.21 and earlier images do not; use [environment variables](environment-variables.md) there. A file mounted at `/app/config/config.yml` is still read when `/config/config.yml` does not exist.
@@ -77,7 +77,7 @@ proxy:
 
 `url` may carry credentials (`http://user:pass@proxy.lan:3128`); they are masked wherever Mydia shows the setting. The port defaults to 80 for `http://` and 443 for `https://`. SOCKS proxies are not supported. A Mydia proxy setting that cannot be used, such as a SOCKS URL or a port outside 1 to 65535, is rejected with an error naming the setting. An unusable `HTTPS_PROXY` or `HTTP_PROXY` is ignored instead: Mydia logs a warning, connects directly, and shows the problem in the **Proxy** section of the settings page.
 
-The same settings are available as `MYDIA_PROXY_URL` and `MYDIA_PROXY_BYPASS` (see [Environment Variables](environment-variables.md#outbound-proxy)) and under **Admin > System > Settings**, in the **Proxy** section. That section shows the current value and where it came from, and its **Test proxy** button checks that the metadata relay is reachable through the proxy. When no Mydia setting is present, the standard `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` variables are used.
+The same settings are available as `PROXY_URL` and `PROXY_BYPASS` (see [Environment Variables](environment-variables.md#outbound-proxy)) and under **Admin > System > Settings**, in the **Proxy** section. That section shows the current value and where it came from, and its **Test proxy** button checks that the metadata relay is reachable through the proxy. When no Mydia setting is present, the standard `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` variables are used.
 
 ### Which requests use the proxy
 
@@ -101,7 +101,7 @@ Everything else goes through the proxy. A name that contains a dot, such as `nas
 
 ### Send indexer traffic through the VPN
 
-Instead of your own proxy, you can send requests through Mydia's built-in VPN (see [the VPN settings](environment-variables.md#built-in-torrent-client)). Set the proxy target to **Built-in VPN** (`proxy.target: vpn`, or `MYDIA_PROXY_TARGET=vpn`) and choose which kinds of request use it:
+Instead of your own proxy, you can send requests through Mydia's built-in VPN (see [the VPN settings](environment-variables.md#built-in-torrent-client)). Set the proxy target to **Built-in VPN** (`proxy.target: vpn`, or `PROXY_TARGET=vpn`) and choose which kinds of request use it:
 
 | Category | Setting | Covers |
 |----------|---------|--------|

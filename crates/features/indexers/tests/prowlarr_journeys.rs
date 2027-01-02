@@ -334,7 +334,7 @@ impl Journey {
         let data = tempfile::tempdir().unwrap();
         let vars = [
             ("CARDIGANN_ENGINE_PATH", file.to_str().unwrap()),
-            ("MYDIA_DATA_DIR", data.path().to_str().unwrap()),
+            ("DATA_DIR", data.path().to_str().unwrap()),
         ];
         let bench = Bench::new(backend, &vars).await;
         let bench = bench.with_artifact(artifact("http://127.0.0.1:9", sha256_of(file)));

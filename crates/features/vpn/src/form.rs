@@ -105,7 +105,7 @@ pub struct VpnSettingsView {
     /// What the container still has to grant before the VPN can be turned on
     /// (`net_admin`, `tun`, `sys_admin`, `pasta`, `vpn_exec`, `mydia_uid`).
     pub missing: Vec<String>,
-    /// Other `MYDIA_VPN_*` variables passed to the VPN.
+    /// Other `VPN_*` variables passed to the VPN.
     pub env_names: Vec<String>,
 }
 
@@ -167,7 +167,11 @@ pub fn view(config: &Config, gluetun_dir: &Path) -> VpnSettingsView {
                 VpnField {
                     name: field_name(def).to_owned(),
                     source: config.resolve_def(def).source.into(),
-                    env_var: def.env.first().copied().unwrap_or_default().to_owned(),
+                    env_var: def
+                        .env
+                        .first()
+                        .map(|name| config.env_name_in_use(name).to_owned())
+                        .unwrap_or_default(),
                     saved: def.secret && !value.is_empty(),
                     value: if def.secret { String::new() } else { value },
                 }
@@ -185,10 +189,8 @@ pub fn view(config: &Config, gluetun_dir: &Path) -> VpnSettingsView {
                     .iter()
                     .filter_map(|&t| {
                         let names = providers::extra_env(provider.name, t);
-                        let names: Vec<String> = names
-                            .iter()
-                            .map(|name| format!("MYDIA_VPN_{name}"))
-                            .collect();
+                        let names: Vec<String> =
+                            names.iter().map(|name| format!("VPN_{name}")).collect();
                         (!names.is_empty()).then(|| (t.to_owned(), names))
                     })
                     .collect(),

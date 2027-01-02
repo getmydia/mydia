@@ -412,8 +412,8 @@ impl Actor {
         }
         let config = self.config.clone();
         for (dir, variable) in [
-            (&config.state_dir, "MYDIA_TORRENT_STATE_PATH"),
-            (&config.download_path, "MYDIA_TORRENT_DOWNLOAD_PATH"),
+            (&config.state_dir, "TORRENT_STATE_PATH"),
+            (&config.download_path, "TORRENT_DOWNLOAD_PATH"),
         ] {
             if let Err(error) = tokio::fs::create_dir_all(dir).await {
                 let reason = BlockReason::PathUnwritable {

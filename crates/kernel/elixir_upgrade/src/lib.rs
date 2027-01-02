@@ -68,7 +68,7 @@ pub enum StepError {
     /// The tables to drop could not be written to files first.
     #[error(
         "could not archive the music, book and adult tables: {source}. They were left in place \
-         and nothing was deleted. Set MYDIA_DATA_DIR to a folder this server can write to, then \
+         and nothing was deleted. Set DATA_DIR to a folder this server can write to, then \
          start it again. (Tried: {}.)",
         tried.iter().map(|dir| dir.display().to_string()).collect::<Vec<_>>().join(", ")
     )]
@@ -96,7 +96,7 @@ impl Classify for UpgradeError {
 /// Where a step that writes files puts them.
 #[derive(Debug, Clone)]
 pub struct Dirs {
-    /// `MYDIA_DATA_DIR`, when it is set.
+    /// `DATA_DIR`, when it is set.
     pub configured: Option<PathBuf>,
     /// A volume that outlives the container, when there is one.
     pub volume: Option<PathBuf>,

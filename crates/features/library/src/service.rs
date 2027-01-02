@@ -129,7 +129,7 @@ pub struct Library {
     pub(crate) generated_base: PathBuf,
     /// Storage backends declared by YAML or the environment.
     pub(crate) runtime_backends: Arc<Vec<BackendConfig>>,
-    /// `MYDIA_TRASH_DIR`: one trash root for every local library.
+    /// `TRASH_DIR`: one trash root for every local library.
     pub(crate) trash_dir: Option<PathBuf>,
     /// Default `media.movies_path` and `media.tv_path` from config.
     pub(crate) default_movies_path: Option<String>,
@@ -202,8 +202,8 @@ impl Library {
         let current = config.current();
         self.runtime_backends = Arc::new(runtime_backends(&current));
         self.trash_dir = current
-            .env_with_prefix("MYDIA_TRASH_DIR")
-            .get("MYDIA_TRASH_DIR")
+            .env_with_prefix("TRASH_DIR")
+            .get("TRASH_DIR")
             .filter(|v| !v.is_empty())
             .map(PathBuf::from);
         self.default_movies_path = match current.typed(&crate::settings::MOVIES_PATH) {
@@ -258,7 +258,7 @@ impl Library {
         lib
     }
 
-    /// Collects every local library's trash under `dir` (`MYDIA_TRASH_DIR`).
+    /// Collects every local library's trash under `dir` (`TRASH_DIR`).
     #[must_use]
     pub fn with_trash_dir(mut self, dir: Option<PathBuf>) -> Self {
         self.trash_dir = dir;

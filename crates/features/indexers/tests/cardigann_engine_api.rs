@@ -264,7 +264,7 @@ async fn no_engine_is_fetched_while_cardigann_is_disabled() {
     let root = tempfile::tempdir().unwrap();
     let vars = [
         ("ENABLE_CARDIGANN", "false"),
-        ("MYDIA_DATA_DIR", root.path().to_str().unwrap()),
+        ("DATA_DIR", root.path().to_str().unwrap()),
     ];
     let server = tracker(404).await;
     let bench = Bench::new(Backend::Sqlite, &vars).await;

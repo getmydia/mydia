@@ -20,7 +20,7 @@ use crate::settings::BUILT_IN_ENABLED;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum OffReason {
-    /// Turned off by `MYDIA_TORRENT_ENABLED`.
+    /// Turned off by `TORRENT_ENABLED`.
     Env,
     /// Turned off in the saved settings.
     Ui,
@@ -229,7 +229,11 @@ impl Downloads {
                     name: field_name(def).to_owned(),
                     value: value(&section, field_name(def)),
                     source: source(&config, def),
-                    env_var: def.env.first().copied().unwrap_or_default().to_owned(),
+                    env_var: def
+                        .env
+                        .first()
+                        .map(|name| config.env_name_in_use(name).to_owned())
+                        .unwrap_or_default(),
                 })
                 .collect(),
         }
