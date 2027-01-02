@@ -3,10 +3,6 @@
 Run Mydia as a stack, from Portainer's web page. It takes about 5 minutes. The
 screenshots show Portainer Community Edition 2.45.
 
-!!! note "These steps need Mydia 1.0"
-    Until 1.0 is released, `:latest` is version 0.21, which does not start with them.
-    Use `ghcr.io/getmydia/mydia:master` instead.
-
 ## Before you start
 
 You need two folders on the machine that runs Docker, which may not be the one you
@@ -49,7 +45,6 @@ library instead of copying it.
           - TZ=America/New_York
           - MOVIES_PATH=/media/library/movies
           - TV_PATH=/media/library/tv
-          - MYDIA_TORRENT_DOWNLOAD_PATH=/media/downloads
           - MYDIA_GENERATED_DIR=/config/generated
         volumes:
           - /opt/mydia:/config

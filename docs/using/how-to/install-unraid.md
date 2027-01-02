@@ -7,10 +7,6 @@
 
 Run Mydia as a Docker container, from Unraid's web page. The steps are for Unraid 7.
 
-!!! note "These steps need Mydia 1.0"
-    Until 1.0 is released, `:latest` is version 0.21, which does not start with them.
-    Use `ghcr.io/getmydia/mydia:master` instead.
-
 ## Before you start
 
 - Docker must be on: **Settings**, then **Docker**, with **Enable Docker** set to **Yes**.
@@ -50,7 +46,6 @@ share, for example from your computer over the network.
     | Variable | Key `PGID` | Value `100` |
     | Variable | Key `MOVIES_PATH` | Value `/media/library/movies` |
     | Variable | Key `TV_PATH` | Value `/media/library/tv` |
-    | Variable | Key `MYDIA_TORRENT_DOWNLOAD_PATH` | Value `/media/downloads` |
     | Variable | Key `MYDIA_GENERATED_DIR` | Value `/config/generated` |
 
     `99` and `100` are Unraid's usual `nobody` user and `users` group. If your movies and shows are elsewhere in the share, change the last part

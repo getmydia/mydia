@@ -7,10 +7,6 @@
 
 Run Mydia as a project in Container Manager, from DSM's desktop. No SSH is needed.
 
-!!! note "These steps need Mydia 1.0"
-    Until 1.0 is released, `:latest` is version 0.21, which does not start with them.
-    Use `ghcr.io/getmydia/mydia:master` instead.
-
 ## Before you start
 
 - You need DSM 7.2 or later and the **Container Manager** package from Package Center.
@@ -64,7 +60,6 @@ library instead of copying it.
           - TZ=America/New_York
           - MOVIES_PATH=/media/library/movies
           - TV_PATH=/media/library/tv
-          - MYDIA_TORRENT_DOWNLOAD_PATH=/media/downloads
           - MYDIA_GENERATED_DIR=/config/generated
         volumes:
           - /volume1/docker/mydia:/config

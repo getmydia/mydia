@@ -1,6 +1,7 @@
 # Installation
 
-The recommended way to run Mydia is its Docker image. This guide covers the
+The recommended way to run Mydia on Linux is its Docker image. On macOS and
+Windows, [install the program](install-binary.md) instead. This guide covers the
 container options: architectures, database variants, volumes, and a full stack you
 can copy.
 
@@ -186,7 +187,7 @@ docker run -d \
 |:------:|----------|
 | `/config` | Application data, database, secret keys, and configuration files |
 | `/media` | Your media tree, mounted as a single volume |
-| `/data` | Optional. Downloads of the built-in torrent client (`/data/downloads`), and generated files such as thumbnails and uploaded posters (`/data/generated`) |
+| `/data` | Optional. Generated files such as thumbnails and uploaded posters (`/data/generated`) |
 
 Without a `/data` mount Docker keeps those files in an anonymous volume, which
 `docker compose` carries over to a new container but `docker rm` followed by
@@ -199,7 +200,7 @@ hardlinking work (see below). The paths in the examples on this page are:
 |---|---|
 | `/media/library/movies` | Movies library, set with `MOVIES_PATH` |
 | `/media/library/tv` | TV library, set with `TV_PATH` |
-| `/media/downloads` | Download client output |
+| `/media/downloads` | Download client output, and where the built-in torrent client saves by default |
 
 These are conventions, not requirements. Point `MOVIES_PATH` and `TV_PATH` wherever
 you like, as long as the paths exist inside the container and Mydia can write to

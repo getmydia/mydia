@@ -82,32 +82,6 @@ dispatch again. See "The Windows libmpv is a current shinchiro build" in
 For a stable release it then deploys versioned documentation and the hosted web
 player (`web.mydia.dev`). Prereleases skip both.
 
-### When 1.0 becomes `:latest`
-
-The Compose file in the README and on mydia.dev (`site/src/data/compose.ts`, with
-its test and `Install.astro`) runs `:latest`. While that is 0.21 it has to use the
-deprecated `SECRET_KEY_BASE`, `GUARDIAN_SECRET_KEY` and `PHX_HOST`, because 0.21
-reads nothing else for the secrets. Once 1.0 is published and the documentation's
-`latest` shows it:
-
-- In both Compose files, delete the two secret keys, which 1.0 generates itself, and
-  change `PHX_HOST` to `URL_HOST`.
-- In the README, drop the step that generates the keys, the words that tell the reader to
-  replace the placeholders, and the note about the new names. Update the notice at the
-  top, which calls 0.21 the latest release.
-- On the website, delete the key generator: in `Install.astro` the "Generate secret keys"
-  step, the words about pasting the keys in the step after it, the toggle, and the part of
-  the script that handles `#install` (keep the part for `[data-install-code]`, the Copy
-  button); in `site/src/data/`, `composeWithSecrets` and `randomSecret` with their tests.
-- Find the pages that still say `:latest` is 0.21 (`rg '0\.21' docs/using`), such as
-  `update-mydia.md`, `upgrade-to-rust.md`, and the note "These steps need Mydia 1.0" in
-  the tutorial and the four platform guides, which should be deleted.
-- Set `SHOW_INSTALL_PICKER` to `true` in `site/src/data/platforms.ts`, so that the
-  website offers the Portainer, TrueNAS, Unraid and Synology guides. Check the four
-  links first.
-- Link the same four guides in the README, above its Compose block.
-- Delete this section.
-
 ### The server downloads
 
 | Asset | Built by |

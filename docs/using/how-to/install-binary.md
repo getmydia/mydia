@@ -1,9 +1,9 @@
 # Install without Docker
 
 Every release carries the server as a download for Linux, macOS and Windows.
-[Docker](install-docker-compose.md) is still the recommended way to run Mydia.
-Use a download when Docker is not an option, or when you want Mydia to run as a
-normal program on your desktop machine.
+On macOS and Windows this is the recommended way to run Mydia. On Linux,
+[Docker](install-docker-compose.md) is, so use a download there when Docker is
+not an option.
 
 | System | Download |
 | --- | --- |
@@ -13,9 +13,8 @@ normal program on your desktop machine.
 | Windows, x86-64 | [`mydia-server-windows-x64.zip`](https://github.com/getmydia/mydia/releases/latest/download/mydia-server-windows-x64.zip) |
 
 These links point at the newest stable release. For a beta, open its page under
-[Releases](https://github.com/getmydia/mydia/releases). Mydia 0.21 and earlier,
-and `1.0.0-beta.1`, have no server downloads, so the links work once the first
-stable release after 0.21 is out.
+[Releases](https://github.com/getmydia/mydia/releases). Mydia 0.21 and earlier
+have no server downloads.
 
 Each archive holds a single program, with the admin UI and the web player built
 in.

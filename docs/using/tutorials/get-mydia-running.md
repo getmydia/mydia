@@ -17,10 +17,6 @@ running apps, use its own guide instead, then come back for
 | Linux, macOS or Windows without Docker | [Install without Docker](../how-to/install-binary.md) |
 | Any system with Docker Compose | Stay on this page |
 
-!!! note "These steps need Mydia 1.0"
-    Until 1.0 is released, `:latest` is version 0.21, which does not start with them.
-    Use `ghcr.io/getmydia/mydia:master` instead.
-
 ## Prerequisites
 
 - Docker and Docker Compose installed
@@ -53,7 +49,6 @@ services:
       - PORT=4000
       - MOVIES_PATH=/media/library/movies
       - TV_PATH=/media/library/tv
-      - MYDIA_TORRENT_DOWNLOAD_PATH=/media/downloads
       - MYDIA_GENERATED_DIR=/config/generated
     volumes:
       - /path/to/mydia/config:/config

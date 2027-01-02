@@ -29,6 +29,7 @@ evidence = [
     "mydia-downloads::integration::built_in_config::defaults_match_elixir_so_an_install_carries_over",
     "mydia-downloads::integration::built_in_engine::args_put_global_flags_before_server_start",
 ]
+notes = "Deliberate deviation: the default is /media/downloads, in the media volume, where Elixir used /data/downloads, which an install that already has the folder keeps."
 
 [[entry]]
 id = "config:built_in_torrent.enabled"
