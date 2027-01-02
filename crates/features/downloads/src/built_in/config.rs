@@ -39,6 +39,9 @@ const GB: u64 = 1_000_000_000;
 /// In the media volume, so imports can hardlink. Elixir and 1.0.0 used
 /// `/data/downloads`; rqbit keeps each existing torrent's own folder.
 const DEFAULT_DOWNLOAD_PATH: &str = "/media/downloads";
+/// The default until 1.0.0. An install that has the folder keeps it: its
+/// `/media` may not be a volume, or not one Mydia can write to.
+const FORMER_DOWNLOAD_PATH: &str = "/data/downloads";
 const DEFAULT_STATE_DIR: &str = "/config/rqbit";
 const DEFAULT_PORT: u16 = 51_413;
 const DEFAULT_API_PORT: u16 = 3_030;
@@ -118,6 +121,15 @@ fn parse_port(raw: &str) -> Option<u16> {
     parse_int(raw, 1, 65_535).and_then(|port| u16::try_from(port).ok())
 }
 
+/// Where downloads go when no layer says: `former` while it exists.
+fn default_download_path(former: &Path) -> String {
+    if former.is_dir() {
+        former.to_string_lossy().into_owned()
+    } else {
+        DEFAULT_DOWNLOAD_PATH.to_owned()
+    }
+}
+
 /// The raw values of the `built_in_torrent` layers. An unusable value in one
 /// layer falls through to the next, as `BuiltInTorrentEnv` leaves such a
 /// variable out and Elixir skips a stored row that does not cast.
@@ -129,6 +141,12 @@ struct Layers<'a> {
 
 impl Layers<'_> {
     fn read<T>(&self, def: &SettingDef, parse: impl Fn(&str) -> Option<T>) -> Option<T> {
+        self.read_set(def, &parse)
+            .or_else(|| def.default.and_then(&parse))
+    }
+
+    /// [`read`](Self::read) without the default.
+    fn read_set<T>(&self, def: &SettingDef, parse: impl Fn(&str) -> Option<T>) -> Option<T> {
         let env = def
             .env
             .iter()
@@ -148,7 +166,6 @@ impl Layers<'_> {
             let raw = text(self.yaml.as_ref()?.get(field)?)?;
             parse(&raw)
         })
-        .or_else(|| def.default.and_then(&parse))
     }
 }
 
@@ -164,7 +181,9 @@ impl Section {
         let limit = |raw: &str| parse_int(raw, MIN_RATE_LIMIT_KIB, MAX_RATE_LIMIT_KIB);
         Self {
             enabled: layers.read(&BUILT_IN_ENABLED, parse_bool),
-            download_path: layers.read(&BUILT_IN_DOWNLOAD_PATH, string),
+            download_path: layers
+                .read_set(&BUILT_IN_DOWNLOAD_PATH, string)
+                .or_else(|| Some(default_download_path(Path::new(FORMER_DOWNLOAD_PATH)))),
             state_path: layers.read(&BUILT_IN_STATE_PATH, string),
             listen_port: layers.read(&BUILT_IN_LISTEN_PORT, parse_port),
             api_port: layers.read(&BUILT_IN_API_PORT, parse_port),
@@ -506,6 +525,8 @@ pub fn secret_name(name: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "test code")]
+
     use super::*;
 
     #[test]
@@ -513,5 +534,14 @@ mod tests {
         for name in ["VPN_OPENVPN_USER", "MYDIA_VPN_OPENVPN_USER"] {
             assert!(secret_name(name), "{name}");
         }
+    }
+
+    #[test]
+    fn an_existing_former_download_folder_is_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let former = dir.path().join("downloads");
+        assert_eq!(default_download_path(&former), "/media/downloads");
+        std::fs::create_dir(&former).unwrap();
+        assert_eq!(default_download_path(&former), former.to_str().unwrap());
     }
 }
