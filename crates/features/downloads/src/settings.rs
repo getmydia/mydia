@@ -77,7 +77,7 @@ pub const BUILT_IN_DOWNLOAD_PATH: SettingDef = SettingDef::new(
     SettingKind::String,
 )
 .env(&["MYDIA_TORRENT_DOWNLOAD_PATH"])
-.default("/data/downloads");
+.default("/media/downloads");
 
 pub const BUILT_IN_STATE_PATH: SettingDef = SettingDef::new(
     "built_in_torrent.state_path",
@@ -302,7 +302,7 @@ mod tests {
         );
         assert_eq!(
             find("built_in_torrent.download_path").default,
-            Some("/data/downloads")
+            Some("/media/downloads")
         );
         assert_eq!(
             find("built_in_torrent.state_path").default,

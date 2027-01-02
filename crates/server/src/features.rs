@@ -577,7 +577,7 @@ mod tests {
                 "built_in_torrent.download_path",
                 &["MYDIA_TORRENT_DOWNLOAD_PATH"],
                 "string",
-                Some("/data/downloads"),
+                Some("/media/downloads"),
                 "built_in_torrent",
             ),
             (

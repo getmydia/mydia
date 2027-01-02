@@ -36,7 +36,9 @@ pub const MAX_RATE_LIMIT_KIB: i64 = 4_294_967_295 / 1024;
 /// `min_free_space_gb` is decimal gigabytes.
 const GB: u64 = 1_000_000_000;
 
-const DEFAULT_DOWNLOAD_PATH: &str = "/data/downloads";
+/// In the media volume, so imports can hardlink. Elixir and 1.0.0 used
+/// `/data/downloads`; rqbit keeps each existing torrent's own folder.
+const DEFAULT_DOWNLOAD_PATH: &str = "/media/downloads";
 const DEFAULT_STATE_DIR: &str = "/config/rqbit";
 const DEFAULT_PORT: u16 = 51_413;
 const DEFAULT_API_PORT: u16 = 3_030;

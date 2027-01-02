@@ -13,7 +13,7 @@ const click = (id: string) => fireEvent.click(el(id)!);
 const FIELDS: BuiltInPanelData["fields"] = (
   [
     ["enabled", "automatic", "MYDIA_TORRENT_ENABLED"],
-    ["download_path", "/data/downloads", "MYDIA_TORRENT_DOWNLOAD_PATH"],
+    ["download_path", "/media/downloads", "MYDIA_TORRENT_DOWNLOAD_PATH"],
     ["min_free_space_gb", "5", "MYDIA_TORRENT_MIN_FREE_SPACE_GB"],
     ["priority", "10", "MYDIA_TORRENT_PRIORITY"],
     ["listen_port", "51413", "MYDIA_TORRENT_PORT"],
