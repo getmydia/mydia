@@ -45,7 +45,7 @@ export const standaloneSystems: StandaloneSystem[] = [
     steps: [
       {
         title: 'Download and check',
-        body: `On an ARM machine, start with ARCH=arm64. ${check}`,
+        body: `On an ARM machine, change the first line to ARCH=arm64. ${check}`,
         commands: `ARCH=x64
 curl -fLO "${DOWNLOAD}/mydia-server-linux-$ARCH.tar.gz"
 curl -fLO ${DOWNLOAD}/SHA256SUMS
