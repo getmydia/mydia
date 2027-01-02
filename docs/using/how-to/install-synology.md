@@ -7,10 +7,6 @@
 
 Run Mydia as a project in Container Manager, from DSM's desktop. No SSH is needed.
 
-!!! note "These steps need Mydia 1.0"
-    Until 1.0 is released, `:latest` is version 0.21, which does not start with them.
-    Use `ghcr.io/getmydia/mydia:master` instead.
-
 ## Before you start
 
 - You need DSM 7.2 or later and the **Container Manager** package from Package Center.

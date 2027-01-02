@@ -1,0 +1,42 @@
+---
+// The Docker Compose steps, and guides for systems with a web page for apps.
+import { composeYaml } from '../data/compose';
+import CodeBlock from './CodeBlock.astro';
+import InstallPicker from './InstallPicker.astro';
+
+const steps = [
+  {
+    title: 'Create docker-compose.yml',
+    body: 'Save the Compose file below as docker-compose.yml and set the media volume path to your library directory.',
+  },
+  {
+    title: 'Start Mydia Server',
+    body: 'Run docker compose up -d, then open http://localhost:4000 to create your admin account. Mydia generates its secret keys on the first start and keeps them in ./config.',
+  },
+];
+---
+
+<InstallPicker>
+  <ol class="space-y-4 mb-8">
+    {steps.map((step, i) => (
+      <li class="flex gap-4">
+        <span class="w-8 h-8 rounded-full bg-primary/10 text-primary font-semibold flex items-center justify-center flex-shrink-0">{i + 1}</span>
+        <div>
+          <h3 class="font-semibold">{step.title}</h3>
+          <p class="text-base-content/60 text-sm">{step.body}</p>
+        </div>
+      </li>
+    ))}
+  </ol>
+
+  <CodeBlock code={composeYaml} />
+
+  <div class="text-center mt-8">
+    <a
+      href="https://docs.mydia.dev/latest/using/how-to/install-docker-compose/"
+      target="_blank"
+      rel="noopener noreferrer"
+      class="btn btn-primary"
+    >Docker guide</a>
+  </div>
+</InstallPicker>

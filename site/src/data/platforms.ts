@@ -35,9 +35,3 @@ export const installPlatforms: InstallPlatform[] = [
     guide: guide('synology'),
   },
 ];
-
-/**
- * Off while the published docs lack these guides: they appear under `latest`
- * with 1.0 (docs/contributing/releasing.md).
- */
-export const SHOW_INSTALL_PICKER = false;

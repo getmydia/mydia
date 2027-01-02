@@ -2,6 +2,7 @@
 import Base from '../layouts/Base.astro';
 import Hero from '../components/Hero.astro';
 import ProductCard from '../components/ProductCard.astro';
+import Install from '../components/Install.astro';
 import LatestPosts from '../components/LatestPosts.astro';
 import { Image } from 'astro:assets';
 import pane1 from '../assets/glass/pane-1.jpg';
@@ -97,7 +98,7 @@ const together = [
           'Monitors and downloads missing movies and episodes',
           'Peer-to-peer remote access without port forwarding',
         ]}
-        primary={{ label: 'Get started', href: '/server#install' }}
+        primary={{ label: 'Get started', href: '#install' }}
         secondary={{ label: 'Learn more', href: '/server' }}
       >
         <div slot="media" class="absolute inset-0">
@@ -112,6 +113,8 @@ const together = [
       </ProductCard>
     </div>
   </section>
+
+  <Install />
 
   <section id="together" class="py-16 px-4 bg-base-200/50 scroll-mt-16">
     <div class="max-w-5xl mx-auto text-center">

@@ -1,0 +1,12 @@
+---
+// A command or file to copy. Install.astro wires the copy buttons.
+interface Props {
+  code: string;
+}
+const { code } = Astro.props;
+---
+
+<div class="relative" data-install-code>
+  <button type="button" class="btn btn-sm border-0 bg-base-300 shadow-none absolute top-2 right-2 hover:bg-base-200" data-copy-button>Copy</button>
+  <pre class="bg-base-300 rounded-xl p-4 pr-20 overflow-x-auto text-sm"><code data-copy-source>{code}</code></pre>
+</div>

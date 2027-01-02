@@ -11,6 +11,12 @@ This guide covers updating an existing Mydia installation, tracking pre-release 
 
 Without Docker, Mydia can update itself: see [Install without Docker](install-binary.md#update).
 
+!!! warning "Coming from 0.21 or older?"
+    `:latest` is the Rust server since 1.0. Its first start upgrades the database
+    and can take a few minutes on a large library. Read
+    [Upgrade to the Rust server](upgrade-to-rust.md) first: to go back you need a
+    backup from before the switch.
+
 ## Via Docker Compose
 
 ```bash
@@ -41,12 +47,8 @@ services:
     image: ghcr.io/getmydia/mydia:master
 ```
 
-!!! warning "`:beta` and `:master` are the Rust server"
-    `:latest` is still the Elixir server (0.21). You can switch to `:master` from any
-    version; the first beta, `1.0.0-beta.1`, needs a database from 0.21.
-    The first start upgrades the database and can take a few minutes on a large
-    library. Read [Upgrade to the Rust server](upgrade-to-rust.md) first: to go back
-    you need a backup from before the switch.
+Back up before you switch. From 0.21 or older, also read
+[Upgrade to the Rust server](upgrade-to-rust.md) first.
 
 With PostgreSQL, use the `-pg` variant, exactly as with the stable tags. It is the
 same image with `DATABASE_TYPE=postgres` as the default:
@@ -76,9 +78,9 @@ Pin to a specific version for stability:
 ```yaml
 services:
   mydia:
-    image: ghcr.io/getmydia/mydia:0.21.0
+    image: ghcr.io/getmydia/mydia:1.0.0
 ```
 
-Pinned tags come in both database flavours (`0.21.0` for SQLite, `0.21.0-pg` for
-PostgreSQL) and both are multi-arch. Partial pins work too: `0.21` follows the
-latest patch on that minor, and `0` follows the latest release in that major.
+Pinned tags come in both database flavours (`1.0.0` for SQLite, `1.0.0-pg` for
+PostgreSQL) and both are multi-arch. Partial pins work too: `1.0` follows the
+latest patch on that minor, and `1` follows the latest release in that major.

@@ -1,0 +1,64 @@
+---
+// The manual steps for Mydia Server without Docker on one system, then the
+// install script, where it has one, behind a warning.
+import { INSTALL_SCRIPT, STANDALONE_GUIDE, scriptCommands, type StandaloneSystem } from '../data/standalone';
+import CodeBlock from './CodeBlock.astro';
+
+interface Props {
+  system: StandaloneSystem;
+}
+const { id, files, steps, next, script } = Astro.props.system;
+---
+
+<ol class="space-y-6 mb-6">
+  {steps.map((step, i) => (
+    <li class="flex gap-4">
+      <span class="w-8 h-8 rounded-full bg-primary/10 text-primary font-semibold flex items-center justify-center flex-shrink-0">{i + 1}</span>
+      <div class="min-w-0 flex-1">
+        <h3 class="font-semibold">{step.title}</h3>
+        <p class="text-base-content/60 text-sm mb-3">{step.body}</p>
+        <CodeBlock code={step.commands} />
+      </div>
+    </li>
+  ))}
+  <li class="flex gap-4">
+    <span class="w-8 h-8 rounded-full bg-primary/10 text-primary font-semibold flex items-center justify-center flex-shrink-0">{steps.length + 1}</span>
+    <div class="min-w-0 flex-1">
+      <h3 class="font-semibold">Create your admin account</h3>
+      <p class="text-base-content/60 text-sm">
+        Open http://localhost:4000 right away. Until the account exists, anyone on your network can create it.
+      </p>
+    </div>
+  </li>
+</ol>
+<p class="text-sm text-base-content/60">
+  {next}{' '}
+  <a href={`${STANDALONE_GUIDE}#${id}`} target="_blank" rel="noopener noreferrer" class="link link-primary">Standalone guide</a>
+</p>
+<p class="text-sm text-base-content/60 mt-2">
+  Direct downloads:{' '}
+  {files.map(({ label, file }, i) => (
+    <>{i > 0 && ', '}<a href={`/download/${file}`} class="link link-primary">{label}</a></>
+  ))}
+</p>
+
+{script && (
+  <details class="mt-8 rounded-xl border border-base-content/15 bg-base-200/50">
+    <summary class="cursor-pointer px-4 py-3 text-sm font-medium">
+      Install script <span class="badge badge-warning badge-sm ml-1">Not recommended</span>
+    </summary>
+    <div class="px-4 pb-4 space-y-4 text-sm text-base-content/70">
+      <p>
+        Piping a script from the internet into a shell is insecure: it runs code you have not
+        read{id === 'linux' ? ', and this one asks for root. Prefer Docker or' : '. Prefer'} the steps above. If you want the script anyway, download it and read it before you run it.
+      </p>
+      <CodeBlock code={scriptCommands.readFirst} />
+      <p>
+        It checks the download, installs Mydia as a service and, when run again, updates it.{' '}
+        <a href={INSTALL_SCRIPT} target="_blank" class="link link-primary">Read the script</a>
+      </p>
+      <p>The same in one line, without the chance to read it:</p>
+      <CodeBlock code={scriptCommands.piped} />
+    </div>
+  </details>
+)}

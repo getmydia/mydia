@@ -1,2 +1,5 @@
 /install.ps1
   Content-Type: text/plain; charset=utf-8
+
+/install-server.sh
+  Content-Type: text/plain; charset=utf-8

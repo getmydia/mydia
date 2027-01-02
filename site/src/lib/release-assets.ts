@@ -8,6 +8,9 @@
 /** Where a download lands when we cannot resolve a real asset. */
 export const FALLBACK_URL = 'https://github.com/getmydia/mydia/releases/latest';
 
+/** Where a server download lands when no release can be resolved. */
+export const ALL_RELEASES_URL = 'https://github.com/getmydia/mydia/releases';
+
 /** One asset as it appears in the GitHub releases API response. */
 export interface ReleaseAsset {
   name: string;
@@ -20,6 +23,7 @@ export interface GitHubRelease {
   tag_name: string;
   html_url: string;
   published_at: string;
+  draft?: boolean;
   assets: ReleaseAsset[];
 }
 
@@ -115,4 +119,40 @@ export function buildReleaseSummary(release: GitHubRelease): ReleaseSummary {
     releaseUrl: release.html_url,
     assets,
   };
+}
+
+/**
+ * The server's release files, served at mydia.dev/download/<name>. The slug is
+ * the file name, so `curl -LO` saves it under the name SHA256SUMS lists. Names
+ * come from scripts/package-server.sh and carry no version.
+ */
+export const SERVER_FILES = [
+  'mydia-server-linux-x64.tar.gz',
+  'mydia-server-linux-arm64.tar.gz',
+  'mydia-server-macos-arm64.tar.gz',
+  'mydia-server-windows-x64.zip',
+  'SHA256SUMS',
+] as const;
+export type ServerFile = (typeof SERVER_FILES)[number];
+
+export function isServerFile(slug: string): slug is ServerFile {
+  return (SERVER_FILES as readonly string[]).includes(slug);
+}
+
+export function findServerFileUrl(release: GitHubRelease, file: ServerFile): string | null {
+  return release.assets.find((a) => a.name === file)?.browser_download_url ?? null;
+}
+
+/** Whether a release carries the server: SHA256SUMS lists its archives only. */
+export function hasServer(release: GitHubRelease): boolean {
+  return findServerFileUrl(release, 'SHA256SUMS') !== null;
+}
+
+/**
+ * The newest application release with the server in a releases list, which
+ * GitHub returns newest first. The repository also publishes releases that are
+ * not the application (cardigann-*, relay-v*), hence the tag check.
+ */
+export function newestServerRelease(releases: GitHubRelease[]): GitHubRelease | null {
+  return releases.find((r) => !r.draft && /^v\d/.test(r.tag_name) && hasServer(r)) ?? null;
 }

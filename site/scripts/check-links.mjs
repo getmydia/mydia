@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const REQUIRED_LINKS = ['/#player', '/server#install', '/download#platforms'];
+export const REQUIRED_LINKS = ['/#player', '/#install', '/server#install', '/download#platforms'];
 
 function walk(dir) {
   return readdirSync(dir).flatMap((name) => {
@@ -103,7 +103,7 @@ export function findBrokenLinks(pages, files, required = REQUIRED_LINKS, functio
 // redirects for the slugs listed in src/lib/release-assets.ts. That file is
 // TypeScript, so read its slug arrays from the source rather than import it.
 function downloadRoutes(source) {
-  const slugs = ['ASSET_PLATFORMS', 'STATIC_PLATFORMS'].flatMap((name) => {
+  const slugs = ['ASSET_PLATFORMS', 'STATIC_PLATFORMS', 'SERVER_FILES'].flatMap((name) => {
     const m = source.match(new RegExp(`${name}\\s*=\\s*\\[([^\\]]*)\\]`));
     if (!m) throw new Error(`${name} not found in release-assets.ts`);
     return [...m[1].matchAll(/['"]([^'"]+)['"]/g)].map((x) => x[1]);

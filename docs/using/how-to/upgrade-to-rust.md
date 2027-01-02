@@ -4,10 +4,8 @@ Mydia Server has been rewritten in Rust. It uses the same database, the same
 settings and the same player as the Elixir server, which ends with version 0.21.
 You can switch from any release, 0.1 or later, without updating to 0.21 first.
 
-- `master` and `master-pg` are the Rust server now. The next release will be too;
-  until then `latest` stays on 0.21.
-- `beta` and `beta-pg` are its prereleases. The first one, `1.0.0-beta.1`, starts
-  only on a database from 0.21, so use `master` if you come from an older version.
+- `latest` and `latest-pg` are the Rust server since 1.0. So are `beta` and `master`,
+  the tags for prereleases and for every change.
 - The images run on x86-64 (amd64) and arm64.
 - One image covers both databases. The `-pg` tags are the same image with
   PostgreSQL as the default database.
@@ -66,7 +64,7 @@ If you fixed or removed a `config.yml` above, do the same in
 ```yaml
 services:
   mydia-copy:
-    image: ghcr.io/getmydia/mydia:master
+    image: ghcr.io/getmydia/mydia:latest
     environment:
       # Everything your current service has, including both secrets
       - SECRET_KEY_BASE=...
@@ -93,10 +91,10 @@ remove it first: it would win over the old name.
 
 ## Switch
 
-Change only the image (`master-pg` with PostgreSQL), then pull and start:
+Change only the image (`latest-pg` with PostgreSQL), then pull and start:
 
 ```yaml
-image: ghcr.io/getmydia/mydia:master
+image: ghcr.io/getmydia/mydia:latest
 ```
 
 ```bash

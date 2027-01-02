@@ -34,9 +34,11 @@ describe('install.ps1', () => {
 });
 
 describe('_headers', () => {
-  it('serves install.ps1 as text/plain so irm returns a string for iex', () => {
+  // irm returns a string for iex, and a browser shows install-server.sh, which
+  // the page asks people to read, instead of downloading it.
+  it.each(['/install.ps1', '/install-server.sh'])('serves %s as text/plain', (path) => {
     const lines = headers.split(/\r?\n/);
-    const start = lines.findIndex((line) => line.trim() === '/install.ps1');
+    const start = lines.findIndex((line) => line.trim() === path);
     expect(start).toBeGreaterThanOrEqual(0);
 
     // A rule's headers are the indented lines directly beneath its path.

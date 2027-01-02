@@ -3,10 +3,6 @@
 Run Mydia as a custom app, from the TrueNAS web page. It takes about 10 minutes. The
 steps and screenshots are for TrueNAS 25.10.
 
-!!! note "These steps need Mydia 1.0"
-    Until 1.0 is released, `:latest` is version 0.21, which does not start with them.
-    Use `ghcr.io/getmydia/mydia:master` instead.
-
 ## Before you start
 
 - Apps need a pool. If the **Apps** page says **Apps Service Not Configured**, open

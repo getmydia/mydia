@@ -1,6 +1,7 @@
 # Installation
 
-The recommended way to run Mydia is its Docker image. This guide covers the
+The recommended way to run Mydia on Linux is its Docker image. On macOS and
+Windows, [install the program](install-binary.md) instead. This guide covers the
 container options: architectures, database variants, volumes, and a full stack you
 can copy.
 

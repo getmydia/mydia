@@ -7,19 +7,20 @@
 [![Translation status](https://hosted.weblate.org/widget/mydia/svg-badge.svg)](https://hosted.weblate.org/engage/mydia/)
 
 > [!NOTE]
-> Mydia Server has been rewritten in Rust. The latest release, 0.21, is the last
-> one of the Elixir server. The Rust server reads the same database, configuration
-> and volumes. Until the next stable release it is published as
-> `ghcr.io/getmydia/mydia:beta` (prereleases) and `:master` (every change). See [Upgrade to the Rust server](docs/using/how-to/upgrade-to-rust.md).
+> **Mydia 1.0 is here.** It is a stable release, and it is still improving: expect
+> frequent updates, and please [report anything that goes wrong](https://github.com/getmydia/mydia/issues).
+> If you run 0.21 or older, back up first and follow
+> [Upgrade to the Rust server](docs/using/how-to/upgrade-to-rust.md).
 
-Mydia is two open-source apps for movies and TV shows:
+Mydia is two open-source apps for movies and TV shows, a Rust server and a
+Flutter player:
 
 - **[Mydia Server](#mydia-server)** is a self-hosted library manager and
-  automated downloader. It replaces a separate Sonarr, Radarr, Prowlarr and
-  Overseerr setup with a single application.
-- **[Mydia Player](#mydia-player)** is a media player for Android, Android TV,
-  iOS, iPadOS, macOS, Windows, Linux and the web. It plays from Plex, Jellyfin,
-  Stash, Mydia Server, local folders and network shares.
+  automated downloader, written in Rust. It replaces a separate Sonarr, Radarr,
+  Prowlarr and Overseerr setup with a single application.
+- **[Mydia Player](#mydia-player)** is a media player built with Flutter for
+  Android, Android TV, iOS, iPadOS, macOS, Windows, Linux and the web. It plays
+  from Plex, Jellyfin, Stash, Mydia Server, local folders and network shares.
 
 Either app can be used on its own. Mydia Player works with existing Plex or
 Jellyfin servers without Mydia Server installed, and Mydia Server can manage a
@@ -94,15 +95,17 @@ while remaining settings stay editable in the browser.
 
 ### Quick start
 
-Generate two secret keys:
+Choose how to install the server by the system it will run on:
 
-```bash
-openssl rand -base64 48  # SECRET_KEY_BASE
-openssl rand -base64 48  # GUARDIAN_SECRET_KEY
-```
+| System | Recommended way |
+|---|---|
+| Linux | Docker, with the steps below. Without Docker, use the [standalone download](docs/using/how-to/install-binary.md#linux) |
+| macOS (Apple Silicon) | [Standalone download](docs/using/how-to/install-binary.md#macos) |
+| Windows | [Standalone download](docs/using/how-to/install-binary.md#windows) |
+| Portainer, TrueNAS, Unraid or Synology | The guide for [Portainer](docs/using/how-to/install-portainer.md), [TrueNAS](docs/using/how-to/install-truenas.md), [Unraid](docs/using/how-to/install-unraid.md) or [Synology](docs/using/how-to/install-synology.md) |
 
-Save the following as `docker-compose.yml`, replace the secret placeholders with
-the generated keys, and change `/path/to/media` to your media directory:
+With Docker, save the following as `docker-compose.yml` and change
+`/path/to/media` to your media directory:
 
 ```yaml
 services:
@@ -113,9 +116,7 @@ services:
       - PUID=1000
       - PGID=1000
       - TZ=America/New_York
-      - SECRET_KEY_BASE=your-secret-key-base-here
-      - GUARDIAN_SECRET_KEY=your-guardian-secret-key-here
-      - PHX_HOST=localhost
+      - URL_HOST=localhost
       - MOVIES_PATH=/media/library/movies
       - TV_PATH=/media/library/tv
       - MYDIA_TORRENT_DOWNLOAD_PATH=/media/downloads
@@ -127,13 +128,11 @@ services:
     restart: unless-stopped
 ```
 
-From 1.0 on (and in `:master` now), the variables are called
-`SECRET_KEY`, `JWT_SECRET_KEY` and `URL_HOST`. The names above are deprecated but
-[keep working](docs/using/reference/environment-variables.md#deprecated-names).
-
 Run `docker compose up -d`, open http://localhost:4000 and create an admin
-account. See the [how-to guides](https://docs.mydia.dev/latest/using/how-to/)
-for NixOS, PostgreSQL, reverse proxies and OIDC single sign-on.
+account. Mydia generates its secret keys on the first start and keeps them in
+`./config`, so include that folder in your backups. See the
+[how-to guides](https://docs.mydia.dev/latest/using/how-to/) for NixOS,
+PostgreSQL, reverse proxies and OIDC single sign-on.
 
 ## Mydia Player
 
