@@ -4133,20 +4133,25 @@ applies to new grabs; torrents already running finish where they started.</p>
   before the name was reserved, or a <code>DOWNLOAD_CLIENT_&lt;N&gt;_NAME</code> of <code>Built-in</code>),
   the built-in client stays off, even when you turn it on, and logs why.
   Rename that client, then save the built-in client's settings again or restart.</li>
-<li><strong>Download path.</strong> <code>/data/downloads</code> by default. Torrent state lives in
-  <code>/config/rqbit</code>. Set it (<code>MYDIA_TORRENT_DOWNLOAD_PATH</code>) to a folder in the
-  same volume as your libraries, such as <code>/media/downloads</code>: an import can then
-  hardlink the file instead of copying it. In a container without a volume for
-  <code>/data</code>, downloads end up in an unnamed Docker volume.</li>
-<li><strong>Remove After Import.</strong> Under <strong>Seeding</strong> in the client's settings. When it
+<li><strong>Download path.</strong> <code>/media/downloads</code> by default, so an import can hardlink
+  the file when your libraries are in the same <code>/media</code> volume. To use another
+  folder, set <code>MYDIA_TORRENT_DOWNLOAD_PATH</code>. In a container without a volume
+  for <code>/media</code>, downloads end up in an unnamed Docker volume. Torrent state
+  lives in <code>/config/rqbit</code>.</li>
+</ul>
+<p>Up to 1.0.0 the default was <code>/data/downloads</code>. An install that never set a
+  path and has that folder keeps using it. To move to the new default, set
+  <code>MYDIA_TORRENT_DOWNLOAD_PATH=/media/downloads</code>: torrents you already have stay
+  in the old folder, and new ones go to the new one.
+- <strong>Remove After Import.</strong> Under <strong>Seeding</strong> in the client's settings. When it
   is on, an imported torrent is deleted with its files when its seeding limit
   is reached, or right after the import without one. Your library keeps its
   copy. It works as on <a href="../../how-to/connect-download-client/#remove-after-import">every other client</a>,
   also applies to torrents imported before you turned it on, including ones
   you resumed by hand, and is off by default. A torrent imported before you
   updated to 1.0 goes only when a seeding limit is reached, so without one it
-  stays.</li>
-<li><strong>Seeding limit.</strong> Set a seed ratio, a seed time in minutes, or both; the
+  stays.
+- <strong>Seeding limit.</strong> Set a seed ratio, a seed time in minutes, or both; the
   limit is reached when either is. The torrent is then paused, or removed if
   Remove After Import is on and it has been imported. Without a limit,
   torrents seed forever, or until the import with Remove After Import on. If
@@ -4155,8 +4160,8 @@ applies to new grabs; torrents already running finish where they started.</p>
   shortens it, and a private torrent whose tracker rules Mydia does not know is
   never removed automatically. Seed time is the time Mydia
   has seen the torrent seeding, not the time since it finished, so setting a
-  seed time never pauses or removes a long-finished torrent at once.</li>
-<li><strong>File selection.</strong> Mydia skips the files it would not import (samples,
+  seed time never pauses or removes a long-finished torrent at once.
+- <strong>File selection.</strong> Mydia skips the files it would not import (samples,
   trailers, extras and anything that is not a video or subtitle) and keeps
   the videos and subtitles. It normally chooses before adding the torrent,
   which also skips season-pack episodes you already have (see "Only the files
@@ -4165,15 +4170,15 @@ applies to new grabs; torrents already running finish where they started.</p>
   everything is downloaded. Open a download in Downloads to see its Files
   panel and tick or untick files yourself; your choice replaces the automatic
   one and stays until the download is imported. At least one video file must
-  stay ticked.</li>
-<li><strong>Speed limits.</strong> Download and upload limits, in KiB/s, are in the client's
+  stay ticked.
+- <strong>Speed limits.</strong> Download and upload limits, in KiB/s, are in the client's
   settings (<strong>Configure</strong>). Leave a field blank for no limit; the lowest limit is
   16 KiB/s, since the engine moves data in 16 KiB blocks. A change restarts the
-  engine within a few seconds, and torrents resume where they were.</li>
-<li><strong>No web UI.</strong> The engine has no web interface of its own, so the Downloads
+  engine within a few seconds, and torrents resume where they were.
+- <strong>No web UI.</strong> The engine has no web interface of its own, so the Downloads
   page shows no "Open" button for it. Mydia's Downloads page is where you
-  manage its torrents.</li>
-<li><strong>VPN (experimental).</strong> Mydia runs gluetun in a network namespace of its
+  manage its torrents.
+- <strong>VPN (experimental).</strong> Mydia runs gluetun in a network namespace of its
   own that tunnels the built-in client by default. The VPN has its own row in
   <strong>Admin &gt; System &gt; Settings</strong> and runs without the built-in client. To keep
   torrents on the direct connection while the VPN stays up, turn off <strong>Route
@@ -4183,8 +4188,7 @@ applies to new grabs; torrents already running finish where they started.</p>
   drops; changing any VPN setting runs the same checks again before the engine
   resumes. With torrents on the direct connection, the engine starts without
   waiting for the VPN and keeps running when it drops. The panel shows the VPN
-  state, public IP, forwarded port and the reason for any failure.</li>
-</ul>
+  state, public IP, forwarded port and the reason for any failure.</p>
 <h3 id="only-the-files-mydia-needs">Only the files Mydia needs</h3>
 <p>These features apply to rqbit only, not to the other clients. This section and
 the next one cover both the built-in client and a rqbit instance you run
