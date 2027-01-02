@@ -184,6 +184,8 @@ export function QualityProfileModal({
   const [episodeMax, setEpisodeMax] = useState(text(initStd.episode_max_size_mb));
   const [targetAudio, setTargetAudio] = useState(initStd.target_audio ?? false);
   const [hdrFormats, setHdrFormats] = useState(initStd.hdr_formats ?? []);
+  // An empty list ranks HDR below SDR; without a list the score treats HDR as it does by default.
+  const [preferSdr, setPreferSdr] = useState(initStd.hdr_formats?.length === 0);
   const [requireHdr, setRequireHdr] = useState(initStd.require_hdr ?? false);
 
   const [scores, setScores] = useState<Record<string, { score: number; reject: boolean }>>(() =>
@@ -219,9 +221,7 @@ export function QualityProfileModal({
         movie_max_size_mb: numberOrNull(movieMax),
         episode_min_size_mb: numberOrNull(episodeMin),
         episode_max_size_mb: numberOrNull(episodeMax),
-        // An empty list ranks HDR last, which no list does not (the quality guide's "no HDR").
-        hdr_formats:
-          hdrFormats.length === 0 && initStd.hdr_formats?.length === 0 ? [] : orNull(hdrFormats),
+        hdr_formats: preferSdr && hdrFormats.length === 0 ? [] : orNull(hdrFormats),
         require_hdr: requireHdr,
       };
       // A cleared number falls back to its default, as a new profile has it.
@@ -608,6 +608,23 @@ export function QualityProfileModal({
             onChange={setHdrFormats}
             display={(value) => value.toUpperCase()}
           />
+          <label className="flex cursor-pointer items-center gap-3">
+            <input
+              type="checkbox"
+              className="checkbox checkbox-primary"
+              disabled={hdrFormats.length > 0}
+              checked={preferSdr && hdrFormats.length === 0}
+              onChange={(e) => setPreferSdr(e.target.checked)}
+            />
+            <span>
+              <span className="block text-sm font-semibold">{t("Prefer SDR")}</span>
+              <span className="block text-xs text-base-content/70">
+                {t(
+                  "Ranks releases with HDR below those without. Only when no HDR format is chosen.",
+                )}
+              </span>
+            </span>
+          </label>
           <label className="flex cursor-pointer items-center gap-3">
             <input
               type="checkbox"

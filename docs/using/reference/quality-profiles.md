@@ -120,6 +120,7 @@ All three are priority-ordered lists.
 | Field | Meaning |
 |-------|---------|
 | HDR formats | Priority-ordered list: `dolby_vision`, `hdr10+`, `hdr10`, `hlg` |
+| Prefer SDR | When set and no HDR format is chosen, a file with HDR scores below one without |
 | Require HDR | When set, a [hard limit](#hard-limits): a release with no HDR in its name is never grabbed automatically |
 
 ### Torrent Preferences

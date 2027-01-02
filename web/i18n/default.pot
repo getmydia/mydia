@@ -12310,6 +12310,10 @@ msgid "Pre-transcode started for %{resolution}"
 msgstr ""
 
 #: web/src/features/quality/QualityProfileModal.tsx
+msgid "Prefer SDR"
+msgstr ""
+
+#: web/src/features/quality/QualityProfileModal.tsx
 msgid "Prefer freeleech"
 msgstr ""
 
@@ -12731,6 +12735,10 @@ msgstr ""
 
 #: web/src/features/media_servers/PluginServers.tsx
 msgid "Ran"
+msgstr ""
+
+#: web/src/features/quality/QualityProfileModal.tsx
+msgid "Ranks releases with HDR below those without. Only when no HDR format is chosen."
 msgstr ""
 
 #: web/src/features/indexers/IndexerModal.tsx
