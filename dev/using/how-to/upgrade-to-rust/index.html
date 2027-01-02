@@ -3747,10 +3747,8 @@
 settings and the same player as the Elixir server, which ends with version 0.21.
 You can switch from any release, 0.1 or later, without updating to 0.21 first.</p>
 <ul>
-<li><code>master</code> and <code>master-pg</code> are the Rust server now. The next release will be too;
-  until then <code>latest</code> stays on 0.21.</li>
-<li><code>beta</code> and <code>beta-pg</code> are its prereleases. The first one, <code>1.0.0-beta.1</code>, starts
-  only on a database from 0.21, so use <code>master</code> if you come from an older version.</li>
+<li><code>latest</code> and <code>latest-pg</code> are the Rust server since 1.0. So are <code>beta</code> and <code>master</code>,
+  the tags for prereleases and for every change.</li>
 <li>The images run on x86-64 (amd64) and arm64.</li>
 <li>One image covers both databases. The <code>-pg</code> tags are the same image with
   PostgreSQL as the default database.</li>
@@ -3803,7 +3801,7 @@ your dump into a second database first, and give the copy its name:</p>
 </div>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nt">services</span><span class="p">:</span>
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span><span class="nt">mydia-copy</span><span class="p">:</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">    </span><span class="nt">image</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ghcr.io/getmydia/mydia:master</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">    </span><span class="nt">image</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ghcr.io/getmydia/mydia:latest</span>
 <a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">    </span><span class="nt">environment</span><span class="p">:</span>
 <a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">      </span><span class="c1"># Everything your current service has, including both secrets</span>
 <a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">SECRET_KEY_BASE=...</span>
@@ -3826,8 +3824,8 @@ only them, so leave them as they are while you might still go back. If the
 container already gets a <code>SECRET_KEY</code> or <code>JWT_SECRET_KEY</code> meant for something else,
 remove it first: it would win over the old name.</p>
 <h2 id="switch">Switch</h2>
-<p>Change only the image (<code>master-pg</code> with PostgreSQL), then pull and start:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nt">image</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ghcr.io/getmydia/mydia:master</span>
+<p>Change only the image (<code>latest-pg</code> with PostgreSQL), then pull and start:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nt">image</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ghcr.io/getmydia/mydia:latest</span>
 </code></pre></div>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>docker<span class="w"> </span>compose<span class="w"> </span>pull<span class="w"> </span>mydia
 <a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d<span class="w"> </span>mydia
