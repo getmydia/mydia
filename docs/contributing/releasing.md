@@ -163,6 +163,33 @@ gh release create v0.13.1 \
   --notes-file /tmp/notes.md
 ```
 
+### Hotfixes
+
+A hotfix does not wait for master, and master does not wait for it. Cut it from
+the last release's tag:
+
+1. Create the branch `release/X.Y` from the tag, or use it if it exists, and
+   commit only the fix and its `priv/changelog/X.Y.Z.md`. Get the same fix onto
+   master in a pull request of its own.
+2. Publishing a stable release replaces the published documentation with the
+   `docs/` of its commit. If master's user documentation was deployed since the
+   tag, bring over the pages that still describe this version.
+3. Run the checks on the branch, which a push to it does not start:
+
+    ```bash
+    gh workflow run ci.yml --repo getmydia/mydia --ref release/1.0
+    ```
+
+4. Create the draft as for any patch release, with the branch's head as
+   `--target`, and dispatch with the drift check off, because master is ahead:
+
+    ```bash
+    gh workflow run release.yml --repo getmydia/mydia -f version=v1.0.1 -f accept_drift=true
+    ```
+
+The README and the website install the latest release, so a change there that
+needs the fix is merged after the hotfix is published.
+
 ### Rehearsing
 
 The server archives, the Sparkle appcast, and the Windows installer are mostly built
