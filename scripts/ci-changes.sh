@@ -89,7 +89,8 @@ windows_server=(
   'crates/features/streaming/src/hls/session.rs'
   'crates/features/vpn/src/gate.rs' 'crates/features/vpn/src/settings_file.rs'
   'crates/server/Cargo.toml' 'crates/features/library/Cargo.toml'
-  'crates/kernel/config/src/database.rs' 'crates/shared/cardigann_engine/src/lib.rs'
+  'crates/kernel/config/src/database.rs' 'crates/kernel/config/src/env_names.rs'
+  'crates/shared/cardigann_engine/src/lib.rs'
 )
 release_build=('Cargo.toml' 'Cargo.lock' 'rust-toolchain.toml')
 
