@@ -22,7 +22,8 @@ use mydia_db::dialect::{ScanOrder as _, comparable_timestamp};
 use mydia_db::types::{DbUuid, UtcSeconds};
 use mydia_events::activity::{ActivityRecord, Severity};
 use mydia_quality::comparator::{
-    ComparatorProfile, is_below_cutoff, is_better_file, score_file, score_file_with_breakdown,
+    ComparatorProfile, is_below_cutoff, is_better_copy, is_better_file, score_file,
+    score_file_with_breakdown,
 };
 use mydia_quality::languages::{
     AudioLanguagePolicy, FileLanguages, LanguageComparison, LanguagePolicySource, ReleaseLanguages,
@@ -265,11 +266,8 @@ fn best_file<'a>(
         let Some(score) = score_file(&input, &comparator, media_type) else {
             continue;
         };
-        // Files outside a limit all score 0, but one that is only too big needs
-        // no replacement, whatever is wrong with its copies.
-        let below = |file| is_below_cutoff(&media_file_input(file), &comparator, media_type);
-        if best.is_none_or(|(best, best_score)| {
-            score > best_score || (score >= best_score && below(best) && !below(file))
+        if best.is_none_or(|(best, _)| {
+            is_better_copy(&media_file_input(best), &input, &comparator, media_type)
         }) {
             best = Some((file, score));
         }

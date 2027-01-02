@@ -182,6 +182,34 @@ pub fn is_better_file(
     )
 }
 
+/// Whether `file` rather than `best`, another copy of the same title, is the one
+/// to judge the title by: closer to what the profile works towards, then better
+/// scored. Files outside a limit all score 0, but one that is only too big needs
+/// no replacement, whatever is wrong with its copies.
+pub fn is_better_copy(
+    best: &MediaFileInput,
+    file: &MediaFileInput,
+    profile: &ComparatorProfile,
+    media_type: MediaType,
+) -> bool {
+    let (Some(standards), Some(best_score), Some(score)) = (
+        profile.quality_standards.as_ref(),
+        score_file(best, profile, media_type),
+        score_file(file, profile, media_type),
+    ) else {
+        return false;
+    };
+    let below = |file| is_below_cutoff(file, profile, media_type);
+    compare_targets(
+        standards,
+        &from_media_file(best, media_type),
+        &from_media_file(file, media_type),
+    )
+    .then(score.total_cmp(&best_score))
+    .then_with(|| below(best).cmp(&below(file)))
+    .is_gt()
+}
+
 fn is_better(
     current: &CanonicalAttrs,
     new: &CanonicalAttrs,

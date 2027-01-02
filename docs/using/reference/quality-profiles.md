@@ -113,7 +113,7 @@ All three are priority-ordered lists.
 | Audio codecs | `aac`, `ac3`, `eac3`, `dts`, `dts-hd`, `truehd`, `atmos`, `flac`, `mp3`, `opus` |
 | Audio channels | `1.0`, `2.0`, `2.1`, `5.1`, `6.1`, `7.1`, `7.1.2`, `7.1.4` |
 
-**Always upgrade to preferred sound** (`target_audio`, off by default) makes the sound something upgrades work towards. A file without one of the preferred audio codecs, or of the preferred channels when no codec is chosen, is replaced when a release with one turns up, unless that release has a lower resolution than the file and the target. Files over the size limit stay. No file with preferred sound is replaced by one without, unless the new one gets closer to the target resolution or the file breaks another limit of the profile.
+**Always upgrade to preferred sound** (`target_audio`, off by default) makes the sound something upgrades work towards. A file without one of the preferred audio codecs, or of the preferred channels when no codec is chosen, is replaced when a release with one turns up, unless that release has a lower resolution than the file and the target. A file over the size limit stays until a release gets closer to the target resolution. A file with preferred sound is not replaced by one without, unless the new one gets closer to the target resolution, is in a better [audio language](../how-to/automatic-quality-upgrades.md#replacing-files-in-the-wrong-audio-language), or the file breaks another limit of the profile.
 
 ### HDR Preferences
 

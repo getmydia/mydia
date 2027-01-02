@@ -539,9 +539,9 @@ pub fn has_target_audio(standards: &QualityStandards, attrs: &CanonicalAttrs) ->
 
 /// How `new` compares with `current` in what the profile works towards:
 /// resolution up to the target first, then sound. `Equal` for a profile without
-/// targets, for an unknown resolution, and when a hard limit is broken. Unknown
-/// sound counts as not the wanted one: a tie with both kinds would let the
-/// score margin lead from one to the other and back.
+/// targets, and when a hard limit is broken. An unknown resolution counts as
+/// the lowest, and unknown sound as not the wanted one: a tie with every other
+/// value would let the score margin lead in circles.
 pub fn compare_targets(
     standards: &QualityStandards,
     current: &CanonicalAttrs,
@@ -569,7 +569,7 @@ fn compare_resolutions(
         let resolution = attrs.resolution.as_deref().and_then(position)?;
         target.map(|target| resolution.min(target))
     };
-    compare_known(reached(current), reached(new))
+    reached(new).cmp(&reached(current))
 }
 
 /// Whether `new` may replace a file that [`only_exceeds_maximums`]: only by
@@ -580,15 +580,9 @@ pub fn replaces_oversized(
     current: &CanonicalAttrs,
     new: &CanonicalAttrs,
 ) -> bool {
-    collect_violations(standards, new).is_empty()
+    current.resolution.is_some()
+        && collect_violations(standards, new).is_empty()
         && compare_resolutions(standards, current, new) == Ordering::Greater
-}
-
-fn compare_known<T: Ord>(current: Option<T>, new: Option<T>) -> Ordering {
-    match (current, new) {
-        (Some(current), Some(new)) => new.cmp(&current),
-        _ => Ordering::Equal,
-    }
 }
 
 /// Whether the only limits `attrs` breaks are maximums: more pixels or a bigger

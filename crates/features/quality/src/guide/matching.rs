@@ -8,11 +8,9 @@ use uuid::Uuid;
 
 use super::{GuideAnswers, GuideCodec, GuideHdr, GuideRules};
 use crate::attrs::{CanonicalAttrs, MediaFileInput, MediaType, from_media_file};
-use crate::comparator::{ComparatorProfile, is_below_cutoff};
+use crate::comparator::{ComparatorProfile, is_below_cutoff, is_better_copy};
 use crate::sources::is_cam_tier;
-use crate::standards::{
-    has_target_audio, is_above_resolution, is_below_resolution, score_media_file,
-};
+use crate::standards::{has_target_audio, is_above_resolution, is_below_resolution};
 
 /// Titles listed as examples of what does not fit.
 const EXAMPLES: usize = 8;
@@ -163,30 +161,25 @@ pub fn compare(
         quality_standards: Some(rules.quality_standards.clone()),
     };
     // The best file of each movie and episode; `None` while none is analyzed.
-    let mut best: HashMap<Uuid, Option<(&LibraryFile, CanonicalAttrs, f64)>> = HashMap::new();
+    let mut best: HashMap<Uuid, Option<(&LibraryFile, CanonicalAttrs)>> = HashMap::new();
     for file in files {
         let entry = best.entry(file.subject).or_default();
         if !file.input.analyzed {
             continue;
         }
         let attrs = from_media_file(&file.input, file.media_type);
-        let score = score_media_file(Some(&rules.quality_standards), &attrs).score;
-        // Every file outside a limit scores 0. Of those, one that upgrades leave
-        // alone, as the sweep picks it too, and then the one with the least wrong.
-        let wrong = |file: &LibraryFile, attrs: &CanonicalAttrs| {
-            (
-                is_below_cutoff(&file.input, &profile, file.media_type),
-                issues(answers, rules, attrs).len(),
-            )
-        };
-        let better = entry
-            .as_ref()
-            .is_none_or(|(other, other_attrs, other_score)| {
-                score > *other_score
-                    || (score >= *other_score && wrong(file, &attrs) < wrong(other, other_attrs))
-            });
+        // The file the upgrade search judges, and of equals the one with the least wrong.
+        let better = entry.as_ref().is_none_or(|(best, best_attrs)| {
+            let beats = |best: &LibraryFile, file: &LibraryFile| {
+                is_better_copy(&best.input, &file.input, &profile, file.media_type)
+            };
+            beats(best, file)
+                || (!beats(file, best)
+                    && issues(answers, rules, &attrs).len()
+                        < issues(answers, rules, best_attrs).len())
+        });
         if better {
-            *entry = Some((file, attrs, score));
+            *entry = Some((file, attrs));
         }
     }
 
@@ -194,7 +187,7 @@ pub fn compare(
     let mut counts: HashMap<GuideIssue, usize> = HashMap::new();
     let mut examples: HashMap<Uuid, MatchExample> = HashMap::new();
     for entry in best.into_values() {
-        let Some((file, attrs, _)) = entry else {
+        let Some((file, attrs)) = entry else {
             report.unchecked += 1;
             continue;
         };

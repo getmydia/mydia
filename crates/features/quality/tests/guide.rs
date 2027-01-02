@@ -429,6 +429,26 @@ fn of_copies_outside_the_limits_the_one_with_the_least_wrong_counts() {
 }
 
 #[test]
+fn a_copy_with_the_sound_asked_for_counts_before_a_better_picture() {
+    let surround = GuideAnswers {
+        codec: GuideCodec::PreferX265,
+        audio: GuideAudio::Surround,
+        ..answers()
+    };
+    let mut stereo = file("Movie", "1080p", "HEVC", "AAC 2.0", 8 * GB);
+    stereo.input.source_metadata = Some("BluRay".to_owned());
+    let mut fits = LibraryFile {
+        input: file("Movie", "1080p", "H.264", "DD+ 5.1", 8 * GB).input,
+        ..stereo.clone()
+    };
+    fits.input.source_metadata = Some("WEB-DL".to_owned());
+    for files in [[stereo.clone(), fits.clone()], [fits, stereo]] {
+        let report = compare(surround, &surround.build(), &files, None);
+        assert_eq!(report.upgradable, 0);
+    }
+}
+
+#[test]
 fn short_episodes_are_not_too_small() {
     let mut short = file("Short", "1080p", "H.264", "AAC 2.0", 88 * MB);
     short.media_type = MediaType::Episode;
@@ -671,6 +691,12 @@ fn unknown_sound_does_not_make_upgrades_go_in_circles() {
     let better = |current, new| is_better_file(current, new, 7.0, &profile, MediaType::Movie);
     assert!(better(&pcm, &flac));
     assert!(!better(&flac, &pcm));
+
+    // Nor does an unknown resolution.
+    let mut unknown = flac.clone();
+    unknown.resolution = None;
+    assert!(better(&unknown, &flac));
+    assert!(!better(&flac, &unknown));
 }
 
 #[test]
