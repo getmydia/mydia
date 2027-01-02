@@ -30,8 +30,8 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
-use chrono::Utc;
-use sea_orm::sea_query::{Alias, Query};
+use chrono::{DateTime, Utc};
+use sea_orm::sea_query::{Alias, Expr, ExprTrait as _, Query};
 use sea_orm::{ConnectionTrait, DatabaseTransaction, DbErr, Statement, TryGetable};
 use sea_orm_migration::{MigrationTrait, SchemaManager};
 
@@ -195,6 +195,21 @@ pub async fn migrate(
         }
     }
     Ok((outcome, applied))
+}
+
+/// When this database got the feature migration `name`, `None` if it has not.
+/// On a database another version wrote, that is its first start with a version
+/// that has the migration.
+pub async fn migration_applied_at(db: &Db, name: &str) -> Result<Option<DateTime<Utc>>, DbError> {
+    let find = Query::select()
+        .column(Alias::new("applied_at"))
+        .from(Alias::new(LEDGER))
+        .and_where(Expr::col(Alias::new("name")).eq(name))
+        .to_owned();
+    let row = db.conn().query_one(&find).await.map_err(DbError::Query)?;
+    row.map(|row| row.try_get_by_index::<UtcSeconds>(0).map(UtcSeconds::get))
+        .transpose()
+        .map_err(DbError::Query)
 }
 
 /// Sorts by name; rejects malformed and duplicate names.

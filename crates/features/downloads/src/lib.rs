@@ -67,6 +67,7 @@ mod torrent_removal;
 pub mod unmatched;
 pub mod untracked;
 mod upgrade;
+mod upgraded_imports;
 pub mod wanted_files;
 
 pub use activity::{DownloadsActivity, Occupied};
@@ -105,6 +106,10 @@ pub struct DownloadsFeature;
 impl Feature for DownloadsFeature {
     fn name(&self) -> &'static str {
         "downloads"
+    }
+
+    fn migrations(&self) -> Vec<mydia_db::Migration> {
+        upgraded_imports::migrations()
     }
 
     fn routes(&self) -> Router<AppState> {

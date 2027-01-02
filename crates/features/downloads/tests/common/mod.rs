@@ -14,11 +14,14 @@ use std::sync::{Arc, Mutex};
 use chrono::{DateTime, Utc};
 use mydia_config::{ConfigHandle, LoadOptions, load};
 use mydia_core::clock::FixedClock;
-use mydia_db::Backend;
 use mydia_db::harness::TestDb;
-use mydia_downloads::Downloads;
+use mydia_db::types::UtcSeconds;
+use mydia_db::{Backend, migrate};
+use mydia_downloads::{Downloads, DownloadsFeature};
 use mydia_events::EventBus;
+use mydia_http::Feature as _;
 use mydia_jobs::{Job, JobState, Jobs};
+use sea_orm::sea_query::{Expr, ExprTrait as _, Query};
 use sea_orm::{ConnectionTrait as _, DatabaseBackend, Statement};
 use serde_json::Value;
 
@@ -83,6 +86,18 @@ pub async fn ctx_with_yaml_env(backend: Backend, yaml: Option<&str>, env: &[(&st
 
 pub async fn ctx(backend: Backend) -> Ctx {
     ctx_with_env(backend, &[]).await
+}
+
+/// As if this database had come to 1.0 at `at`.
+pub async fn upgraded_at(ctx: &Ctx, at: DateTime<Utc>) {
+    let db = ctx.db.db();
+    let (_, applied) = migrate(db, DownloadsFeature.migrations()).await.unwrap();
+    let update = Query::update()
+        .table("mydia_migrations")
+        .value("applied_at", UtcSeconds::new(at))
+        .and_where(Expr::col("name").is_in(applied))
+        .to_owned();
+    assert_eq!(db.conn().execute(&update).await.unwrap().rows_affected(), 1);
 }
 
 /// `(worker, queue, state, args)` rows from `oban_jobs` ordered by id.
