@@ -181,7 +181,7 @@ blank value counts as unset.
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `MYDIA_TORRENT_ENABLED` | auto | `true` or `false` (also `1`/`0`, `yes`/`no`, `on`/`off`, in any case) overrides the auto-enable rule and the UI. `true` turns it on even without `rqbit` on the `PATH`. `false` turns it off and clears the record that keeps a new install's client on. Any other value is ignored with a warning in the admin UI. |
-| `MYDIA_TORRENT_DOWNLOAD_PATH` | `/media/downloads` | Where the built-in client writes downloads. Must be writable by the Mydia user. Up to 1.0.0 the default was `/data/downloads`. |
+| `MYDIA_TORRENT_DOWNLOAD_PATH` | `/media/downloads` | Where the built-in client writes downloads. Must be writable by the Mydia user. An install that already has `/data/downloads`, the default up to 1.0.0, keeps using it. |
 | `MYDIA_TORRENT_STATE_PATH` | `/config/rqbit` | Where the built-in client keeps its torrent state. Must be writable by the Mydia user. |
 | `MYDIA_TORRENT_PORT` | `51413` | Peer listening port. With the VPN, forward this port at your provider or let it forward one (see below). A port you forward by hand at the provider must also be opened in the VPN's firewall: set `MYDIA_VPN_FIREWALL_VPN_INPUT_PORTS` to it (a comma-separated list of ports; any other value is ignored). |
 | `MYDIA_TORRENT_API_PORT` | `3030` | Port of the built-in client's HTTP API on `127.0.0.1`. Change it when something else on the host uses 3030. |

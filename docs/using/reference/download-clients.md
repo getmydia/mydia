@@ -84,9 +84,10 @@ applies to new grabs; torrents already running finish where they started.
   for `/media`, downloads end up in an unnamed Docker volume. Torrent state
   lives in `/config/rqbit`.
 
-  Up to 1.0.0 the default was `/data/downloads`. Torrents added before the
-  update stay there, and new ones use `/media/downloads`. To keep the old
-  folder, set `MYDIA_TORRENT_DOWNLOAD_PATH=/data/downloads`.
+  Up to 1.0.0 the default was `/data/downloads`. An install that never set a
+  path and has that folder keeps using it. To move to the new default, set
+  `MYDIA_TORRENT_DOWNLOAD_PATH=/media/downloads`: torrents you already have stay
+  in the old folder, and new ones go to the new one.
 - **Remove After Import.** Under **Seeding** in the client's settings. When it
   is on, an imported torrent is deleted with its files when its seeding limit
   is reached, or right after the import without one. Your library keeps its
