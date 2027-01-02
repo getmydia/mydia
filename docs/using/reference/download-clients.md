@@ -78,11 +78,16 @@ applies to new grabs; torrents already running finish where they started.
   before the name was reserved, or a `DOWNLOAD_CLIENT_<N>_NAME` of `Built-in`),
   the built-in client stays off, even when you turn it on, and logs why.
   Rename that client, then save the built-in client's settings again or restart.
-- **Download path.** `/data/downloads` by default. Torrent state lives in
-  `/config/rqbit`. Set it (`MYDIA_TORRENT_DOWNLOAD_PATH`) to a folder in the
-  same volume as your libraries, such as `/media/downloads`: an import can then
-  hardlink the file instead of copying it. In a container without a volume for
-  `/data`, downloads end up in an unnamed Docker volume.
+- **Download path.** `/media/downloads` by default, so an import can hardlink
+  the file when your libraries are in the same `/media` volume. To use another
+  folder, set `MYDIA_TORRENT_DOWNLOAD_PATH`. In a container without a volume
+  for `/media`, downloads end up in an unnamed Docker volume. Torrent state
+  lives in `/config/rqbit`.
+
+  Up to 1.0.0 the default was `/data/downloads`. An install that never set a
+  path and has that folder keeps using it. To move to the new default, set
+  `MYDIA_TORRENT_DOWNLOAD_PATH=/media/downloads`: torrents you already have stay
+  in the old folder, and new ones go to the new one.
 - **Remove After Import.** Under **Seeding** in the client's settings. When it
   is on, an imported torrent is deleted with its files when its seeding limit
   is reached, or right after the import without one. Your library keeps its

@@ -48,7 +48,6 @@ services:
       PORT: 4000
       MOVIES_PATH: /media/movies
       TV_PATH: /media/tv
-      MYDIA_TORRENT_DOWNLOAD_PATH: /media/downloads
     volumes:
       - ./config:/config
       - /path/to/media:/media

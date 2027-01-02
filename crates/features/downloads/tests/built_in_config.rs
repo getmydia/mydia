@@ -203,7 +203,8 @@ async fn a_tunneled_client_needs_unprivileged_ports() {
 #[tokio::test]
 async fn defaults_match_elixir_so_an_install_carries_over() {
     let config = with_env(&[]).await;
-    assert_eq!(config.download_path, "/data/downloads");
+    // Not Elixir's `/data/downloads`: the media volume, where imports can hardlink.
+    assert_eq!(config.download_path, "/media/downloads");
     assert_eq!(config.state_dir, "/config/rqbit");
     assert_eq!((config.port, config.api_port), (51413, 3030));
     assert_eq!(config.min_free_space_bytes, 5_000_000_000);
