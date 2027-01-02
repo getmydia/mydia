@@ -1,6 +1,6 @@
 import type { Role } from "../../app/auth";
 
-export type StepId = "look" | "library" | "home" | "player";
+export type StepId = "look" | "library" | "quality" | "home" | "player";
 
 /**
  * The steps a person gets, in order. A `null` status could not be read: the
@@ -9,15 +9,19 @@ export type StepId = "look" | "library" | "home" | "player";
 export function stepsFor({
   role,
   libraryCount,
+  qualityAnswered,
   playerEnabled,
 }: {
   role: Role;
   libraryCount: number | null;
+  /** Whether the quality guide was used already. */
+  qualityAnswered: boolean | null;
   playerEnabled: boolean | null;
 }): StepId[] {
   return [
     "look",
     ...(role === "admin" && libraryCount === 0 ? (["library"] as const) : []),
+    ...(role === "admin" && qualityAnswered === false ? (["quality"] as const) : []),
     "home",
     ...(playerEnabled ? (["player"] as const) : []),
   ];

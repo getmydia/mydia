@@ -461,9 +461,13 @@ async fn custom_formats_builtins_overrides_scores_and_release_scoring() {
         let fx = setup(backend).await;
         let mut cf_rx = fx.events.subscribe::<CustomFormatsChanged>();
 
-        // 6 built-ins listed by default in manifest order.
+        // Built-ins listed by default in manifest order.
         let initial = fx.service.list_custom_formats().await.unwrap();
-        assert_eq!(initial.len(), 6, "{backend:?}");
+        assert_eq!(
+            initial.len(),
+            mydia_quality::BUILTIN_FORMATS.len(),
+            "{backend:?}"
+        );
         assert_eq!(initial[0].slug, "lang-vff");
         assert!(initial[0].builtin);
         assert!(!initial[0].overridden);

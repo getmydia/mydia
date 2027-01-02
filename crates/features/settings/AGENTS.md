@@ -48,6 +48,6 @@ Feature slice `settings` (package `mydia-settings`), mounted at `/api/v1/setting
 - `crates/server/tests/library_paths_api.rs`: the REST routes (auth gating, shapes, error bodies, OpenAPI paths).
 - The HTTP behaviour (general settings, legacy config API, redirects, boot with an unusable row) is tested in `crates/server/tests/settings_api.rs` on the full app, since it needs `accounts` and every slice's defs; this crate keeps no dev-dependency on other slices.
 - `tests/entities.rs`: one row per owned table round-trips through its entity on SQLite and Postgres (`cargo nextest run -p mydia-settings`; Postgres when `MYDIA_TEST_POSTGRES_URL` is set).
-- `tests/quality_hooks.rs`: the `DefaultProfileSetting` hook writes the `media.default_quality_profile_id` row only when absent (an empty row stays empty), reloads the config and publishes `settings.config_reloaded`, on both backends.
+- `tests/quality_hooks.rs`: the `DefaultProfileSetting` hook writes the `media.default_quality_profile_id` row only when absent (an empty row stays empty), reloads the config and publishes `settings.config_reloaded`, and `store_guide` writes the default profile and `quality.guide` together, on both backends.
 - e2e: `web/e2e/settings.spec.ts` (toggling a general setting; adding, editing and deleting a library path in a temp directory).
 - `PARITY.toml`: parity ledger for every Elixir surface this slice owns. Check with `cargo run -p mydia-parity -- check`.

@@ -154,9 +154,9 @@ impl Feature for LibraryFeature {
         storage::backends::config_validators()
     }
 
-    /// Provides the two hooks other slices look up in the library: the
-    /// `quality` slice's profile-usage backstop and the duplicate ranker's
-    /// quality-profile scorer.
+    /// Provides the hooks other slices look up in the library: the `quality`
+    /// slice's profile-usage backstop, the files its guide reads, and the
+    /// duplicate ranker's quality-profile scorer.
     fn provide(
         &self,
         ctx: &mydia_http::ProvideCtx,
@@ -166,6 +166,9 @@ impl Feature for LibraryFeature {
         let usage: Arc<dyn mydia_quality::QualityProfileUsage> =
             Arc::new(quality_hooks::LibraryQualityUsage);
         services.insert(usage)?;
+        let guide: Arc<dyn mydia_quality::hooks::QualityLibrary> =
+            Arc::new(quality_hooks::GuideLibrary { db: ctx.db.clone() });
+        services.insert(guide)?;
         let quality = Arc::new(mydia_quality::QualityService::new(
             ctx.db.clone(),
             ctx.config.clone(),

@@ -260,8 +260,10 @@ try {
     };
 
     let resolvedPath;
+    let spaPath;
     try {
       resolvedPath = resolvePath(screen.path, ids);
+      spaPath = resolvePath(screen.spaPath ?? screen.path, ids);
     } catch (error) {
       result.status = "error";
       result.failures = [String(error?.message ?? error)];
@@ -334,7 +336,7 @@ try {
         state,
         viewportName: viewport,
         theme,
-        resolvedPath,
+        resolvedPath: spaPath,
         slug,
         outDir,
       });

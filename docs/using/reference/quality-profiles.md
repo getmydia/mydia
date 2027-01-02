@@ -2,6 +2,8 @@
 
 Complete reference of the built-in and preset quality profiles, and the fields available when configuring a profile.
 
+Most people do not need this page: [answering a few questions](../how-to/quality-profiles.md) creates a profile for you. The editor is under **Admin > Configuration > Quality > Advanced: quality profiles**.
+
 ## Built-in Profiles
 
 Mydia seeds 8 built-in profiles. Sizes are the movie range; episode ranges are roughly half.
@@ -74,6 +76,7 @@ Some fields are limits rather than preferences: minimum and maximum resolution, 
 | Field | Meaning |
 |-------|---------|
 | Preferred resolutions | The resolutions ranked first. Others can still be grabbed when nothing better is left; the two limits below are what rules them out. **Required, and must not be empty.** |
+| Target resolution | Optional. What upgrades work towards: a file below it is always replaced when a release at it turns up, however good its source or sound, if the profile allows upgrades |
 | Minimum resolution | [Hard limit](#hard-limits): releases below this are never grabbed automatically |
 | Maximum resolution | [Hard limit](#hard-limits): releases above this are never grabbed automatically |
 
@@ -137,6 +140,8 @@ Three fields, all on the profile's **Basic Info** tab, control automatic quality
 | Minimum upgrade margin | `min_upgrade_margin` | `5` | Integer 0 to 100. How many points higher the replacement must score before it is accepted. `0` means "any genuine improvement"; an exact tie is never an upgrade, at any margin |
 
 Both scores are the profile's **quality score**, the weighted blend of the preference lists above on a 0 to 100 scale. It is not the ranking score used to order search results, which mixes in seeders and title relevance. See [Why Mydia Picked That Release](../explanation/quality-decisions.md#the-upgrade-score-is-not-the-ranking-score).
+
+A file that is sharper or bigger than the profile's maximums is left alone. It is outside the limits, but anything inside them would be a downgrade.
 
 The same tab has **Wait before grabbing (hours)** (`grab_delay_hours`, 0 to 168, default `0`), which holds back an automatic grab until the oldest matching release has been out that long, so a better one has time to appear. The wait is skipped when the best release already reaches the upgrade cutoff score, or when a matching release has no publication date.
 

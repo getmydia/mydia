@@ -324,13 +324,16 @@ compared against one. The two numbers answer different questions, which is why
 ### First decision: a bounded daily sweep
 
 Once a day Mydia looks for files scoring below their profile's **upgrade cutoff
-score** and searches for something better. Four conditions gate an item into
+score** and searches for something better. Files under the profile's **target resolution**
+are included whatever they score. Five conditions gate an item into
 that sweep, and each of them is a plausible answer to "why is nothing being
 upgraded":
 
 - Its profile has upgrades allowed. This is per profile rather than global, and
   most of the built-in profiles ship with it switched off.
 - The item is monitored, and for an episode the show is monitored too.
+- It is not simply too good: a file above the profile's maximum resolution or
+  size scores zero, but replacing it would be a downgrade.
 - It has at least one analyzed, untrashed file. An unanalyzed file has no score,
   and is skipped rather than being treated as maximally upgradeable.
 - Nothing is already downloading for it, including a season pack that covers it.

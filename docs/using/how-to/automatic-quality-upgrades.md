@@ -28,8 +28,13 @@ whole season at a fraction of the indexer cost.
 
 ## Turning it on for a profile
 
-Automatic upgrades are controlled per quality profile, not globally. Open
-**Admin > Configuration > Quality**, edit a profile, and look for **Allow automatic
+The simplest way is the last of the questions under **Admin > Configuration >
+Quality**: should Mydia replace files with better ones? See
+[Choose Your Quality](quality-profiles.md).
+
+Behind it, upgrades are controlled per quality profile, not globally. To set them
+by hand, open **Admin > Configuration > Quality > Advanced: quality profiles**,
+edit a profile, and look for **Allow automatic
 quality upgrades** on the **Basic Info** tab. This is checked by default on new
 profiles, but the built-in profiles Mydia ships with are not all the same:
 only **Any** and **SD** have it on out of the box. The other six

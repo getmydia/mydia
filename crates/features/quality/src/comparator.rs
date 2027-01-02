@@ -10,7 +10,10 @@ use crate::languages::{
     detect_file_languages, none_preferred,
 };
 use crate::parser::{ParsedQuality, effective_resolution};
-use crate::standards::{QualityScoreResult, QualityStandards, VALID_RESOLUTIONS, score_media_file};
+use crate::standards::{
+    QualityScoreResult, QualityStandards, VALID_RESOLUTIONS, is_below_target,
+    only_exceeds_maximums, score_media_file,
+};
 
 const BYTES_PER_MB: f64 = 1_048_576.0;
 
@@ -115,6 +118,12 @@ pub fn score_file(
 
 /// Whether an analyzed file sits below its profile's upgrade cutoff
 /// (`Comparator.below_cutoff?/3`).
+///
+/// Two differences from Elixir. A file under the profile's target resolution is
+/// below the cutoff however well it scores otherwise. And a file that only
+/// exceeds the profile's maximums is not: its score of 0 would let any smaller
+/// release "upgrade" it, so a 4K file under a 1080p profile would be replaced
+/// by a 1080p one.
 pub fn is_below_cutoff(
     file: &MediaFileInput,
     profile: &ComparatorProfile,
@@ -126,10 +135,15 @@ pub fn is_below_cutoff(
     let Some(cutoff) = profile.upgrade_until_score else {
         return false;
     };
-    let Some(score) = score_file(file, profile, media_type) else {
+    let (Some(score), Some(standards)) = (
+        score_file(file, profile, media_type),
+        profile.quality_standards.as_ref(),
+    ) else {
         return false;
     };
-    score < f64::from(cutoff)
+    let attrs = from_media_file(file, media_type);
+    is_below_target(standards, &attrs)
+        || (score < f64::from(cutoff) && !only_exceeds_maximums(standards, &attrs))
 }
 
 /// Whether a score delta counts as a genuine upgrade under `profile`'s margin

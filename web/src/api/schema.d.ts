@@ -6487,6 +6487,67 @@ export interface paths {
         patch: operations["quality_update_custom_format"];
         trace?: never;
     };
+    "/api/v1/quality/guide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The answers of the guided quality setup and the profile they made. */
+        get: operations["quality_get_guide"];
+        /**
+         * Stores the answers: makes or updates their profile, makes it the default,
+         *     and on request lets the whole library follow it.
+         */
+        put: operations["quality_save_guide"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/quality/guide/library": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the library is like, answers that would suit it, and how it compares
+         *     with the stored ones.
+         */
+        get: operations["quality_get_guide_library"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/quality/guide/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The profile a set of answers would make, and how the library compares with
+         *     it. Stores nothing.
+         */
+        post: operations["quality_preview_guide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/quality/presets": {
         parameters: {
             query?: never;
@@ -13674,6 +13735,236 @@ export interface components {
             code: string;
             message: string;
         };
+        /** @description The answers of the guided setup. */
+        QualityGuideAnswers: {
+            audio: components["schemas"]["QualityGuideAudio"];
+            codec: components["schemas"]["QualityGuideCodec"];
+            hdr: components["schemas"]["QualityGuideHdr"];
+            resolution: components["schemas"]["QualityGuideResolution"];
+            size: components["schemas"]["QualityGuideSize"];
+            upgrades: components["schemas"]["QualityGuideUpgrades"];
+        };
+        /**
+         * @description What the sound plays on.
+         * @enum {string}
+         */
+        QualityGuideAudio: "any" | "surround" | "lossless";
+        /**
+         * @description How the person feels about x265 (HEVC) and AV1.
+         * @enum {string}
+         */
+        QualityGuideCodec: "any" | "prefer_x265" | "avoid_x265";
+        /** @description How many files have one value of something (`1080p`, `h265`). */
+        QualityGuideCount: {
+            count: number;
+            /** @description `unknown` when the analysis found none. */
+            value: string;
+        };
+        QualityGuideExample: {
+            issues: components["schemas"]["QualityGuideIssue"][];
+            /**
+             * Format: uuid
+             * @description The movie's or the show's media item.
+             */
+            item_id: string;
+            title: string;
+        };
+        /**
+         * @description What the screens can show. Asked only when 4K is wanted.
+         * @enum {string}
+         */
+        QualityGuideHdr: "sdr" | "hdr10" | "dolby_vision";
+        /**
+         * @description A way a file falls short of the answers.
+         * @enum {string}
+         */
+        QualityGuideIssue: "bad_source" | "lower_resolution" | "higher_resolution" | "too_large" | "too_small" | "codec" | "audio" | "hdr";
+        QualityGuideIssueCount: {
+            count: number;
+            issue: components["schemas"]["QualityGuideIssue"];
+        };
+        /** @description What the guide reads off the library. */
+        QualityGuideLibrary: {
+            current?: null | components["schemas"]["QualityGuideMatch"];
+            suggestion?: null | components["schemas"]["QualityGuideSuggestion"];
+            summary: components["schemas"]["QualityGuideSummary"];
+        };
+        /**
+         * @description How a library compares with a guided profile. Counts are movies and
+         *     episodes, each by its best file.
+         */
+        QualityGuideMatch: {
+            /** @description Movies and episodes whose file has been analyzed. */
+            checked: number;
+            examples: components["schemas"]["QualityGuideExample"][];
+            /** @description Most frequent first. A file can have several. */
+            issues: components["schemas"]["QualityGuideIssueCount"][];
+            matching: number;
+            /** @description Movies and episodes whose file has not been analyzed yet. */
+            unchecked: number;
+            /** @description How many the upgrade sweep would look for a better file of. */
+            upgradable: number;
+        };
+        /**
+         * @description Something worth knowing about a combination of answers.
+         * @enum {string}
+         */
+        QualityGuideNote: "uhd_only_skips_titles" | "lossless_needs_larger_files" | "uhd_is_always_x265" | "dolby_vision_only_refused";
+        /** @description What a set of answers would do. */
+        QualityGuidePreview: {
+            library: components["schemas"]["QualityGuideMatch"];
+            rules: components["schemas"]["QualityGuideRules"];
+        };
+        /** @description A profile as the guide shows it. */
+        QualityGuideProfile: {
+            /**
+             * @description Whether somebody changed it in the profile editor since. Answering the
+             *     guide again replaces those changes.
+             */
+            customized: boolean;
+            description?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** @description Whether new titles get it. */
+            is_default: boolean;
+            name: string;
+        };
+        /**
+         * @description Why an answer was suggested. `percent` is a share of the library's titles,
+         *     where a show counts once however many episodes it has.
+         */
+        QualityGuideReason: {
+            /** @enum {string} */
+            kind: "uhd";
+            /** Format: int32 */
+            percent: number;
+        } | {
+            /** @enum {string} */
+            kind: "full_hd";
+            /** Format: int32 */
+            percent: number;
+        } | {
+            /** @enum {string} */
+            kind: "hd";
+            /** Format: int32 */
+            percent: number;
+        } | {
+            /** @enum {string} */
+            kind: "remux";
+            /** Format: int32 */
+            percent: number;
+        } | {
+            /** @enum {string} */
+            kind: "size";
+            size: components["schemas"]["QualityGuideSize"];
+        } | {
+            /** @enum {string} */
+            kind: "x265";
+            /** Format: int32 */
+            percent: number;
+        } | {
+            /** @enum {string} */
+            kind: "dolby_vision";
+            /** Format: int32 */
+            percent: number;
+        } | {
+            /** @enum {string} */
+            kind: "hdr";
+            /** Format: int32 */
+            percent: number;
+        } | {
+            /** @enum {string} */
+            kind: "lossless";
+            /** Format: int32 */
+            percent: number;
+        } | {
+            /** @enum {string} */
+            kind: "surround";
+            /** Format: int32 */
+            percent: number;
+        };
+        /**
+         * @description Which picture the person wants.
+         * @enum {string}
+         */
+        QualityGuideResolution: "720p" | "1080p" | "prefer_2160p" | "2160p";
+        /** @description The profile a set of answers makes. */
+        QualityGuideRules: {
+            custom_format_scores: components["schemas"]["ProfileFormatScore"][];
+            description: string;
+            /** Format: int32 */
+            min_upgrade_margin: number;
+            notes: components["schemas"]["QualityGuideNote"][];
+            quality_standards: components["schemas"]["QualityStandards"];
+            /** Format: int32 */
+            upgrade_until_score: number;
+            upgrades_allowed: boolean;
+        };
+        /**
+         * @description How much space a movie or an episode may take.
+         * @enum {string}
+         */
+        QualityGuideSize: "small" | "balanced" | "high" | "remux";
+        /** @description The biggest files a size answer allows with a resolution answer. */
+        QualityGuideSizeLimit: {
+            /** Format: int64 */
+            episode_max_mb?: number | null;
+            /**
+             * Format: int64
+             * @description `None` is no limit.
+             */
+            movie_max_mb?: number | null;
+            resolution: components["schemas"]["QualityGuideResolution"];
+            size: components["schemas"]["QualityGuideSize"];
+        };
+        /** @description What the guide was last answered with. */
+        QualityGuideStatus: {
+            answers?: null | components["schemas"]["QualityGuideAnswers"];
+            /** @description The name of the default profile, whoever made it. */
+            default_profile_name?: string | null;
+            profile?: null | components["schemas"]["QualityGuideProfile"];
+            /** @description What each size answer means, to show next to the question. */
+            size_limits: components["schemas"]["QualityGuideSizeLimit"][];
+            /**
+             * Format: int64
+             * @description Movies and shows with a profile of their own other than the guide's.
+             */
+            titles_with_other_profile: number;
+        };
+        QualityGuideSuggestion: {
+            answers: components["schemas"]["QualityGuideAnswers"];
+            reasons: components["schemas"]["QualityGuideReason"][];
+        };
+        /**
+         * @description What the library's files are like. Counts are files, one holding two
+         *     episodes counted for each.
+         */
+        QualityGuideSummary: {
+            /** @description `lossless`, `surround`, `stereo` or `unknown`. */
+            audio: components["schemas"]["QualityGuideCount"][];
+            episodes: number;
+            /** @description `dolby_vision`, `hdr10+`, `hdr10`, `hlg` or `sdr`. */
+            hdr: components["schemas"]["QualityGuideCount"][];
+            movies: number;
+            resolutions: components["schemas"]["QualityGuideCount"][];
+            /** @description Files not analyzed yet, and left out of everything below. */
+            unchecked: number;
+            video_codecs: components["schemas"]["QualityGuideCount"][];
+        };
+        /** @description The body that stores new answers. */
+        QualityGuideUpdate: {
+            answers: components["schemas"]["QualityGuideAnswers"];
+            /**
+             * @description Also drop the profile every movie and show has of its own, so the whole
+             *     library follows the new default.
+             */
+            apply_to_library?: boolean;
+        };
+        /**
+         * @description Whether files already in the library are replaced by better ones.
+         * @enum {string}
+         */
+        QualityGuideUpgrades: "never" | "target" | "best";
         /** @description A curated quality profile an operator can import. */
         QualityPreset: {
             category: components["schemas"]["PresetCategory"];
@@ -13776,6 +14067,14 @@ export interface components {
             preferred_sources?: string[] | null;
             preferred_video_codecs?: string[] | null;
             require_hdr?: boolean | null;
+            /**
+             * @description The resolution upgrades work towards. An allowed resolution below it
+             *     scores nothing, so the gap outweighs source, sound or HDR: a 1080p
+             *     Blu-ray still makes way for a 2160p web release. A file below it is
+             *     always below the upgrade cutoff. Unset, a resolution
+             *     that is allowed but not preferred only scores a little lower.
+             */
+            target_resolution?: string | null;
         };
         /** @description Pending job count for one `(queue, state)` pair. */
         QueueStateCount: {
@@ -30987,6 +31286,150 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["QualityErrorBody"];
                 };
+            };
+        };
+    };
+    quality_get_guide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stored answers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityGuideStatus"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_save_guide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QualityGuideUpdate"];
+            };
+        };
+        responses: {
+            /** @description Stored answers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityGuideStatus"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_get_guide_library: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Library analysis */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityGuideLibrary"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_preview_guide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QualityGuideAnswers"];
+            };
+        };
+        responses: {
+            /** @description Profile and library match */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityGuidePreview"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

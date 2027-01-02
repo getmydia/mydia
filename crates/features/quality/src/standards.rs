@@ -45,6 +45,13 @@ pub struct QualityStandards {
     pub max_resolution: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preferred_resolutions: Option<Vec<String>>,
+    /// The resolution upgrades work towards. An allowed resolution below it
+    /// scores nothing, so the gap outweighs source, sound or HDR: a 1080p
+    /// Blu-ray still makes way for a 2160p web release. A file below it is
+    /// always below the upgrade cutoff. Unset, a resolution
+    /// that is allowed but not preferred only scores a little lower.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_resolution: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preferred_sources: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -121,6 +128,7 @@ impl QualityStandards {
             "contains invalid resolutions",
             "Valid resolutions",
         )?;
+        self.validate_target_resolution()?;
         validate_list(
             self.preferred_sources.as_deref(),
             VALID_PROFILE_SOURCES,
@@ -171,6 +179,34 @@ impl QualityStandards {
             return Err(QualityError::invalid(
                 "quality_standards",
                 "must include at least one preferred resolution",
+            ));
+        }
+        Ok(())
+    }
+
+    fn validate_target_resolution(&self) -> Result<(), QualityError> {
+        let Some(target) = self.target_resolution.as_deref() else {
+            return Ok(());
+        };
+        if !VALID_RESOLUTIONS.contains(&target) {
+            return Err(QualityError::invalid(
+                "quality_standards",
+                format!(
+                    "target_resolution must be one of: {}",
+                    VALID_RESOLUTIONS.join(", ")
+                ),
+            ));
+        }
+        if !is_within_resolution_range(
+            target,
+            self.min_resolution.as_deref(),
+            self.max_resolution.as_deref(),
+        ) {
+            return Err(QualityError::invalid(
+                "quality_standards",
+                format!(
+                    "target_resolution ({target}) must be between min_resolution and max_resolution"
+                ),
             ));
         }
         Ok(())
@@ -412,6 +448,9 @@ fn score_resolution(standards: &QualityStandards, attrs: &CanonicalAttrs) -> f64
     let Some(res) = attrs.resolution.as_deref() else {
         return 50.0;
     };
+    if is_below_target(standards, attrs) {
+        return 0.0;
+    }
     if standards
         .preferred_resolutions
         .as_deref()
@@ -465,6 +504,37 @@ fn score_hdr_format(standards: &QualityStandards, attrs: &CanonicalAttrs) -> f64
         .iter()
         .map(|tok| score_from_preference_list_str(tok, formats))
         .fold(0.0_f64, f64::max)
+}
+
+/// Whether `attrs` has a resolution under the one the profile works towards.
+pub fn is_below_target(standards: &QualityStandards, attrs: &CanonicalAttrs) -> bool {
+    standards
+        .target_resolution
+        .as_deref()
+        .zip(attrs.resolution.as_deref())
+        .is_some_and(|(target, res)| is_below_resolution(res, target))
+}
+
+/// Whether the only limits `attrs` breaks are maximums: more pixels or a bigger
+/// file than the profile asks for. Such a file scores 0, but replacing it
+/// would be a downgrade.
+pub fn only_exceeds_maximums(standards: &QualityStandards, attrs: &CanonicalAttrs) -> bool {
+    let (_, max_size) = standards.size_bounds(attrs.media_type);
+    let without_maximums = QualityStandards {
+        max_resolution: None,
+        movie_max_size_mb: None,
+        episode_max_size_mb: None,
+        ..standards.clone()
+    };
+    let exceeds = standards
+        .max_resolution
+        .as_deref()
+        .zip(attrs.resolution.as_deref())
+        .is_some_and(|(max, res)| is_above_resolution(res, max))
+        || max_size
+            .zip(attrs.file_size_mb)
+            .is_some_and(|(max, size)| size > max);
+    exceeds && collect_violations(&without_maximums, attrs).is_empty()
 }
 
 fn collect_violations(standards: &QualityStandards, attrs: &CanonicalAttrs) -> Vec<String> {

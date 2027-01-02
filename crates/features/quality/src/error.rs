@@ -30,6 +30,9 @@ pub enum QualityError {
     /// A cross-slice usage hook failed.
     #[error("quality profile usage check: {0}")]
     UsageHook(String),
+    /// Another slice could not read or store something for the quality guide.
+    #[error("quality guide: {0}")]
+    GuideHook(String),
     /// A database statement failed.
     #[error(transparent)]
     Db(#[from] DbError),
@@ -59,7 +62,7 @@ impl Classify for QualityError {
             }
             Self::ProfileInUse { .. } | Self::Conflict(_) => ErrorKind::Conflict,
             Self::BuiltinCannotDelete | Self::Invalid { .. } => ErrorKind::Invalid,
-            Self::UsageHook(_) => ErrorKind::Internal,
+            Self::UsageHook(_) | Self::GuideHook(_) => ErrorKind::Internal,
             Self::Db(err) => err.kind(),
         }
     }

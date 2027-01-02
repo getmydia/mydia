@@ -170,6 +170,7 @@ export function QualityProfileModal({
   const [audioChannels, setAudioChannels] = useState(initStd.preferred_audio_channels ?? []);
   const [minResolution, setMinResolution] = useState(initStd.min_resolution ?? "");
   const [maxResolution, setMaxResolution] = useState(initStd.max_resolution ?? "");
+  const [targetResolution, setTargetResolution] = useState(initStd.target_resolution ?? "");
   const [preferredResolutions, setPreferredResolutions] = useState(
     initStd.preferred_resolutions ?? [],
   );
@@ -207,6 +208,7 @@ export function QualityProfileModal({
         min_resolution: minResolution || null,
         max_resolution: maxResolution || null,
         preferred_resolutions: preferredResolutions,
+        target_resolution: targetResolution || null,
         preferred_sources: orNull(preferredSources),
         excluded_sources: orNull(excludedSources),
         min_ratio: numberOrNull(minRatio),
@@ -215,7 +217,9 @@ export function QualityProfileModal({
         movie_max_size_mb: numberOrNull(movieMax),
         episode_min_size_mb: numberOrNull(episodeMin),
         episode_max_size_mb: numberOrNull(episodeMax),
-        hdr_formats: orNull(hdrFormats),
+        // An empty list ranks HDR last, which no list does not (the quality guide's "no HDR").
+        hdr_formats:
+          hdrFormats.length === 0 && initStd.hdr_formats?.length === 0 ? [] : orNull(hdrFormats),
         require_hdr: requireHdr,
       };
       // A cleared number falls back to its default, as a new profile has it.
@@ -486,6 +490,20 @@ export function QualityProfileModal({
               maxResolution,
               setMaxResolution,
             )}
+          </div>
+          <div>
+            {resolutionSelect(
+              "quality-profile-target-resolution",
+              t("Target Resolution"),
+              t("No target"),
+              targetResolution,
+              setTargetResolution,
+            )}
+            <p className="mt-1 text-xs text-base-content/70">
+              {t(
+                "Files below this resolution always count as upgradable, and any release at it outranks them.",
+              )}
+            </p>
           </div>
           <CheckGroup
             label={t("Preferred Resolutions")}

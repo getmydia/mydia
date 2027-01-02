@@ -104,7 +104,7 @@ test("quality_profiles_page_creates_sets_default_and_scores_release", async () =
     }),
   );
 
-  renderQualityApp("/admin/quality");
+  renderQualityApp("/admin/quality/profiles");
 
   expect(await screen.findByRole("heading", { name: "Configuration" })).toBeInTheDocument();
   await waitFor(() =>
@@ -158,7 +158,7 @@ test("quality_profile_delete_handles_in_use_confirmation", async () => {
     }),
   );
 
-  renderQualityApp("/admin/quality");
+  renderQualityApp("/admin/quality/profiles");
   await waitFor(() =>
     expect(document.getElementById("quality-profiles")?.textContent).toContain("HD-1080p"),
   );
@@ -283,7 +283,7 @@ test("quality_profiles_import_from_presets_and_from_a_url", async () => {
       ],
     }),
   );
-  renderQualityApp("/admin/quality");
+  renderQualityApp("/admin/quality/profiles");
 
   fireEvent.click(await screen.findByRole("button", { name: /Browse Presets/ }));
   const dialog = screen.getByRole("dialog", { name: "Browse Quality Profile Presets" });

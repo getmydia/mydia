@@ -105,6 +105,7 @@ One module per batch under `web/visual/screens/`, registered in `catalog.mjs`:
   seed: "full",                    // default full
   auth: "admin",                   // default admin; none skips login
   path: "/media/{movie}",          // {id} from the seed JSON
+  spaPath: "/media/{movie}",       // only when the SPA has the screen at another path
   viewports: ["desktop", "phone"], // 1920x1080, 375x812
   themes: ["mydia-dark"],
   states: [

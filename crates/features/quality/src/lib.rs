@@ -6,6 +6,7 @@ pub mod comparator;
 pub mod custom_formats;
 pub mod entities;
 mod error;
+pub mod guide;
 pub mod hooks;
 pub mod languages;
 pub mod parser;
